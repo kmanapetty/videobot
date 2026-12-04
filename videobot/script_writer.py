@@ -84,27 +84,33 @@ def _claude(prompt: str) -> Script:
     return script
 
 
-def _gemini(prompt: str) -> Script:
+def gemini_ask(prompt: str, schema: type[BaseModel] = None, temperature: float = 0.9):
+    """Asks Gemini for an answer shaped like `schema` (default: a Script)."""
     from google import genai
     from google.genai import types
 
+    schema = schema or Script
     client = genai.Client(api_key=config.GEMINI_API_KEY)
     cfg = types.GenerateContentConfig(
         response_mime_type="application/json",
-        response_schema=Script,
-        temperature=0.9,
+        response_schema=schema,
+        temperature=temperature,
     )
     last_err: Exception | None = None
     for model in dict.fromkeys([config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL]):
         try:
             resp = client.models.generate_content(model=model, contents=prompt, config=cfg)
-            script = resp.parsed if isinstance(resp.parsed, Script) else Script(**json.loads(resp.text))
-            if not script.scenes:
-                raise ScriptError("The AI returned no scenes.")
-            return script
+            return resp.parsed if isinstance(resp.parsed, schema) else schema(**json.loads(resp.text))
         except Exception as e:  # try the fallback model
             last_err = e
-    raise ScriptError(f"Gemini could not write the script: {last_err}")
+    raise ScriptError(f"Gemini could not answer: {last_err}")
+
+
+def _gemini(prompt: str) -> Script:
+    script = gemini_ask(prompt)
+    if not script.scenes:
+        raise ScriptError("The AI returned no scenes.")
+    return script
 
 
 def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str = "English",

@@ -9,7 +9,23 @@ const HELP = `🎬 Send me a topic and I'll make a YouTube Shorts video about it
 Example: Why octopuses are so smart
 
 I pick the language, voice, style and length myself. Write the topic in Hindi (or say "in Tamil") for a video in that language.
-Tap "Post to YouTube" under a video to post it, or add #post. Send /youtube once to connect your channel.`;
+Under every video:
+📤 Post to YouTube (send /youtube once to connect your channel, or add #post)
+📥 Download, to save the full-quality file
+✏️ Make changes, then tell me what to change, like "make scene 3 funnier", "female voice" or "shorter". You can also just reply to a video.`;
+
+const CHANGE_QUESTION = (vid) =>
+  "✏️ What should I change? Reply to this message, for example:\n" +
+  "• make scene 3 funnier\n• use a female voice\n• make it shorter\n• change the ending\n" +
+  `(video ${vid})`;
+
+// Which saved video a message belongs to: from its buttons, or from the "What should I change?" question.
+function videoIdOf(message) {
+  if (!message) return null;
+  const m = JSON.stringify(message.reply_markup || {}).match(/"edit:([0-9a-z]+)"/) ||
+    (message.text || "").match(/\(video ([0-9a-z]+)\)/);
+  return m ? m[1] : null;
+}
 
 async function tg(env, method, body) {
   return fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
@@ -62,7 +78,19 @@ export default {
     }
 
     if (cb) {
-      const text = cb.data === "yt" ? "📤 Posting to YouTube… about a minute." : "OK";
+      const data = cb.data || "";
+      if (data.startsWith("edit:")) {
+        // Ask what to change straight away. The video maker starts when they reply.
+        await tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
+        await tg(env, "sendMessage", {
+          chat_id: chatId,
+          text: CHANGE_QUESTION(data.slice(5)),
+          reply_markup: { force_reply: true, input_field_placeholder: "What should I change?" },
+        });
+        return new Response("ok");
+      }
+      const text = data === "yt" ? "📤 Posting to YouTube… about a minute."
+        : data === "dl" ? "📥 Sending the file… about a minute." : "OK";
       await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text });
       ctx.waitUntil(startVideoMaker(env, update, chatId));
       return new Response("ok");
@@ -76,7 +104,9 @@ export default {
       return new Response("ok");
     }
     let reply;
-    if (text.startsWith("/youtube")) {
+    if (videoIdOf(msg.reply_to_message) && !text.startsWith("/")) {
+      reply = "✏️ Got it! Changing your video. It'll be here in about 3 to 5 minutes.";
+    } else if (text.startsWith("/youtube")) {
       reply = "🔑 One moment, I'm getting your YouTube sign-in code…";
     } else {
       const topic = text.replace(/#\w+/g, "").replace(/\s+/g, " ").trim();

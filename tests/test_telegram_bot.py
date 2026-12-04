@@ -5,6 +5,7 @@ Run with:  python -m pytest tests
 import importlib
 import json
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -58,7 +59,10 @@ class FakeTelegram:
             self.sent.append((kw["chat_id"], kw["text"]))
         if method == "sendVideo":
             self.sent.append((kw["chat_id"], "VIDEO " + kw["caption"].split("\n")[0]))
-            return {"message_id": 99, "caption": kw["caption"]}
+            self.markup = kw.get("reply_markup")
+            return {"message_id": 99, "caption": kw["caption"], "reply_markup": json.loads(kw["reply_markup"])}
+        if method == "sendDocument":
+            self.sent.append((kw["chat_id"], "FILE " + kw["caption"]))
         return {}
 
 
@@ -84,6 +88,7 @@ def test_first_user_owns_bot_and_video_is_sent(bot, monkeypatch, tmp_path):
     fake_script.write_script = lambda *a, **k: Script()
     fake_pipe = types.ModuleType("videobot.pipeline")
     fake_pipe.make_video = lambda *a, **k: video
+    fake_pipe.reuse_key = lambda style, visual: f"{style}|{visual}"
     fake_images = types.ModuleType("videobot.images")
     fake_images.default_provider = lambda: "Placeholder (fast test)"
     fake_images.PictureError = type("PictureError", (RuntimeError,), {})
@@ -178,3 +183,86 @@ def test_webhook_mode_handles_one_update(tmp_path, monkeypatch):
     assert not any("Send me a topic" in t for t in texts)  # the helper already sent the help text
     monkeypatch.delenv("BOT_UPDATE")
     importlib.reload(telegram_bot)
+
+
+def test_make_changes_keeps_unchanged_pictures(bot, monkeypatch, tmp_path):
+    from videobot import editor, pipeline
+    from videobot.script_writer import Scene, Script
+
+    monkeypatch.setenv("VIDEOBOT_OUTPUT_DIR", str(tmp_path / "out"))
+    monkeypatch.setattr(bot.config, "OUTPUT_DIR", tmp_path / "out")
+    calls = []
+
+    def fake_make_video(rows, title, style, voice, provider, res, reuse=None, used=None, **k):
+        calls.append({"rows": rows, "reuse": dict(reuse or {}), "voice": voice})
+        for i, row in enumerate(rows):
+            old = (reuse or {}).get(pipeline.reuse_key(style, row[1]))
+            if old:
+                used.append(old)
+            else:
+                img = tmp_path / f"img_{len(calls)}_{i}.png"
+                img.write_bytes(b"png")
+                used.append(img)
+        video = tmp_path / f"v{len(calls)}.mp4"
+        video.write_bytes(b"0" * 100)
+        return video
+
+    monkeypatch.setattr(pipeline, "make_video", fake_make_video)
+    script = Script(title="Cats!", hook="Cats purr.", character="a cat",
+                    scenes=[Scene(narration="One.", visual="a cat sleeps"),
+                            Scene(narration="Two.", visual="a cat jumps")])
+    fake = FakeTelegram([])
+    monkeypatch.setattr(bot, "tg", fake)
+    bot.OWNER_FILE.parent.mkdir(parents=True, exist_ok=True)
+    bot.OWNER_FILE.write_text("111")
+    req = bot.Request(topic="Cats", voice="English (US) - Andrew, male")
+    bot.make_and_send(111, req, script)
+    markup = json.loads(fake.markup)
+    buttons = [b["callback_data"] for row in markup["inline_keyboard"] for b in row]
+    assert buttons[0] == "yt" and buttons[1] == "dl" and buttons[2].startswith("edit:")
+    vid = buttons[2].split(":")[1]
+
+    # Pressing "Make changes" asks what to change.
+    fake.sent.clear()
+    video_msg = {"message_id": 99, "chat": {"id": 111}, "caption": "🎬 Cats!", "reply_markup": markup}
+    bot.handle_update({"update_id": 1, "callback_query": {"id": "c", "data": f"edit:{vid}",
+                                                          "from": {"id": 111}, "message": video_msg}}, 0)
+    question = fake.sent[-1][1]
+    assert "What should I change" in question and f"(video {vid})" in question
+
+    # Replying with the change keeps the picture that didn't change, and switches the voice.
+    def fake_edit(current, request):
+        assert request == "change scene 2 and use another voice"
+        assert current["script"]["scenes"][1]["visual"] == "a cat jumps"
+        new = Script(title="Cats!", hook="Cats purr.", character="a cat",
+                     scenes=[Scene(narration="One.", visual="a cat sleeps"),
+                             Scene(narration="Two, funnier.", visual="a cat slips on a banana")])
+        return editor.EditedVideo(script=new, language="English", gender="male", style="Cartoon",
+                                  seconds=45, summary="Made scene 2 funnier.", other_voice=True)
+
+    monkeypatch.setattr(editor, "edit_video", fake_edit)
+    reply = {"message_id": 101, "chat": {"id": 111}, "from": {"id": 111},
+             "text": "change scene 2 and use another voice",
+             "reply_to_message": {"message_id": 100, "text": question}}
+    bot.handle_update({"update_id": 2, "message": reply}, time.time())
+    assert len(calls) == 2
+    assert pipeline.reuse_key("Cartoon", "a cat sleeps") in calls[1]["reuse"]
+    assert calls[1]["voice"] != "English (US) - Andrew, male" and calls[1]["voice"].endswith("male")
+    assert any("Kept 1 of 2 pictures" in t for _, t in fake.sent)
+
+    # Replying straight to the video works too, and Download sends the file.
+    assert bot.video_id_of(video_msg) == vid
+    bot.handle_update({"update_id": 4, "callback_query": {"id": "d", "data": "dl", "from": {"id": 111},
+                                                          "message": video_msg}}, 0)
+    assert fake.sent[-1][1] == "FILE 📥 Cats!"
+
+
+def test_changing_an_unsaved_video(bot, monkeypatch):
+    fake = FakeTelegram([])
+    monkeypatch.setattr(bot, "tg", fake)
+    bot.OWNER_FILE.parent.mkdir(parents=True, exist_ok=True)
+    bot.OWNER_FILE.write_text("111")
+    reply = {"message_id": 5, "chat": {"id": 111}, "from": {"id": 111}, "text": "shorter",
+             "reply_to_message": {"message_id": 4, "text": "✏️ What should I change? (video abc123)"}}
+    bot.handle_update({"update_id": 1, "message": reply}, time.time())
+    assert "can't find the saved parts" in fake.sent[-1][1]

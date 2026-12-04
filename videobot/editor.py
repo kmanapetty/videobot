@@ -1,0 +1,75 @@
+"""Changes an existing video's script and settings from a plain request like "make scene 3 funnier"."""
+from __future__ import annotations
+
+import json
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from . import config
+from .planner import Language, Style
+from .script_writer import Script, ScriptError
+
+
+class EditedVideo(BaseModel):
+    script: Script = Field(description="The full updated script.")
+    language: Language = Field(description="Language of the video.")
+    gender: Literal["male", "female"] = Field(description="Narrator voice.")
+    other_voice: bool = Field(default=False, description="True only if they asked for a different voice or narrator.")
+    style: Style = Field(description="Picture style.")
+    seconds: int = Field(description="Length in seconds, 20 to 60.")
+    summary: str = Field(description="One short sentence, in English, saying what you changed.")
+
+
+LAST_EDITOR = ["?"]
+
+
+def _prompt(current: dict, request: str) -> str:
+    return f"""You made this YouTube Shorts video. Here are its settings and script as JSON:
+
+{json.dumps(current, ensure_ascii=False, indent=1)}
+
+The creator asks for this change:
+\"\"\"{request}\"\"\"
+
+Return the updated video. Rules:
+- Change ONLY what the creator asked for. Keep everything else exactly as it is.
+- Each scene's "visual" decides its picture. Copy a scene's "visual" character for character when its picture
+  should stay the same, so the old picture is reused. Write a new "visual" only for scenes whose picture
+  must change (for example a new scene, or a change to what the scene shows).
+- Scenes are numbered from 1. "Scene 3" means the third scene.
+- If they want it shorter or longer, remove or add scenes (about 4 to 5 seconds per scene) and set "seconds".
+- If they want another voice, language or style, change only that setting. A new language means translating
+  the narration, title and description, but keeping every "visual" the same. A new style keeps the visuals too.
+- Keep the story good: a hook in scene 1, a clear arc, and a payoff at the end.
+- "visual" is always English. Narration, title and description are in the video's language.
+"""
+
+
+def edit_video(current: dict, request: str) -> EditedVideo:
+    from .claude_cli import ask, available
+
+    prompt = _prompt(current, request)
+    if available():
+        try:
+            out = ask(prompt, EditedVideo)
+            LAST_EDITOR[0] = "Claude"
+            return _clean(out)
+        except Exception as e:
+            if not config.GEMINI_API_KEY:
+                raise ScriptError(f"Claude could not make the change: {e}")
+            print(f"Claude failed ({e}); using Gemini instead.")
+    if not config.GEMINI_API_KEY:
+        raise ScriptError("No script writer is set up, so I can't make changes.")
+    from .script_writer import gemini_ask
+
+    out = gemini_ask(prompt, EditedVideo, temperature=0.4)
+    LAST_EDITOR[0] = "Gemini"
+    return _clean(out)
+
+
+def _clean(out: EditedVideo) -> EditedVideo:
+    if not out.script.scenes:
+        raise ScriptError("The AI returned no scenes.")
+    out.seconds = min(60, max(20, int(out.seconds)))
+    return out
