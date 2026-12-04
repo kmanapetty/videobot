@@ -1,0 +1,116 @@
+# One-time setup: puts a tiny free helper on Cloudflare so the bot answers instantly.
+# Run it from the Actions tab ("Set up instant replies" > "Run workflow").
+# Needs these GitHub secrets: TELEGRAM_BOT_TOKEN, CLOUDFLARE_ACCOUNT_ID,
+# CLOUDFLARE_WORKERS_TOKEN (Cloudflare token from the "Edit Cloudflare Workers" template)
+# and BOT_GITHUB_TOKEN (GitHub token that may start this repo's workflows).
+name: Set up instant replies
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "on = instant replies, off = go back to checking every 30 minutes"
+        type: choice
+        options: [on, off]
+        default: "on"
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN }}
+      BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+      TELEGRAM_ALLOWED_USERS: ${{ secrets.TELEGRAM_ALLOWED_USERS }}
+      WORKER_NAME: videobot-telegram
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load bot memory (who owns the bot)
+        uses: actions/cache/restore@v4
+        with:
+          path: .bot
+          key: telegram-bot-state-${{ github.run_id }}
+          restore-keys: |
+            telegram-bot-state-
+            telegram-bot-owner
+
+      - name: Turn instant replies off
+        if: inputs.action == 'off'
+        run: |
+          token=$(printf '%s' "$TELEGRAM_BOT_TOKEN" | tr -d '[:space:]')
+          curl -s "https://api.telegram.org/bot${token}/deleteWebhook" | jq .
+          echo "Instant replies are off. The bot checks for messages every 30 minutes again."
+
+      - name: Check the secrets
+        if: inputs.action == 'on'
+        run: |
+          missing=""
+          for name in TELEGRAM_BOT_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN BOT_GITHUB_TOKEN; do
+            [ -z "${!name}" ] && missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub secrets:${missing/CLOUDFLARE_API_TOKEN/CLOUDFLARE_WORKERS_TOKEN}"
+            exit 1
+          fi
+
+      - name: Put the helper on Cloudflare
+        if: inputs.action == 'on'
+        run: |
+          set -euo pipefail
+          cf="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}"
+          auth=(-H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}")
+          # Every Cloudflare account needs a free workers.dev address once.
+          sub=$(curl -s "${auth[@]}" "$cf/workers/subdomain" | jq -r '.result.subdomain // empty')
+          if [ -z "$sub" ]; then
+            sub="videobot-$(openssl rand -hex 4)"
+            curl -s -X PUT "${auth[@]}" -H "Content-Type: application/json" \
+              --data "{\"subdomain\":\"$sub\"}" "$cf/workers/subdomain" | jq '{success, errors}'
+          fi
+          echo "WORKER_URL=https://${WORKER_NAME}.${sub}.workers.dev" >> "$GITHUB_ENV"
+          npx --yes wrangler@4 deploy worker/index.js --name "$WORKER_NAME" \
+            --compatibility-date 2026-11-01 --keep-vars
+
+      - name: Give the helper its settings
+        if: inputs.action == 'on'
+        run: |
+          set -euo pipefail
+          token=$(printf '%s' "$TELEGRAM_BOT_TOKEN" | tr -d '[:space:]')
+          owners="$TELEGRAM_ALLOWED_USERS"
+          if [ -z "$owners" ] && [ -f .bot/owner.txt ]; then owners=$(cat .bot/owner.txt); fi
+          secret=$(printf '%s' "videobot-webhook|$token" | sha256sum | cut -c1-48)
+          echo "::add-mask::$secret"
+          jq -n --arg t "$token" --arg s "$secret" --arg g "$(printf '%s' "$BOT_GITHUB_TOKEN" | tr -d '[:space:]')" \
+                --arg r "$GITHUB_REPOSITORY" --arg o "$owners" \
+             '{TELEGRAM_BOT_TOKEN:$t, WEBHOOK_SECRET:$s, GITHUB_TOKEN:$g, GITHUB_REPO:$r, OWNER_IDS:$o}' > /tmp/worker-secrets.json
+          npx --yes wrangler@4 secret bulk /tmp/worker-secrets.json --name "$WORKER_NAME"
+          rm -f /tmp/worker-secrets.json
+          echo "SECRET=$secret" >> "$GITHUB_ENV"
+          echo "OWNERS=$owners" >> "$GITHUB_ENV"
+
+      - name: Point Telegram at the helper
+        if: inputs.action == 'on'
+        run: |
+          set -euo pipefail
+          token=$(printf '%s' "$TELEGRAM_BOT_TOKEN" | tr -d '[:space:]')
+          api="https://api.telegram.org/bot${token}"
+          # Give the new helper a moment to go live.
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$WORKER_URL") && [ "$code" = 200 ] && break
+            sleep 5
+          done
+          curl -s "$api/setWebhook" --data-urlencode "url=$WORKER_URL" \
+            --data-urlencode "secret_token=$SECRET" \
+            --data-urlencode 'allowed_updates=["message","callback_query"]' | jq '{ok, description}'
+          curl -s "$api/getWebhookInfo" | jq '.result | {url, pending_update_count, last_error_message}'
+          if [ -n "$OWNERS" ]; then
+            for id in ${OWNERS//,/ }; do
+              curl -s "$api/sendMessage" --data-urlencode "chat_id=$id" \
+                --data-urlencode "text=⚡ Instant replies are on! Send me a topic and I'll answer straight away." > /dev/null
+            done
+          fi

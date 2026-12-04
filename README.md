@@ -49,6 +49,14 @@ Without this, pictures come from a free backup service and look blurry.
 
 The free allowance is about 100 pictures a day (roughly 14 videos). It resets every day.
 
+**Instant replies (free, recommended, about 5 minutes)**
+Without this, the bot only checks for messages every 30 minutes. With it, it answers straight away and the video follows in about 5 minutes.
+1. Cloudflare token: open <https://dash.cloudflare.com/profile/api-tokens>, click **Create Token**, pick the **Edit Cloudflare Workers** template, then **Continue to summary** and **Create Token**. Add it as the GitHub secret `CLOUDFLARE_WORKERS_TOKEN`.
+2. GitHub token: open <https://github.com/settings/personal-access-tokens/new>. Name it `videobot`, set **Expiration** to 1 year, choose **Only select repositories** → `videobot`, and under **Repository permissions** set **Actions** to **Read and write**. Click **Generate token**, and add it as the GitHub secret `BOT_GITHUB_TOKEN`.
+3. Open the **Actions** tab, choose **Set up instant replies**, and click **Run workflow**. The bot messages you when it's done.
+
+This puts a tiny free helper on your Cloudflare account. It answers you instantly and starts the video maker on GitHub. To go back to checking every 30 minutes, run the same workflow with **off**.
+
 **Post to YouTube (one time, about 10 minutes)**
 1. Open <https://console.cloud.google.com/projectcreate>, name the project `videobot` and click **Create**.
 2. Open <https://console.cloud.google.com/apis/library/youtube.googleapis.com> and click **Enable**.
@@ -64,7 +72,7 @@ To post them as unlisted or private, add a secret `YOUTUBE_PRIVACY` set to `unli
 **Good to know**
 - Pictures move: the main subject is cut out and gently moves in front of the background, with a pop-in at each scene. To turn this off, add a secret `VIDEOBOT_LAYERS` set to `0`.
 - After a video, the bot keeps listening for 5 minutes, so tapping **Post to YouTube** right away is handled straight away.
-- It's not instant: GitHub checks for new messages on a schedule (every 30 minutes, sometimes a bit later), then the video takes a few minutes. To check right away, open the **Actions** tab, choose **Telegram bot**, and click **Run workflow**.
+- Without instant replies, it's not instant: GitHub checks for new messages on a schedule (every 30 minutes, sometimes a bit later), then the video takes a few minutes. To check right away, open the **Actions** tab, choose **Telegram bot**, and click **Run workflow**.
 - The schedule lives in `.github/workflows/telegram-bot.yml`.
 - To change the owner, add a secret `TELEGRAM_ALLOWED_USERS` with the Telegram user IDs that may use the bot, separated by commas.
 

@@ -3,6 +3,7 @@
 Run with:  python -m pytest tests
 """
 import importlib
+import json
 import sys
 import types
 from pathlib import Path
@@ -160,3 +161,20 @@ def test_strict_pictures_never_use_plain_backgrounds(tmp_path, monkeypatch):
         images.make_image("a cat", "Cartoon", images.POLLINATIONS, 0, tmp_path, strict=True, log=lambda m: None)
     path, note = images.make_image("a cat", "Cartoon", images.POLLINATIONS, 0, tmp_path, log=lambda m: None)
     assert note.startswith("placeholder")
+
+
+def test_webhook_mode_handles_one_update(tmp_path, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "")
+    monkeypatch.setenv("BOT_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("BOT_UPDATE", json.dumps(msg(111, "/start", 7)))
+    import telegram_bot
+    bot = importlib.reload(telegram_bot)
+    fake = FakeTelegram([])
+    monkeypatch.setattr(bot, "tg", fake)
+    bot.main()
+    texts = [t for _, t in fake.sent]
+    assert any("now yours" in t for t in texts)  # owner learned
+    assert not any("Send me a topic" in t for t in texts)  # the helper already sent the help text
+    monkeypatch.delenv("BOT_UPDATE")
+    importlib.reload(telegram_bot)

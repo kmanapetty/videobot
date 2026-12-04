@@ -6,10 +6,16 @@ name: Telegram bot
 on:
   schedule:
     - cron: "*/30 * * * *"  # every 30 minutes (GitHub may start it a few minutes late)
-  workflow_dispatch: {}      # "Run workflow" button, to check right now
+  workflow_dispatch:         # "Run workflow" button, to check right now
+    inputs:
+      update:
+        description: "One Telegram message (sent by the instant-replies helper). Leave empty to check for messages."
+        required: false
+        default: ""
 
+# Checks for messages never overlap; videos started by the instant-replies helper run side by side.
 concurrency:
-  group: telegram-bot
+  group: telegram-bot-${{ inputs.update != '' && github.run_id || 'poll' }}
   cancel-in-progress: false
 
 permissions:
@@ -32,10 +38,15 @@ jobs:
       YOUTUBE_PRIVACY: ${{ secrets.YOUTUBE_PRIVACY }}
       VIDEOBOT_LAYERS: ${{ secrets.VIDEOBOT_LAYERS }}
       BOT_STATE_DIR: .bot
+      BOT_UPDATE: ${{ inputs.update }}
     steps:
       - name: Check Telegram for new messages
         id: check
         run: |
+          if [ -n "$BOT_UPDATE" ]; then
+            echo "Started by the instant-replies helper for one message."
+            echo "count=1" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
             echo "TELEGRAM_BOT_TOKEN secret is not set yet. Nothing to do."
             echo "count=0" >> "$GITHUB_OUTPUT"; exit 0
@@ -46,10 +57,7 @@ jobs:
           reply=$(curl -s --max-time 30 "${api}/getUpdates?timeout=0"); reply=${reply:-"{}"}
           if [ "$(echo "$reply" | jq -r '.ok')" != "true" ]; then
             echo "::warning::Telegram said: $(echo "$reply" | jq -r '.description // "no answer"')"
-            if echo "$reply" | grep -qi webhook; then
-              curl -s --max-time 30 "${api}/deleteWebhook" > /dev/null
-              reply=$(curl -s --max-time 30 "${api}/getUpdates?timeout=0"); reply=${reply:-"{}"}
-            fi
+            # With instant replies on, Telegram sends messages to the helper instead; nothing to check here.
           fi
           count=$(echo "$reply" | jq '.result | length // 0' 2>/dev/null)
           echo "Bot: @$(curl -s --max-time 30 "${api}/getMe" | jq -r '.result.username // "unknown"')"

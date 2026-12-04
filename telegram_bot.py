@@ -42,7 +42,9 @@ MAX_UPLOAD_BYTES = 49 * 1024 * 1024  # Telegram bots can send files up to 50 MB
 LINGER_SECONDS = int(config.get("BOT_LINGER_SECONDS", "300"))  # after a video, keep listening this long
 YT_TOKEN_FILE = STATE_DIR / "youtube.token"
 YT_BUTTON = "📤 Post to YouTube"
-VIDEOS: dict[int, Path] = {}  # Telegram message id -> video file made in this run
+VIDEOS: dict[int, Path] = {}
+# Set when the instant-replies helper (Cloudflare) started this run for one Telegram update.
+WEBHOOK_UPDATE = os.environ.get("BOT_UPDATE", "").strip()  # Telegram message id -> video file made in this run
 
 HELP = """🎬 Send me a topic and I'll make a YouTube Shorts video about it.
 
@@ -207,7 +209,8 @@ def youtube_keyboard() -> str:
 def handle(chat_id: int, text: str) -> None:
     text = (text or "").strip()
     if not text or text.startswith("/start") or text.startswith("/help"):
-        send(chat_id, HELP)
+        if not WEBHOOK_UPDATE:  # the instant-replies helper already answered
+            send(chat_id, HELP)
         return
     if text.startswith("/youtube"):
         connect_youtube(chat_id)
@@ -218,9 +221,12 @@ def handle(chat_id: int, text: str) -> None:
     from videobot.planner import plan_video
 
     req = parse_request(text, plan_video(text))
-    send(chat_id, f"👍 Making your video about \"{req.topic}\"\n"
-                  f"Voice: {req.voice} · Style: {req.style} · About {req.seconds}s\n"
-                  "This takes a few minutes...")
+    if WEBHOOK_UPDATE:  # "Got it" was already sent instantly
+        send(chat_id, f"🎬 Voice: {req.voice} · Style: {req.style} · About {req.seconds}s")
+    else:
+        send(chat_id, f"👍 Making your video about \"{req.topic}\"\n"
+                      f"Voice: {req.voice} · Style: {req.style} · About {req.seconds}s\n"
+                      "This takes a few minutes...")
     from videobot.images import PictureError, default_provider
     from videobot.pipeline import make_video
     from videobot.script_writer import ScriptError, write_script
@@ -382,6 +388,10 @@ def run_once(started: float, wait: int = 0) -> int:
 def main() -> None:
     if not TOKEN:
         print("TELEGRAM_BOT_TOKEN is not set, so the bot is off. See the README.")
+        return
+    if WEBHOOK_UPDATE:  # started by the instant-replies helper for one message
+        handle_update(json.loads(WEBHOOK_UPDATE), time.time())
+        print("Handled 1 message from the instant-replies helper.")
         return
     if "--loop" in sys.argv:  # keep running on your own computer
         print("Bot running. Press Ctrl+C to stop.")
