@@ -268,7 +268,7 @@ def test_changing_an_unsaved_video(bot, monkeypatch):
     assert "can't find the saved parts" in fake.sent[-1][1]
 
 
-def test_cloudflare_drops_settings_it_rejects(monkeypatch):
+def test_cloudflare_pictures_models_and_quota(monkeypatch):
     import base64
     import io
 
@@ -278,9 +278,11 @@ def test_cloudflare_drops_settings_it_rejects(monkeypatch):
     from videobot import config, images
     monkeypatch.setattr(config, "CLOUDFLARE_ACCOUNT_ID", "acc")
     monkeypatch.setattr(config, "CLOUDFLARE_API_TOKEN", "tok")
-    sent = []
+    monkeypatch.setattr(config, "CLOUDFLARE_IMAGE_MODEL", "")
     buf = io.BytesIO()
     Image.new("RGB", (8, 8)).save(buf, "PNG")
+    ok = {"result": {"image": base64.b64encode(buf.getvalue()).decode()}}
+    calls = []
 
     class R:
         def __init__(self, code, data):
@@ -289,16 +291,32 @@ def test_cloudflare_drops_settings_it_rejects(monkeypatch):
         def json(self):
             return self._d
 
-    def fake_post(url, headers, json, timeout):
-        sent.append(dict(json))
-        assert "seed" not in json
+    mode = {"klein": "ok"}
+
+    def fake_post(url, headers, timeout, json=None, files=None):
+        model = url.rsplit("/", 1)[-1]
+        calls.append((model, dict(json or {}), sorted(files or {})))
+        if "klein" in model:
+            if mode["klein"] == "quota":
+                return R(429, {"errors": [{"message": "you have used up your daily free allocation of 10,000 neurons"}]})
+            if mode["klein"] == "down":
+                return R(500, {"errors": [{"message": "busy"}]})
+            assert files["width"] == (None, "576") and files["height"] == (None, "1024")
+            return R(200, ok)
         if "steps" in json:
             return R(400, {"errors": [{"message": "Additional properties '/steps' not allowed"}]})
-        return R(200, {"result": {"image": base64.b64encode(buf.getvalue()).decode()}})
+        return R(200, ok)
 
     monkeypatch.setattr(requests, "post", fake_post)
+    monkeypatch.setattr(images.time, "sleep", lambda s: None)
     assert images._cloudflare("a cat", 3).size == (8, 8)
-    assert len(sent) == 2
+    assert calls[0][0] == "flux-2-klein-4b"  # the cheaper model goes first
+    mode["klein"], calls[:] = "down", []
+    assert images._cloudflare("a cat", 3).size == (8, 8)  # falls back to schnell, dropping a rejected setting
+    assert calls[-1][0] == "flux-1-schnell" and "steps" not in calls[-1][1]
+    mode["klein"] = "quota"
+    with pytest.raises(images.QuotaUsedUp):
+        images._cloudflare("a cat", 3)
 
 
 def test_planner_keeps_instructions_out_of_topic(bot):
@@ -352,7 +370,7 @@ def test_chat_and_unclear_messages_dont_make_videos(bot, monkeypatch):
     }
     monkeypatch.setattr(planner, "plan_video", lambda text, history="": plans[text])
     made = []
-    monkeypatch.setattr(bot, "run_job", lambda chat_id, job: made.append(chat_id))
+    monkeypatch.setattr(bot, "run_job", lambda chat_id, job, **k: made.append(chat_id))
     fake = FakeTelegram([])
     monkeypatch.setattr(bot, "tg", fake)
     monkeypatch.setattr(bot, "tg_quiet", lambda method, **kw: fake.sent.append((kw.get("chat_id"), kw.get("text"))))
@@ -380,3 +398,42 @@ def test_memory_is_saved_and_history_listed(bot, monkeypatch):
     monkeypatch.setattr(bot, "tg", fake)
     bot.handle(111, "/videos")
     assert "20 Boys, 1 Island" in fake.sent[-1][1]
+
+
+def test_out_of_pictures_asks_before_queueing(bot, monkeypatch):
+    from videobot import planner, projects
+    monkeypatch.setattr(projects, "save_state", lambda folder: None)
+    monkeypatch.setattr(planner, "plan_video", lambda text, history="": planner.Plan(
+        topic="Volcanoes", language="English", gender="male", style="Cartoon", seconds=45))
+    fake = FakeTelegram([])
+    monkeypatch.setattr(bot, "tg", fake)
+    monkeypatch.setattr(bot, "tg_quiet", lambda method, **kw: fake.sent.append((kw.get("chat_id"), kw.get("text"))))
+    bot.STATE_DIR.mkdir(parents=True, exist_ok=True)
+    bot.PICTURES_OUT_FILE.write_text(bot.today())
+    bot.OWNER_FILE.write_text("111")
+    bot.handle(111, "why volcanoes erupt")
+    question = fake.sent[-1][1]
+    assert question.startswith(bot.QUEUE_QUESTION) and bot.queue() == []  # asked, nothing queued yet
+    bot.handle_update({"update_id": 1, "callback_query": {"id": "c", "data": "q", "from": {"id": 111},
+                       "message": {"message_id": 5, "chat": {"id": 111}, "text": question}}}, 0)
+    assert bot.queue()[0]["text"] == "why volcanoes erupt"
+    # The next day it is made automatically.
+    started = []
+    monkeypatch.setattr(bot, "handle", lambda chat_id, text, confirmed=False: started.append(text))
+    bot.PICTURES_OUT_FILE.unlink()
+    items = bot.queue()
+    items[0]["date"] = "2000-01-01"
+    bot.QUEUE_FILE.write_text(json.dumps(items))
+    assert bot.run_queue() == 1 and started == ["why volcanoes erupt"] and bot.queue() == []
+
+
+def test_follow_up_changes_last_video(bot, monkeypatch):
+    from videobot import planner, projects
+    monkeypatch.setattr(projects, "save_state", lambda folder: None)
+    monkeypatch.setattr(planner, "plan_video", lambda text, history="": planner.Plan(
+        intent="change_last", topic="x", language="Hindi", gender="male", style="Cartoon", seconds=45))
+    bot.remember_video("vid1", bot.Request(topic="Scouts"), "20 Boys, 1 Island")
+    edits = []
+    monkeypatch.setattr(bot, "handle_edit", lambda chat_id, vid, text, **k: edits.append((vid, text)))
+    bot.handle(111, "create in hindi")
+    assert edits == [("vid1", "create in hindi")]

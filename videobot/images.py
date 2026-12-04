@@ -44,20 +44,50 @@ def _cache_path(cache_dir: Path, provider: str, prompt: str, seed: int) -> Path:
     return cache_dir / f"img_{key}.png"
 
 
+CF_MODELS = [
+    # FLUX.2 klein: good quality and about a third of the free daily allowance per picture of FLUX.1 schnell.
+    "@cf/black-forest-labs/flux-2-klein-4b",
+    "@cf/black-forest-labs/flux-1-schnell",
+]
+
+
+class QuotaUsedUp(RuntimeError):
+    """Cloudflare's free daily allowance is used up (it resets at midnight UTC, 5:30 AM in India)."""
+
+
 def _cloudflare(prompt: str, seed: int) -> Image.Image:
+    if not (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN):
+        raise RuntimeError("Cloudflare keys are not set (see the README).")
+    models = [config.CLOUDFLARE_IMAGE_MODEL] if config.CLOUDFLARE_IMAGE_MODEL else []
+    errors = []
+    for model in dict.fromkeys(models + CF_MODELS):
+        try:
+            return _cloudflare_model(model, prompt)
+        except QuotaUsedUp:
+            raise
+        except RuntimeError as e:
+            errors.append(str(e))
+    raise RuntimeError(" / ".join(errors))
+
+
+def _cloudflare_model(model: str, prompt: str) -> Image.Image:
     import base64
 
     import requests
 
-    if not (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN):
-        raise RuntimeError("Cloudflare keys are not set (see the README).")
-    url = (f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}"
-           f"/ai/run/{config.CLOUDFLARE_IMAGE_MODEL}")
+    url = f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}/ai/run/{model}"
+    headers = {"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"}
+    multipart = "flux-2" in model
+    w, h = HF_SIZE
+    payload = {"prompt": prompt[:2000], "width": str(w), "height": str(h)} if multipart else \
+        {"prompt": prompt[:2000], "steps": 4}
     last = ""
-    payload = {"prompt": prompt[:2000], "steps": 8}  # this model takes no seed
     for attempt in range(4):
-        r = requests.post(url, headers={"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"},
-                          json=payload, timeout=120)
+        if multipart:
+            r = requests.post(url, headers=headers, timeout=120,
+                              files={k: (None, v) for k, v in payload.items()})
+        else:
+            r = requests.post(url, headers=headers, json=payload, timeout=120)
         try:
             data = r.json()
         except ValueError:
@@ -66,16 +96,18 @@ def _cloudflare(prompt: str, seed: int) -> Image.Image:
         if r.status_code == 200 and image:
             return Image.open(io.BytesIO(base64.b64decode(image))).convert("RGB")
         last = "; ".join(e.get("message", "") for e in data.get("errors", [])) or f"HTTP {r.status_code}"
+        if "daily free allocation" in last:
+            raise QuotaUsedUp("Today's free Cloudflare pictures are used up.")
         # Cloudflare sometimes stops accepting a setting for a model. Drop it and try again.
-        rejected = [k for k in ("seed", "steps") if k in payload and f"/{k}" in last]
+        rejected = [k for k in ("seed", "steps", "width", "height") if k in payload and f"/{k}" in last]
         if rejected:
             for k in rejected:
                 payload.pop(k)
             continue
-        if r.status_code in (400, 401, 403):
+        if r.status_code in (400, 401, 403, 404):
             break
         time.sleep(3 * (attempt + 1))
-    raise RuntimeError(f"Cloudflare: {last}")
+    raise RuntimeError(f"Cloudflare {model.split('/')[-1]}: {last}")
 
 
 def _huggingface(prompt: str, seed: int) -> Image.Image:
@@ -140,7 +172,7 @@ def placeholder(style: str, index: int, size=(720, 1280)) -> Image.Image:
 
 
 class PictureError(RuntimeError):
-    pass
+    quota_used_up = False
 
 
 def available_providers() -> list[str]:
@@ -179,6 +211,7 @@ def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Pa
     if strict:
         order = [provider] + [p for p in available_providers() if p != provider]
         errors = []
+        quota = False
         for p in order:
             if p == PLACEHOLDER:
                 continue
@@ -190,8 +223,11 @@ def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Pa
                 return path, "ok"
             except Exception as e:
                 errors.append(f"{p}: {e}")
+                quota = quota or isinstance(e, QuotaUsedUp)
                 log(f"Scene {index + 1}: {p} failed ({e}).")
-        raise PictureError("Couldn't make the pictures. " + " | ".join(errors[-3:]))
+        err = PictureError("Couldn't make the pictures. " + " | ".join(errors[-3:]))
+        err.quota_used_up = quota
+        raise err
     note = "ok"
     try:
         img = _generate(provider, prompt, style, seed + index, index, log=log)

@@ -19,7 +19,7 @@ SCRIPT_LANGS = [
 
 
 class Plan(BaseModel):
-    intent: Literal["video", "chat", "unclear"] = Field(default="video", description="video: they want a video made. chat: anything else (greetings, thanks, questions). unclear: might be a topic, not sure.")
+    intent: Literal["video", "change_last", "chat", "unclear"] = Field(default="video", description="video: a new video. change_last: a change to their most recent video. chat: anything else. unclear: not sure.")
     reply: str = Field(default="", description="For chat or unclear: a short, friendly reply to send them. Empty for video.")
     topic: str = Field(description="Just the subject of the video as a short title (under 8 words), with the person's instructions and typos removed.")
     instructions: str = Field(default="", description="Any other wishes about the content, in English (for example: only true facts; ask viewers to like and comment). Empty if none.")
@@ -51,6 +51,8 @@ Their recent videos (newest first):
 First decide "intent":
 - video: they ask for a video, or the message is a topic for one (for example "why octopuses are smart",
   "make a video on the moon landing").
+- change_last: they want their most recent video redone or changed, without naming a new topic. For example
+  "create in hindi", "make it shorter", "use a female voice", "redo it with more facts", "funnier ending".
 - chat: anything else, such as hello, thanks, "ok", "tapped", a question about the bot, or a question about
   their earlier videos. Write "reply": a short, friendly, helpful answer in their language (2 or 3 sentences).
   Use the list of recent videos to answer questions about them. If useful, remind them that under each video

@@ -63,6 +63,22 @@ jobs:
           count=$(echo "$reply" | jq '.result | length // 0' 2>/dev/null)
           echo "Bot: @$(curl -s --max-time 30 "${api}/getMe" | jq -r '.result.username // "unknown"')"
           echo "New messages: ${count:-0}"
+          # Videos saved for after the free pictures reset (only if you said yes) also need a run.
+          if [ "${count:-0}" = "0" ]; then
+            api_gh="https://api.github.com/repos/${GITHUB_REPOSITORY}"
+            asset=$(curl -s -H "Authorization: Bearer $BOT_STORE_TOKEN" "$api_gh/releases/tags/video-projects" \
+              | jq -r '.assets[]? | select(.name=="bot-state.zip") | .id')
+            if [ -n "$asset" ]; then
+              curl -sL -H "Authorization: Bearer $BOT_STORE_TOKEN" -H "Accept: application/octet-stream" \
+                "$api_gh/releases/assets/$asset" -o /tmp/state.zip
+              today=$(date -u +%F)
+              waiting=$(unzip -p /tmp/state.zip queue.json 2>/dev/null | jq --arg d "$today" '[.[] | select(.date < $d)] | length' 2>/dev/null)
+              if [ "${waiting:-0}" != "0" ]; then
+                echo "Saved requests ready to make: $waiting"
+                count=$waiting
+              fi
+            fi
+          fi
           echo "count=${count:-0}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
