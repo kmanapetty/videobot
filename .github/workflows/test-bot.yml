@@ -58,9 +58,7 @@ jobs:
                   images._cloudflare("a curious red fox cub with a blue scarf waves hello", 1).save(path)
                   print("Cloudflare picture:", path, path.stat().st_size, "bytes")
                   assert path.stat().st_size > 10_000
-              except RuntimeError as e:
-                  if "daily free allocation" not in str(e):
-                      raise
+              except images.QuotaUsedUp:
                   print("::warning::Cloudflare's free pictures for today are used up; picture check skipped.")
                   path = tmp / "x.png"; path.write_bytes(b"png")
           else:
