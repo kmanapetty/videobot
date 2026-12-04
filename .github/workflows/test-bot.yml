@@ -70,3 +70,8 @@ jobs:
           assert data["topic"] == "test" and Path(data["image_paths"][0]).exists()
           print("Saved and loaded a video for Make changes: OK")
           PY
+
+      - name: Bot memory survives two runs at once
+        env:
+          BOT_STORE_TOKEN: ${{ github.token }}
+        run: python scripts/check_memory.py

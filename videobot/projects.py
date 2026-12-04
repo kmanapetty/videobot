@@ -122,7 +122,7 @@ def load(vid: str, into: Path) -> dict:
     return data
 
 
-STATE_ASSET = "bot-state.zip"
+STATE_ASSET = config.get("BOT_STATE_ASSET", "bot-state.zip")  # changed only by the self-test
 
 
 def _find_asset(name: str):
@@ -135,21 +135,32 @@ def _find_asset(name: str):
     return rel, asset, gh
 
 
+_LOADED_AT = [0.0]  # when this run loaded the memory; files changed after that are this run's changes
+
+
+def _download_state() -> dict[str, bytes] | None:
+    rel, asset, gh = _find_asset(STATE_ASSET)
+    if not asset:
+        return None
+    repo, headers = gh
+    r = requests.get(f"{API}/repos/{repo}/releases/assets/{asset['id']}", timeout=60,
+                     headers=dict(headers, Accept="application/octet-stream"))
+    r.raise_for_status()
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        return {n: z.read(n) for n in z.namelist() if "/" not in n and not n.startswith(".")}
+
+
 def load_state(folder: Path) -> bool:
     """Gets the bot's memory (owner, encrypted YouTube sign-in) from GitHub. Returns False if there is none."""
     try:
-        rel, asset, gh = _find_asset(STATE_ASSET)
-        if not asset:
+        files = _download_state()
+        _LOADED_AT[0] = time.time()
+        if files is None:
             return False
-        repo, headers = gh
-        r = requests.get(f"{API}/repos/{repo}/releases/assets/{asset['id']}", timeout=60,
-                         headers=dict(headers, Accept="application/octet-stream"))
-        r.raise_for_status()
         folder.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(io.BytesIO(r.content)) as z:
-            for name in z.namelist():
-                if "/" not in name and not name.startswith("."):
-                    (folder / name).write_bytes(z.read(name))
+        for name, data in files.items():
+            (folder / name).write_bytes(data)
+        _LOADED_AT[0] = time.time() + 0.01
         return True
     except Exception as e:
         print(f"Could not load the bot's memory from GitHub: {e}")
@@ -157,17 +168,24 @@ def load_state(folder: Path) -> bool:
 
 
 def save_state(folder: Path) -> None:
-    """Saves the bot's memory files (only the top-level files in `folder`) to GitHub."""
+    """Saves the bot's memory to GitHub. Other runs may have saved in the meantime (for example a
+    YouTube sign-in), so only the files this run changed replace the saved ones; the rest are kept."""
     try:
         rel, asset, gh = _find_asset(STATE_ASSET)
         if not gh:
             return
         repo, headers = gh
+        merged = (_download_state() or {}) if asset else {}
+        for f in folder.glob("*"):
+            if f.is_file() and (f.stat().st_mtime > _LOADED_AT[0] or f.name not in merged):
+                merged[f.name] = f.read_bytes()
+        for name, data in merged.items():  # keep the local copy up to date too
+            (folder / name).write_bytes(data)
+        _LOADED_AT[0] = time.time() + 0.01
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
-            for f in sorted(folder.glob("*")):
-                if f.is_file():
-                    z.write(f, f.name)
+            for name in sorted(merged):
+                z.writestr(name, merged[name])
         if asset:
             requests.delete(f"{API}/repos/{repo}/releases/assets/{asset['id']}", headers=headers, timeout=60)
         upload = rel["upload_url"].split("{")[0]

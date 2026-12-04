@@ -592,7 +592,7 @@ def post_to_youtube(chat_id: int, message: dict) -> None:
         try:
             link = youtube.upload(video, meta, refresh)
         except youtube.SignInExpired:
-            YT_TOKEN_FILE.unlink(missing_ok=True)
+            YT_TOKEN_FILE.write_bytes(b"")  # forget it (an empty file also replaces the saved copy)
             persist()
             send(chat_id, "🔑 Your YouTube sign-in has expired. Google does this every 7 days while your "
                           "Google app is in \"Testing\". Let's sign in again, then I'll post this video.")
