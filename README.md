@@ -1,3 +1,139 @@
-# Video Bot
+---
+title: Video Bot
+emoji: 🎬
+colorFrom: yellow
+colorTo: red
+sdk: gradio
+app_file: app.py
+pinned: false
+---
 
-Turn a topic into a YouTube Shorts animated video. The app arrives in the first pull request.
+# 🎬 Video Bot
+
+Type a topic and get a vertical (9:16) video ready for YouTube Shorts: a script with a strong hook, AI pictures with gentle camera motion, an AI voiceover (English, Hindi, Malayalam, Tamil or Telugu) and word-by-word captions.
+
+*(The block of settings at the very top of this file is for Hugging Face Spaces. Leave it there.)*
+
+## How it works
+
+1. **Write script.** You type a topic. Google Gemini writes a 30 to 60 second script, split into 5 to 10 scenes, starting with a hook.
+2. **Check and edit.** The script appears in a table. Change any words or picture descriptions, add or remove scenes.
+3. **Preview pictures** (optional). See the pictures before making the video. Change a description and click again to redo just that picture.
+4. **Make video.** The app adds the voice, moves the camera slowly over each picture (zoom and pan), adds captions that highlight each word as it is spoken, and saves an MP4.
+
+Finished videos are saved in the `output` folder and can be downloaded from the page.
+
+## What it costs: nothing to start
+
+| Job | Service | Cost | Key needed? |
+|---|---|---|---|
+| Writing the script | Google Gemini | Free tier (daily limit, plenty for personal use) | Yes, free |
+| Pictures (best) | Hugging Face (FLUX model) | Free monthly credit, small | Yes, free |
+| Pictures (backup) | Pollinations | Free, but one picture every ~45 seconds and a small logo in the corner | No |
+| Voice | Microsoft Edge voices (via the free `edge-tts` tool) | Free | No |
+| Video making | Done on your own computer | Free | No |
+
+If you run out of free Hugging Face credit, switch "Picture source" to Pollinations. There is also "Placeholder (fast test)", which uses plain coloured backgrounds so you can test everything else quickly.
+
+Good to know: Gemini's free tier may use what you send to improve Google's products, so don't put private information in your topics. The Edge voice service is free but unofficial, so it could change in the future.
+
+## Step 1: Get your free keys (about 5 minutes)
+
+**Gemini key (needed for the script writer)**
+1. Go to <https://aistudio.google.com/apikey> and sign in with a Google account.
+2. Click **Create API key**, then copy the key.
+
+**Hugging Face token (recommended, for better pictures)**
+1. Make a free account at <https://huggingface.co/join>.
+2. Go to <https://huggingface.co/settings/tokens> and click **Create new token**.
+3. Choose **Fine-grained**, give it a name like `video-bot`, and tick **Make calls to Inference Providers**.
+4. Click **Create token** and copy it (it starts with `hf_`).
+
+Treat these keys like passwords. Never post them online or put them in GitHub.
+
+## Step 2: Install (one time)
+
+**1. Install Python.** Get Python 3.11 or newer from <https://www.python.org/downloads/>.
+On Windows, tick **"Add python.exe to PATH"** on the first screen of the installer.
+
+**2. Download this app.** On the GitHub page of this repository, click the green **Code** button, then **Download ZIP**. Unzip it somewhere easy, such as your Documents folder.
+
+**3. Open a terminal in that folder.**
+- Windows: open the unzipped folder, click the address bar at the top, type `cmd` and press Enter.
+- Mac: open the **Terminal** app, type `cd ` (with a space), drag the unzipped folder into the window, and press Enter.
+
+**4. Install the app's parts.** Copy and paste these lines one at a time and press Enter after each.
+
+Windows:
+```
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Mac:
+```
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+This downloads a few hundred MB and takes a few minutes.
+
+**5. Add your keys.** In the app folder, make a copy of the file `.env.example` and name the copy `.env` (just a dot and "env"). Open `.env` in Notepad (Windows) or TextEdit (Mac) and paste your keys after the `=` signs, like this:
+
+```
+GEMINI_API_KEY=AIza...your key...
+HF_TOKEN=hf_...your token...
+```
+
+Save the file. (On a Mac, files starting with a dot are hidden: press Cmd + Shift + . in Finder to see them.)
+
+## Step 3: Run it
+
+Open a terminal in the app folder (as in step 2.3) and run:
+
+Windows:
+```
+.venv\Scripts\activate
+python app.py
+```
+
+Mac:
+```
+source .venv/bin/activate
+python3 app.py
+```
+
+Your web browser opens the app. If it doesn't, open <http://127.0.0.1:7860>. To stop the app, go back to the terminal and press Ctrl + C.
+
+## Tips for good Shorts
+
+- Be specific in the topic: "3 surprising facts about honey bees for kids" works better than "bees".
+- For Hindi or another Indian language, pick a voice in that language **before** clicking "Write script". The script is then written in that language. Picture descriptions always stay in English, because the picture AI understands English best.
+- If a picture is wrong, edit its description in the table and click "Preview pictures" again. Only the changed pictures are redone.
+- Change "Picture variation" to get a fresh set of pictures for the same descriptions.
+- 720p is faster to make; 1080p looks sharper. YouTube accepts both.
+
+## Troubleshooting
+
+- **"No Gemini key found"**: check that the file is named exactly `.env` (not `.env.txt`) and is in the same folder as `app.py`, then restart the app.
+- **Pictures are plain colours**: the picture service failed. The message under the buttons says why. Hugging Face credit may have run out: switch to Pollinations.
+- **"The free voice service could not be reached"**: check your internet connection and try again in a minute.
+- **`python` is not recognised (Windows)**: reinstall Python and tick "Add python.exe to PATH".
+
+## Putting it online later (Hugging Face Spaces)
+
+1. On Hugging Face, click your profile picture, then **New Space**. Choose **Gradio** as the SDK and the free **CPU basic** hardware. Make it **Private** if you want it only for yourself.
+2. Upload all the files from this folder **except** `.env` and the `output` and `.venv` folders.
+3. In the Space, open **Settings > Variables and secrets** and add two **secrets**: `GEMINI_API_KEY` and `HF_TOKEN` with your keys.
+4. The Space builds and starts by itself. Videos take a little longer to make on the free hardware.
+
+## For developers
+
+- `app.py`: the web page (Gradio).
+- `videobot/script_writer.py`: Gemini script and scene writer (structured JSON output).
+- `videobot/images.py`: picture sources (Hugging Face, Pollinations, placeholder), cached in `output/work/images`.
+- `videobot/voice.py`: edge-tts voiceover with word timings.
+- `videobot/captions.py`: caption grouping and drawing (Noto fonts in `fonts/`, SIL Open Font License).
+- `videobot/render.py`: Ken Burns motion, cross-fades, captions and audio into an H.264/AAC MP4.
