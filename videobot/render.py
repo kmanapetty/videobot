@@ -18,6 +18,7 @@ TAIL = 0.8  # extra time at the end of the video
 OVERSCAN = 1.25  # pictures are enlarged so the camera has room to move
 
 MOTIONS = ["zoom_in", "pan_left", "zoom_out", "pan_up", "pan_right", "pan_down"]
+TRANSITIONS = ["whip", "zoom", "fade", "flash"]  # how one scene changes to the next
 
 RESOLUTIONS = {"720p (faster)": (720, 1280), "1080p (sharper)": (1080, 1920)}
 
@@ -30,6 +31,44 @@ class SceneClip:
     duration: float = 0.0
     motion: str = "zoom_in"
     cutout: Image.Image | None = None  # main subject cut out (RGBA), for moving layers
+    image2: Path | None = None  # optional second camera shot, shown from `cut` seconds into the scene
+    cutout2: Image.Image | None = None
+    cut: float = 0.0
+
+
+def loudness(audio_path: Path, rate: int = 50) -> np.ndarray:
+    """How loud the voice is, 0..1, sampled `rate` times a second (drives the talking motion)."""
+    try:
+        from moviepy import AudioFileClip
+
+        clip = AudioFileClip(str(audio_path))
+        sound = clip.to_soundarray(fps=8000)
+        clip.close()
+        if sound.ndim > 1:
+            sound = sound.mean(axis=1)
+        step = 8000 // rate
+        n = len(sound) // step
+        rms = np.sqrt((sound[: n * step].reshape(n, step) ** 2).mean(axis=1))
+        rms = np.convolve(rms, np.ones(3) / 3, mode="same")
+        top = np.percentile(rms, 95) if n else 0
+        return np.clip(rms / top, 0, 1) if top > 0 else np.zeros(max(n, 1))
+    except Exception:
+        return np.zeros(1)
+
+
+def emphasis_times(words: list[Word]) -> list[float]:
+    """Moments to make the character hop or gesture: long or exciting words, at most one per 1.2 seconds."""
+    out: list[float] = []
+    for wd in words:
+        text = wd.text.strip()
+        strong = len(text.strip(".,!?;:\"'")) >= 7 or text.endswith(("!", "?")) or any(c.isdigit() for c in text)
+        if strong and (not out or wd.start - out[-1] > 1.2):
+            out.append(wd.start)
+    return out
+
+
+def _hop(x: float, length: float = 0.32) -> float:
+    return math.sin(math.pi * x / length) if 0 <= x <= length else 0.0
 
 
 def _cover(img: Image.Image, w: int, h: int) -> Image.Image:
@@ -70,6 +109,40 @@ def _crop_box(motion: str, p: float, bw: int, bh: int, w: int, h: int):
         elif motion == "pan_down":
             y0 = span_y * p
     return (x0, y0, x0 + cw, y0 + ch)
+
+
+def _handheld(box, t: float, since: float, bw: int, bh: int):
+    """Adds a gentle handheld wobble and a quick punch-in at the start of each scene."""
+    x0, y0, x1, y1 = box
+    cw, ch = x1 - x0, y1 - y0
+    punch = 1 - 0.07 * max(0.0, 1 - since / 0.35) ** 2  # starts 7% closer, settles fast
+    cw2, ch2 = cw * punch, ch * punch
+    jx = 0.004 * bw * (math.sin(t * 1.7) + 0.5 * math.sin(t * 3.9 + 1.3))
+    jy = 0.004 * bh * (math.sin(t * 1.3 + 0.7) + 0.5 * math.sin(t * 4.3))
+    nx0 = min(max(x0 + (cw - cw2) / 2 + jx, 0), bw - cw2)
+    ny0 = min(max(y0 + (ch - ch2) / 2 + jy, 0), bh - ch2)
+    return (nx0, ny0, nx0 + cw2, ny0 + ch2)
+
+
+def _puppet(fg: Image.Image, talk: float, hop: float, since: float, h: int) -> Image.Image:
+    """Makes the cut-out character look alive: it bounces as it talks, sways, and hops on key words."""
+    box = fg.getchannel("A").getbbox()
+    if not box:
+        return fg
+    pivot = ((box[0] + box[2]) / 2, box[3])  # feet / bottom of the character
+    sway = math.radians(2.2 * math.sin(2 * math.pi * since / 1.9) * (0.4 + talk) + 3.5 * hop)
+    sy = 1 + 0.045 * talk + 0.05 * hop  # stretch up while speaking and hopping
+    sx = 1 - 0.02 * talk - 0.025 * hop
+    lift = -0.035 * h * hop
+    cos, sin = math.cos(sway), math.sin(sway)
+    # Inverse affine map (output -> input) around the pivot: scale, rotate, then lift.
+    px, py = pivot
+    a, b = cos / sx, sin / sx
+    d, e = -sin / sy, cos / sy
+    ox, oy = px, py + lift
+    c = px - a * ox - b * oy
+    f = py - d * ox - e * oy
+    return fg.transform(fg.size, Image.AFFINE, (a, b, c, d, e, f), resample=Image.BILINEAR)
 
 
 def _ease_out_back(x: float) -> float:
@@ -124,7 +197,7 @@ class Layers:
         box = fg.getchannel("A").getbbox() or (0, 0, bw, bh)
         self.center = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
 
-    def frame(self, box, since: float, w: int, h: int) -> Image.Image:
+    def frame(self, box, since: float, w: int, h: int, talk: float = 0.0, hop: float = 0.0) -> Image.Image:
         bw, bh = self.size
         out = self.bg.resize((w, h), Image.BILINEAR, box=box).convert("RGBA")
         # Pop in, then breathe and bob gently; move a little more than the background (parallax).
@@ -153,6 +226,9 @@ class Layers:
         off = bw * 0.012
         shadow = self.shadow.resize((w, h), Image.BILINEAR, box=fg_box(-off, -off * 1.6))
         fg = self.fg.resize((w, h), Image.BILINEAR, box=fg_box())
+        if talk or hop:
+            fg = _puppet(fg, talk, hop, since, h)
+            shadow = _puppet(shadow, talk, 0.0, since, h)
         if slide != (0, 0):
             moved_shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
             moved_shadow.paste(shadow, slide)
@@ -187,6 +263,32 @@ class Sparkles:
         return out.convert("RGB")
 
 
+def transition(kind: str, old: Image.Image, new: Image.Image, p: float) -> Image.Image:
+    """Blends from the old scene to the new one. p goes from 0 to 1."""
+    w, h = new.size
+    e = _ease(p)
+    if kind == "whip":  # fast sideways swipe with motion blur
+        out = Image.new("RGB", (w, h))
+        x = int(-w * e)
+        out.paste(old, (x, 0))
+        out.paste(new, (x + w, 0))
+        strength = math.sin(math.pi * p)
+        if strength > 0.05:
+            out = out.filter(ImageFilter.BoxBlur(int(2 + 18 * strength)))
+        return out
+    if kind == "zoom":  # the new scene rushes in from slightly closer
+        z = 1 + 0.25 * (1 - e)
+        cw, ch = w / z, h / z
+        zoomed = new.resize((w, h), Image.BILINEAR, box=((w - cw) / 2, (h - ch) / 2, (w + cw) / 2, (h + ch) / 2))
+        return Image.blend(old, zoomed, e)
+    if kind == "flash":  # quick bright flash
+        white = Image.new("RGB", (w, h), (255, 255, 255))
+        if p < 0.5:
+            return Image.blend(old, white, p * 1.4)
+        return Image.blend(white, new, min(1.0, (p - 0.5) * 2 + 0.3))
+    return Image.blend(old, new, e)
+
+
 def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), progress=None) -> Path:
     from moviepy import AudioFileClip, CompositeAudioClip, VideoClip
 
@@ -207,17 +309,34 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
     bases = [_cover(Image.open(sc.image).convert("RGB"), bw, bh) for sc in scenes]
     layers = [Layers(b, sc.cutout, Layers.ENTRANCES[i % len(Layers.ENTRANCES)]) if sc.cutout is not None else None
               for i, (b, sc) in enumerate(zip(bases, scenes))]
+    bases2 = [_cover(Image.open(sc.image2).convert("RGB"), bw, bh) if sc.image2 else None for sc in scenes]
+    layers2 = [Layers(b2, sc.cutout2, "pop") if b2 is not None and sc.cutout2 is not None else None
+               for b2, sc in zip(bases2, scenes)]
     sparkles = Sparkles(w, h) if any(layers) else None
+    louds = [loudness(sc.spoken.audio_path) for sc in scenes]
+    hops = [emphasis_times(sc.spoken.words) for sc in scenes]
     captions = CaptionTrack(all_words, w)
     caption_y = int(h * 0.62)
 
     def scene_frame(i: int, t: float) -> Image.Image:
         sc = scenes[i]
-        p = (t - sc.start) / (sc.duration + FADE)
-        box = _crop_box(sc.motion, p, bw, bh, w, h)
-        if layers[i] is not None:
-            return layers[i].frame(box, t - sc.start, w, h)
-        return bases[i].resize((w, h), Image.BILINEAR, box=box)
+        since = t - sc.start
+        base, layer, motion, shot_since, length = bases[i], layers[i], sc.motion, since, sc.duration
+        if bases2[i] is not None and since >= sc.cut:  # cut to the second camera angle
+            base, layer = bases2[i], layers2[i]
+            motion = MOTIONS[(i + 3) % len(MOTIONS)]
+            shot_since, length = since - sc.cut, sc.duration - sc.cut
+        elif bases2[i] is not None:
+            length = sc.cut
+        p = shot_since / (length + FADE)
+        box = _handheld(_crop_box(motion, p, bw, bh, w, h), t, shot_since, bw, bh)
+        if layer is not None:
+            env = louds[i]
+            k = int(since * 50)
+            talk = float(env[k]) if 0 <= k < len(env) else 0.0
+            hop = max((_hop(since - ht) for ht in hops[i]), default=0.0)
+            return layer.frame(box, shot_since, w, h, talk=talk, hop=hop)
+        return base.resize((w, h), Image.BILINEAR, box=box)
 
     def find_scene(t: float) -> int:
         for i in range(len(scenes) - 1, -1, -1):
@@ -230,7 +349,7 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
         frame = scene_frame(i, t)
         since = t - scenes[i].start
         if i > 0 and since < FADE:
-            frame = Image.blend(scene_frame(i - 1, t), frame, since / FADE)
+            frame = transition(TRANSITIONS[i % len(TRANSITIONS)], scene_frame(i - 1, t), frame, since / FADE)
         if sparkles is not None:
             frame = sparkles.draw(frame, t)
         cap = captions.image_at(t)

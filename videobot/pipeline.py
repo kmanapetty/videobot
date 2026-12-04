@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from . import config
-from .images import make_image
+from .images import PLACEHOLDER, make_image
 from .render import FADE, GAP, RESOLUTIONS, TAIL, SceneClip, render_video
 from .voice import speak_scene
 from .voices import voice_id
@@ -48,6 +48,34 @@ def slug(text: str) -> str:
 
 def reuse_key(style: str, visual: str) -> str:
     return f"{style}|{visual.strip()}"
+
+
+SHOTS = [
+    "Close-up shot of the main character's face showing strong emotion",
+    "Wide shot showing the whole place and what is happening",
+]
+
+
+def add_second_shots(clips, visuals, style, provider, seed, log=print, min_seconds: float = 3.2) -> None:
+    """Gives longer scenes a second picture from another angle, cut in on a word in the middle.
+    If a second picture can't be made, the scene simply keeps one shot."""
+    from .images import PictureError
+
+    cache = config.OUTPUT_DIR / "work" / "images"
+    for i, (clip, visual) in enumerate(zip(clips, visuals)):
+        if clip.spoken.duration < min_seconds:
+            continue
+        prompt = f"{SHOTS[i % len(SHOTS)]}: {visual}"
+        try:
+            path, _ = make_image(prompt, style, provider, 100 + i, cache, seed=seed, log=log, strict=True)
+        except PictureError as e:
+            log(f"Scene {i + 1}: no second shot ({e}).")
+            continue
+        words = clip.spoken.words
+        middle = clip.spoken.duration / 2
+        cut = min((w.start for w in words), key=lambda s: abs(s - middle)) if words else middle
+        if 1.2 <= cut <= clip.spoken.duration - 1.0:
+            clip.image2, clip.cut = path, cut
 
 
 def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, progress=None,
@@ -116,12 +144,17 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
         log(f"Still too long, so scene {dropped + 1} is left out.")
     clips = [SceneClip(image=images[i], spoken=spoken[i]) for i in keep]
 
+    if config.SECOND_SHOTS and provider != PLACEHOLDER:
+        add_second_shots(clips, [scenes[i][1] for i in keep], style, provider, seed, log)
+
     if config.LAYERS:
         from .layers import cut_subject
 
         for i, clip in enumerate(clips):
             step(0.55 + 0.05 * i / len(clips), f"Cutting out the main subject {i + 1} of {len(clips)}")
             clip.cutout = cut_subject(clip.image, log=log)
+            if clip.image2 is not None:
+                clip.cutout2 = cut_subject(clip.image2, log=log)
 
     out = config.OUTPUT_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}_{slug(title or scenes[0][0])}.mp4"
     step(0.6, "Putting the video together...")

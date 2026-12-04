@@ -31,3 +31,5 @@ CLOUDFLARE_API_TOKEN = get("CLOUDFLARE_API_TOKEN")
 CLOUDFLARE_IMAGE_MODEL = get("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell")
 # Moving layers: the main subject is cut out and animated in front of the background.
 LAYERS = get("VIDEOBOT_LAYERS", "1") not in ("0", "false", "no", "off")
+# Longer scenes get a second camera shot (close-up or wide), like a real cartoon cuts between angles.
+SECOND_SHOTS = get("VIDEOBOT_SECOND_SHOTS", "1") not in ("0", "false", "no", "off")
