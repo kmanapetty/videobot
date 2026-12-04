@@ -41,6 +41,7 @@ MAX_RUN_SECONDS = int(config.get("BOT_MAX_RUN_SECONDS", "1800"))  # stop picking
 MAX_UPLOAD_BYTES = 49 * 1024 * 1024  # Telegram bots can send files up to 50 MB
 LINGER_SECONDS = int(config.get("BOT_LINGER_SECONDS", "300"))  # after a video, keep listening this long
 YT_TOKEN_FILE = STATE_DIR / "youtube.token"
+HISTORY_FILE = STATE_DIR / "history.json"  # recent videos, so the bot can answer questions about them
 YT_BUTTON = "📤 Post to YouTube"
 DL_BUTTON = "📥 Download"
 EDIT_BUTTON = "✏️ Make changes"
@@ -132,7 +133,7 @@ def parse_request(text: str, plan=None) -> Request:
             req.style = STYLE_TAGS[t]
         m = re.fullmatch(r"(\d{2})s?", t)
         if m:
-            req.seconds = min(60, max(30, int(m.group(1))))
+            req.seconds = min(55, max(30, int(m.group(1))))
     return req
 
 
@@ -165,6 +166,7 @@ def tg(method: str, **kwargs):
 
 
 def send(chat_id: int, text: str) -> None:
+    print(f"Bot says: {text[:300]}")
     try:
         tg("sendMessage", chat_id=chat_id, text=text[:4000])
     except Exception as e:
@@ -179,7 +181,55 @@ def is_allowed(user_id) -> tuple[bool, bool]:
         return OWNER_FILE.read_text().strip() == str(user_id), False
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     OWNER_FILE.write_text(str(user_id))
+    persist()
     return True, True
+
+
+def persist() -> None:
+    """Saves the bot's memory (owner, YouTube sign-in, recent videos) so the next run has it."""
+    from videobot import projects
+
+    if STATE_DIR.exists():
+        projects.save_state(STATE_DIR)
+
+
+def history() -> list[dict]:
+    try:
+        return json.loads(HISTORY_FILE.read_text())
+    except Exception:
+        return []
+
+
+def remember_video(vid: str | None, req: "Request", title: str) -> None:
+    items = [{"id": vid, "topic": req.topic, "title": title, "date": time.strftime("%d %b %H:%M")}] + history()
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    HISTORY_FILE.write_text(json.dumps(items[:15], ensure_ascii=False))
+    persist()
+
+
+def history_text() -> str:
+    return "\n".join(f"{i + 1}. {h['title']} (topic: {h['topic']}" + (f", {h['date']}" if h.get('date') else '') + ")" for i, h in enumerate(history()[:8]))
+
+
+def rebuild_history() -> None:
+    """Fills the list of recent videos from the saved videos (once, for videos made before the list existed)."""
+    from videobot import projects
+
+    items = []
+    try:
+        for vid in projects.recent(5):
+            data = projects.load(vid, config.OUTPUT_DIR / "work" / f"hist_{vid}")
+            items.append({"id": vid, "topic": data.get("topic", ""), "title": data["script"]["title"],
+                          "date": ""})
+    except Exception as e:
+        print(f"Could not rebuild the video list: {e}")
+    if items:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        HISTORY_FILE.write_text(json.dumps(items, ensure_ascii=False))
+        persist()
+
+
+CONFIRM_PREFIX = "🤔 Should I make a video about this?\n"
 
 
 def with_character(visual: str, character: str) -> str:
@@ -245,7 +295,7 @@ CHANGE_QUESTION = ("✏️ What should I change? Reply to this message, for exam
                    "(video {vid})")
 
 
-def handle(chat_id: int, text: str) -> None:
+def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
     text = (text or "").strip()
     if not text or text.startswith("/start") or text.startswith("/help"):
         if not WEBHOOK_UPDATE:  # the instant-replies helper already answered
@@ -254,19 +304,32 @@ def handle(chat_id: int, text: str) -> None:
     if text.startswith("/youtube"):
         connect_youtube(chat_id)
         return
+    if text.startswith("/videos"):
+        send(chat_id, ("🎞 Your recent videos:\n" + history_text() +
+                       "\n\nScroll up to a video and use its buttons, or reply to it to change it.")
+             if history() else "No videos yet. Send me a topic to make one!")
+        return
     if len(re.sub(r"#\w+", "", text).strip()) < 3:
         send(chat_id, "Please send a topic, for example: Why octopuses are so smart")
         return
     from videobot.planner import plan_video
 
-    req = parse_request(text, plan_video(text))
-    if WEBHOOK_UPDATE:  # "Got it" was already sent instantly
-        send(chat_id, f"🎬 {req.topic}\nVoice: {req.voice} · Style: {req.style} · About {req.seconds}s"
-                      + (f"\nYour wishes: {req.instructions}" if req.instructions else ""))
-    else:
-        send(chat_id, f"👍 Making your video about \"{req.topic}\"\n"
-                      f"Voice: {req.voice} · Style: {req.style} · About {req.seconds}s\n"
-                      "This takes a few minutes...")
+    plan = plan_video(text, history_text())
+    if not confirmed and plan.intent != "video":
+        if plan.intent == "unclear":
+            tg_quiet("sendMessage", chat_id=chat_id, text=CONFIRM_PREFIX + f"“{text[:300]}”",
+                     reply_markup=json.dumps({"inline_keyboard": [[
+                         {"text": "🎬 Yes, make it", "callback_data": "mk"},
+                         {"text": "No", "callback_data": "no"}]]}))
+        else:
+            send(chat_id, plan.reply or "Send me a topic and I'll make a video about it. "
+                                         "Send /videos to see your recent videos.")
+        return
+    req = parse_request(text, plan)
+    send(chat_id, f"🎬 Making your video: {req.topic}\n"
+                  f"Voice: {req.voice} · Style: {req.style} · About {req.seconds}s"
+                  + (f"\nYour wishes: {req.instructions}" if req.instructions else "")
+                  + "\nIt'll be here in about 5 minutes.")
     from videobot.script_writer import write_script
 
     def job():
@@ -329,6 +392,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
                   width="720", height="1280", reply_markup=video_keyboard(vid),
                   files={"video": (video.name, f, "video/mp4")})
     VIDEOS[sent["message_id"]] = video
+    remember_video(vid, req, script.title)
     narration = "\n\n".join(f"{i + 1}. {s.narration}" for i, s in enumerate(script.scenes))
     send(chat_id, (intro + "\n\n" if intro else "") + f"📝 Script:\n{narration}")
     if post:
@@ -403,12 +467,12 @@ YT_SETUP_NEEDED = ("To post to YouTube, the bot needs a one-time setup first "
                    "(see \"Post to YouTube\" in the README on GitHub). Then send /youtube.")
 
 
-def connect_youtube(chat_id: int) -> None:
+def connect_youtube(chat_id: int) -> bool:
     from videobot import youtube
 
     if not youtube.configured():
         send(chat_id, YT_SETUP_NEEDED)
-        return
+        return False
     try:
         device = youtube.start_sign_in()
         send(chat_id, f"🔑 Connect your YouTube channel:\n1. Open {device['verification_url']}\n"
@@ -418,9 +482,12 @@ def connect_youtube(chat_id: int) -> None:
                       "I'll wait 10 minutes.")
         refresh = youtube.wait_for_sign_in(device, max_wait=600)
         youtube.save_refresh_token(YT_TOKEN_FILE, refresh, TOKEN)
+        persist()
         send(chat_id, "✅ YouTube connected! Tap \"Post to YouTube\" under any video.")
+        return True
     except youtube.YouTubeError as e:
         send(chat_id, f"⚠️ {e}")
+    return False
 
 
 def post_to_youtube(chat_id: int, message: dict) -> None:
@@ -438,8 +505,19 @@ def post_to_youtube(chat_id: int, message: dict) -> None:
         if not video or not video.exists():
             video = download_video(message)
         title, description, hashtags = parse_caption(message.get("caption", ""))
+        meta = youtube.build_metadata(title, description, hashtags)
         send(chat_id, "📤 Posting to YouTube...")
-        link = youtube.upload(video, youtube.build_metadata(title, description, hashtags), refresh)
+        try:
+            link = youtube.upload(video, meta, refresh)
+        except youtube.SignInExpired:
+            YT_TOKEN_FILE.unlink(missing_ok=True)
+            persist()
+            send(chat_id, "🔑 Your YouTube sign-in has expired. Google does this every 7 days while your "
+                          "Google app is in \"Testing\". Let's sign in again, then I'll post this video.")
+            if not connect_youtube(chat_id):
+                return
+            refresh = youtube.load_refresh_token(YT_TOKEN_FILE, TOKEN)
+            link = youtube.upload(video, meta, refresh)
         send(chat_id, f"✅ Posted to YouTube: {link}")
         try:
             tg("editMessageReplyMarkup", chat_id=chat_id, message_id=message["message_id"],
@@ -492,6 +570,12 @@ def handle_update(upd: dict, started: float) -> bool:
             send_file(chat_id, msg)
         elif data.startswith("edit:"):
             ask_for_changes(chat_id, data.split(":", 1)[1])
+        elif data == "mk":
+            m = re.search(r"“(.+)”", msg.get("text") or "", re.S)
+            if m:
+                handle(chat_id, m.group(1), confirmed=True)
+        elif data == "no":
+            send(chat_id, "OK! Send me a topic whenever you like.")
         return True
     if time.time() - started > MAX_RUN_SECONDS:
         send(chat_id, "I'm busy right now. Please send that again in a few minutes.")
@@ -528,6 +612,13 @@ def main() -> None:
     if not TOKEN:
         print("TELEGRAM_BOT_TOKEN is not set, so the bot is off. See the README.")
         return
+    from videobot import projects
+
+    # The bot's memory lives on GitHub (a private release), so every run sees the latest sign-in.
+    if not projects.load_state(STATE_DIR) and STATE_DIR.exists() and any(STATE_DIR.iterdir()):
+        persist()  # first run with this storage: move the old memory over
+    if not HISTORY_FILE.exists():
+        rebuild_history()
     if WEBHOOK_UPDATE:  # started by the instant-replies helper for one message
         handle_update(json.loads(WEBHOOK_UPDATE), time.time())
         print("Handled 1 message from the instant-replies helper.")

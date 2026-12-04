@@ -19,6 +19,8 @@ SCRIPT_LANGS = [
 
 
 class Plan(BaseModel):
+    intent: Literal["video", "chat", "unclear"] = Field(default="video", description="video: they want a video made. chat: anything else (greetings, thanks, questions). unclear: might be a topic, not sure.")
+    reply: str = Field(default="", description="For chat or unclear: a short, friendly reply to send them. Empty for video.")
     topic: str = Field(description="Just the subject of the video as a short title (under 8 words), with the person's instructions and typos removed.")
     instructions: str = Field(default="", description="Any other wishes about the content, in English (for example: only true facts; ask viewers to like and comment). Empty if none.")
     language: Language = Field(description="Language of the video.")
@@ -32,15 +34,32 @@ def _guess_language(text: str) -> str:
 
 
 def fallback_plan(topic: str) -> Plan:
+    if len(topic.split()) <= 2:
+        return Plan(intent="unclear", topic=topic, language=_guess_language(topic), gender="male",
+                    style="Cartoon", seconds=45)
     return Plan(topic=topic, language=_guess_language(topic), gender="male", style="Cartoon", seconds=45)
 
 
-def _prompt(text: str) -> str:
-    return f"""Someone sent this message to a bot that makes YouTube Shorts videos:
+def _prompt(text: str, history: str = "") -> str:
+    return f"""Someone sent this message to their own Telegram bot that makes YouTube Shorts videos:
 
 \"\"\"{text}\"\"\"
 
-Decide the settings for the video:
+Their recent videos (newest first):
+{history or "(none yet)"}
+
+First decide "intent":
+- video: they ask for a video, or the message is a topic for one (for example "why octopuses are smart",
+  "make a video on the moon landing").
+- chat: anything else, such as hello, thanks, "ok", "tapped", a question about the bot, or a question about
+  their earlier videos. Write "reply": a short, friendly, helpful answer in their language (2 or 3 sentences).
+  Use the list of recent videos to answer questions about them. If useful, remind them that under each video
+  there are buttons to Post to YouTube, Download and Make changes, and that replying to a video changes it.
+- unclear: it might be a topic but you're not sure. Write "reply": a short question asking if they want a
+  video about it.
+For chat and unclear, still fill the other fields with simple defaults.
+
+If it is a video, decide the settings:
 - language: the language the person asked for. If they didn't ask, use the language the message is
   written in (Hinglish or romanised Hindi counts as Hindi). Only English, Hindi, Malayalam, Tamil, Telugu.
 - gender: the narrator voice that fits best (for example, calm female for wellness, energetic male for sports).
@@ -57,18 +76,18 @@ Decide the settings for the video:
 
 
 def _clean(plan: Plan, text: str) -> Plan:
-    plan.seconds = min(60, max(30, int(plan.seconds)))
+    plan.seconds = min(55, max(30, int(plan.seconds)))
     plan.topic = plan.topic.strip() or text
     return plan
 
 
-def plan_video(text: str) -> Plan:
+def plan_video(text: str, history: str = "") -> Plan:
     """Uses Claude or Gemini to choose good settings. Falls back to simple rules."""
     from .claude_cli import ask, available
 
     if available():
         try:
-            return _clean(ask(_prompt(text), Plan, timeout=180), text)
+            return _clean(ask(_prompt(text, history), Plan, timeout=180), text)
         except Exception as e:
             print(f"Planner with Claude failed: {e}")
     if not config.GEMINI_API_KEY:
@@ -82,7 +101,7 @@ def plan_video(text: str) -> Plan:
                                           temperature=0.2)
         for model in dict.fromkeys([config.GEMINI_FALLBACK_MODEL, config.GEMINI_MODEL]):
             try:
-                resp = client.models.generate_content(model=model, contents=_prompt(text), config=cfg)
+                resp = client.models.generate_content(model=model, contents=_prompt(text, history), config=cfg)
                 plan = resp.parsed if isinstance(resp.parsed, Plan) else Plan(**json.loads(resp.text))
                 return _clean(plan, text)
             except Exception as e:

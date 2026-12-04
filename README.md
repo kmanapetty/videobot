@@ -62,7 +62,7 @@ This puts a tiny free helper on your Cloudflare account. It answers you instantl
 1. Open <https://console.cloud.google.com/projectcreate>, name the project `videobot` and click **Create**.
 2. Open <https://console.cloud.google.com/apis/library/youtube.googleapis.com> and click **Enable**.
 3. Open <https://console.cloud.google.com/auth/overview> and click **Get started**. Enter an app name (`videobot`) and your email, choose **External**, and finish.
-4. Click **Audience**, then **Publish app**, and confirm. (This keeps you signed in. Otherwise Google signs you out every 7 days.)
+4. Click **Branding**. For **Application home page**, enter your instant-replies helper address (it looks like `https://videobot-telegram.<something>.workers.dev`, and it's shown in the "Set up instant replies" run). For **Privacy policy link**, enter the same address with `/privacy` at the end. Save. Then click **Audience**, then **Publish app**, and confirm. (This keeps you signed in. Otherwise Google signs you out every 7 days, and the bot will ask you to sign in again when you next post.)
 5. Click **Clients**, then **Create client**. Choose **TVs and Limited Input devices**, click **Create**, and copy the **Client ID** and **Client secret**.
 6. Add two GitHub secrets: `YOUTUBE_CLIENT_ID` and `YOUTUBE_CLIENT_SECRET`.
 7. In Telegram, send `/youtube` to your bot and follow its steps. When Google says the app isn't verified, click **Advanced**, then **Go to videobot**. That's expected, because it's your own app.

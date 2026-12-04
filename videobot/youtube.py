@@ -25,6 +25,10 @@ CLIENT_SECRET = config.get("YOUTUBE_CLIENT_SECRET")
 PRIVACY = config.get("YOUTUBE_PRIVACY", "public")  # public, unlisted or private
 
 
+class SignInExpired(RuntimeError):
+    """Google stopped accepting the saved sign-in (it does this after 7 days while the app is in Testing)."""
+
+
 class YouTubeError(RuntimeError):
     pass
 
@@ -91,7 +95,7 @@ def _access_token(refresh_token: str) -> str:
     }, timeout=30)
     data = r.json()
     if "access_token" not in data:
-        raise YouTubeError("YouTube sign-in expired. Send /youtube to sign in again.")
+        raise SignInExpired("YouTube sign-in expired.")
     return data["access_token"]
 
 
