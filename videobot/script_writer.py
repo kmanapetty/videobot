@@ -35,7 +35,8 @@ class ScriptError(RuntimeError):
 
 def _prompt(topic: str, seconds: int, n_scenes: int, language: str, style: str, instructions: str = "") -> str:
     wps = WORDS_PER_SECOND.get(language, 2.0)
-    words = int(seconds * wps)
+    # Leave room for the short pauses between scenes, so the video stays under 60 seconds.
+    words = int(max(10, seconds - n_scenes * 0.25 - 1.5) * wps)
     script_lang = (
         f"{language}, written in its native script (for Hindi use Devanagari)"
         if language != "English"

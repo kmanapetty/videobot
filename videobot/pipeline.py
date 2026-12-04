@@ -1,15 +1,32 @@
 """Step-by-step: pictures, voice, then the final video."""
 from __future__ import annotations
 
+import math
 import re
 import time
 from pathlib import Path
 
 from . import config
 from .images import make_image
-from .render import RESOLUTIONS, SceneClip, render_video
+from .render import FADE, GAP, RESOLUTIONS, TAIL, SceneClip, render_video
 from .voice import speak_scene
 from .voices import voice_id
+
+
+MAX_SECONDS = 58  # YouTube Shorts must be under 60 seconds
+MAX_SPEEDUP = 35  # never speak more than 35% faster than normal
+
+
+def video_overhead(n_scenes: int) -> float:
+    """Seconds the video adds on top of the voice (pauses between scenes and the ending)."""
+    return n_scenes * GAP + TAIL + FADE
+
+
+def _percent(rate: str) -> int:
+    try:
+        return int(rate.strip().rstrip("%"))
+    except ValueError:
+        return 0
 
 
 def clean_rows(rows) -> list[tuple[str, str]]:
@@ -56,7 +73,8 @@ def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, pro
 
 def make_video(rows, title: str, style: str, voice_label: str, provider: str, resolution: str,
                speed: str = "+0%", seed: int = 1, log=print, progress=None, strict: bool = False,
-               reuse: dict[str, Path] | None = None, used: list | None = None) -> Path:
+               reuse: dict[str, Path] | None = None, used: list | None = None,
+               max_seconds: float = MAX_SECONDS) -> Path:
     """Makes the video. Pictures in `reuse` are kept; the pictures used are added to `used`."""
     scenes = clean_rows(rows)
     if not scenes:
@@ -76,11 +94,27 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
         used.extend(images)
     run_dir = config.OUTPUT_DIR / "work" / time.strftime("%Y%m%d-%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
-    clips = []
-    for i, (narration, _) in enumerate(scenes):
-        step(0.4 + 0.2 * i / len(scenes), f"Voice for scene {i + 1} of {len(scenes)}")
-        spoken = speak_scene(narration, voice_id(voice_label), run_dir / f"voice_{i:02d}.mp3", rate=speed)
-        clips.append(SceneClip(image=images[i], spoken=spoken))
+    def speak_all(rate: str) -> list:
+        out = []
+        for i, (narration, _) in enumerate(scenes):
+            step(0.4 + 0.2 * i / len(scenes), f"Voice for scene {i + 1} of {len(scenes)}")
+            out.append(speak_scene(narration, voice_id(voice_label), run_dir / f"voice_{i:02d}.mp3", rate=rate))
+        return out
+
+    spoken = speak_all(speed)
+    # YouTube Shorts must stay under 60 seconds. If the voice runs long, speak a little faster.
+    speech = sum(s.duration for s in spoken)
+    room = max_seconds - video_overhead(len(spoken))
+    if speech > room:
+        faster = min(MAX_SPEEDUP, math.ceil((speech / room - 1) * 100) + 3 + _percent(speed))
+        log(f"Voice is {speech:.1f}s, too long for {max_seconds}s; speaking {faster}% faster.")
+        spoken = speak_all(f"+{faster}%")
+    # Still too long: leave out middle scenes (keeping the hook and the ending) until it fits.
+    keep = list(range(len(spoken)))
+    while len(keep) > 2 and sum(spoken[i].duration for i in keep) > max_seconds - video_overhead(len(keep)):
+        dropped = keep.pop(len(keep) // 2)
+        log(f"Still too long, so scene {dropped + 1} is left out.")
+    clips = [SceneClip(image=images[i], spoken=spoken[i]) for i in keep]
 
     if config.LAYERS:
         from .layers import cut_subject

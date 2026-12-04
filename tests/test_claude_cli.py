@@ -34,4 +34,4 @@ def test_claude_writes_script_and_plan(tmp_path, monkeypatch):
     script = script_writer.write_script("cats", 30, 5, "English", "Cartoon")
     assert script.title == "Cats!" and script.hashtags == ["cats"]
     plan = planner.plan_video("why cats purr in hindi")
-    assert plan.language == "Hindi" and plan.seconds == 60
+    assert plan.language == "Hindi" and plan.seconds == 55

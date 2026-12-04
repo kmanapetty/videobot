@@ -32,3 +32,29 @@ def test_moving_layers_video(tmp_path: Path):
     clip = SceneClip(image=pic, spoken=SpokenScene(audio, 2.0, [Word("Hello", 0.1, 0.6)]), cutout=cut)
     out = render_video([clip], tmp_path / "v.mp4")
     assert out.stat().st_size > 20_000
+
+
+def test_long_voice_is_sped_up_to_stay_under_60s(monkeypatch, tmp_path):
+    from videobot import pipeline
+    from videobot.voice import SpokenScene
+
+    rates = []
+
+    def fake_speak(text, voice, out, rate="+0%"):
+        rates.append(rate)
+        speed = 1 + int(rate.rstrip("%")) / 100
+        return SpokenScene(out, 8.0 / speed, [])
+
+    rendered = {}
+    monkeypatch.setattr(pipeline, "speak_scene", fake_speak)
+    monkeypatch.setattr(pipeline, "make_pictures", lambda rows, *a, **k: [tmp_path / "p.png"] * len(rows))
+    monkeypatch.setattr(pipeline.config, "LAYERS", False)
+    monkeypatch.setattr(pipeline, "render_video", lambda clips, out, **k: rendered.update(clips=clips))
+    rows = [[f"Scene {i}.", "x"] for i in range(9)]  # 9 x 8s = 72s of voice
+    pipeline.make_video(rows, "T", "Cartoon", "English (US) - Andrew, male", "Placeholder (fast test)",
+                        "720p (faster)", log=lambda m: None)
+    clips = rendered["clips"]
+    total = sum(c.spoken.duration for c in clips) + pipeline.video_overhead(len(clips))
+    assert total <= pipeline.MAX_SECONDS
+    assert rates[-1] != "+0%"
+    assert len(clips) >= 7  # mostly sped up, few scenes left out

@@ -17,7 +17,7 @@ class EditedVideo(BaseModel):
     gender: Literal["male", "female"] = Field(description="Narrator voice.")
     other_voice: bool = Field(default=False, description="True only if they asked for a different voice or narrator.")
     style: Style = Field(description="Picture style.")
-    seconds: int = Field(description="Length in seconds, 20 to 60.")
+    seconds: int = Field(description="Length in seconds, 20 to 55 (YouTube Shorts must be under 60).")
     summary: str = Field(description="One short sentence, in English, saying what you changed.")
 
 
@@ -71,5 +71,5 @@ def edit_video(current: dict, request: str) -> EditedVideo:
 def _clean(out: EditedVideo) -> EditedVideo:
     if not out.script.scenes:
         raise ScriptError("The AI returned no scenes.")
-    out.seconds = min(60, max(20, int(out.seconds)))
+    out.seconds = min(55, max(20, int(out.seconds)))
     return out

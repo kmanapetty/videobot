@@ -133,7 +133,7 @@ def parse_request(text: str, plan=None) -> Request:
             req.style = STYLE_TAGS[t]
         m = re.fullmatch(r"(\d{2})s?", t)
         if m:
-            req.seconds = min(60, max(30, int(m.group(1))))
+            req.seconds = min(55, max(30, int(m.group(1))))
     return req
 
 

@@ -36,7 +36,7 @@ def test_parse_tags(bot):
     assert r.voice == "Hindi - Swara, female"
     assert r.style == "Anime-like" and r.seconds == 40
     assert bot.parse_request("x #english #female").voice == "English (US) - Emma, female"
-    assert bot.parse_request("topic #99s").seconds == 60
+    assert bot.parse_request("topic #99s").seconds == 55
 
 
 def test_language_from_script(bot):

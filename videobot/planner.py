@@ -76,7 +76,7 @@ If it is a video, decide the settings:
 
 
 def _clean(plan: Plan, text: str) -> Plan:
-    plan.seconds = min(60, max(30, int(plan.seconds)))
+    plan.seconds = min(55, max(30, int(plan.seconds)))
     plan.topic = plan.topic.strip() or text
     return plan
 
