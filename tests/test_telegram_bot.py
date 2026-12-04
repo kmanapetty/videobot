@@ -309,3 +309,33 @@ def test_planner_keeps_instructions_out_of_topic(bot):
     assert r.topic == "The first scout experiment" and "like and comment" in r.instructions
     from videobot.script_writer import _prompt
     assert "like and comment" in _prompt(r.topic, 50, 10, "English", "Anime-like", r.instructions)
+
+
+def test_expired_youtube_sign_in_asks_again_then_posts(bot, monkeypatch, tmp_path):
+    from videobot import youtube
+    monkeypatch.setattr(youtube, "configured", lambda: True)
+    youtube.save_refresh_token(bot.YT_TOKEN_FILE, "old", bot.TOKEN)
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"0")
+    bot.VIDEOS[99] = video
+    uploads = []
+
+    def fake_upload(path, meta, refresh):
+        uploads.append(refresh)
+        if refresh == "old":
+            raise youtube.SignInExpired("expired")
+        return "https://youtu.be/x"
+
+    def fake_connect(chat_id):
+        youtube.save_refresh_token(bot.YT_TOKEN_FILE, "new", bot.TOKEN)
+        return True
+
+    monkeypatch.setattr(youtube, "upload", fake_upload)
+    monkeypatch.setattr(bot, "connect_youtube", fake_connect)
+    fake = FakeTelegram([])
+    monkeypatch.setattr(bot, "tg", fake)
+    bot.post_to_youtube(111, {"message_id": 99, "caption": "🎬 Hi"})
+    texts = [t for _, t in fake.sent]
+    assert uploads == ["old", "new"]
+    assert any("sign-in has expired" in t for t in texts)
+    assert any("Posted to YouTube" in t for t in texts)

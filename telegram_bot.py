@@ -403,12 +403,12 @@ YT_SETUP_NEEDED = ("To post to YouTube, the bot needs a one-time setup first "
                    "(see \"Post to YouTube\" in the README on GitHub). Then send /youtube.")
 
 
-def connect_youtube(chat_id: int) -> None:
+def connect_youtube(chat_id: int) -> bool:
     from videobot import youtube
 
     if not youtube.configured():
         send(chat_id, YT_SETUP_NEEDED)
-        return
+        return False
     try:
         device = youtube.start_sign_in()
         send(chat_id, f"🔑 Connect your YouTube channel:\n1. Open {device['verification_url']}\n"
@@ -419,8 +419,10 @@ def connect_youtube(chat_id: int) -> None:
         refresh = youtube.wait_for_sign_in(device, max_wait=600)
         youtube.save_refresh_token(YT_TOKEN_FILE, refresh, TOKEN)
         send(chat_id, "✅ YouTube connected! Tap \"Post to YouTube\" under any video.")
+        return True
     except youtube.YouTubeError as e:
         send(chat_id, f"⚠️ {e}")
+    return False
 
 
 def post_to_youtube(chat_id: int, message: dict) -> None:
@@ -438,8 +440,18 @@ def post_to_youtube(chat_id: int, message: dict) -> None:
         if not video or not video.exists():
             video = download_video(message)
         title, description, hashtags = parse_caption(message.get("caption", ""))
+        meta = youtube.build_metadata(title, description, hashtags)
         send(chat_id, "📤 Posting to YouTube...")
-        link = youtube.upload(video, youtube.build_metadata(title, description, hashtags), refresh)
+        try:
+            link = youtube.upload(video, meta, refresh)
+        except youtube.SignInExpired:
+            YT_TOKEN_FILE.unlink(missing_ok=True)
+            send(chat_id, "🔑 Your YouTube sign-in has expired. Google does this every 7 days while your "
+                          "Google app is in \"Testing\". Let's sign in again, then I'll post this video.")
+            if not connect_youtube(chat_id):
+                return
+            refresh = youtube.load_refresh_token(YT_TOKEN_FILE, TOKEN)
+            link = youtube.upload(video, meta, refresh)
         send(chat_id, f"✅ Posted to YouTube: {link}")
         try:
             tg("editMessageReplyMarkup", chat_id=chat_id, message_id=message["message_id"],

@@ -57,9 +57,26 @@ async function startVideoMaker(env, update, chatId) {
   }
 }
 
+// Simple public pages, used as the "homepage" and "privacy policy" links that Google asks for.
+const PAGE_STYLE = "font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.6";
+function page(path) {
+  const body = path.startsWith("/privacy")
+    ? `<h1>Privacy policy</h1>
+<p>This is a private Telegram bot that makes short videos for its owner and, when the owner asks, posts them to the owner's own YouTube channel.</p>
+<p><b>What it uses:</b> the messages the owner sends to the bot, and permission to upload videos to the owner's YouTube channel (YouTube Data API).</p>
+<p><b>What it keeps:</b> the owner's YouTube sign-in, stored encrypted, and the scripts and pictures of recent videos so they can be changed later. Nothing is sold or shared with anyone else, and no other people's data is collected.</p>
+<p><b>Removing access:</b> the owner can remove access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+<p>This app's use of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>`
+    : `<h1>Video bot</h1>
+<p>A private Telegram bot that turns a topic into a YouTube Shorts video, and can post it to its owner's YouTube channel.</p>
+<p><a href="/privacy">Privacy policy</a></p>`;
+  return new Response(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Video bot</title></head><body style="${PAGE_STYLE}">${body}</body></html>`,
+    { headers: { "content-type": "text/html; charset=utf-8" } });
+}
+
 export default {
   async fetch(request, env, ctx) {
-    if (request.method !== "POST") return new Response("Video bot helper is running.");
+    if (request.method !== "POST") return page(new URL(request.url).pathname);
     if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.WEBHOOK_SECRET) {
       return new Response("forbidden", { status: 403 });
     }
