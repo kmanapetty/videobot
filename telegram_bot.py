@@ -42,6 +42,8 @@ MAX_UPLOAD_BYTES = 49 * 1024 * 1024  # Telegram bots can send files up to 50 MB
 LINGER_SECONDS = int(config.get("BOT_LINGER_SECONDS", "300"))  # after a video, keep listening this long
 YT_TOKEN_FILE = STATE_DIR / "youtube.token"
 YT_BUTTON = "📤 Post to YouTube"
+DL_BUTTON = "📥 Download"
+EDIT_BUTTON = "✏️ Make changes"
 VIDEOS: dict[int, Path] = {}
 # Set when the instant-replies helper (Cloudflare) started this run for one Telegram update.
 WEBHOOK_UPDATE = os.environ.get("BOT_UPDATE", "").strip()  # Telegram message id -> video file made in this run
@@ -54,8 +56,11 @@ Example:
 I pick the language, voice, style and length myself. Write the topic in Hindi
 (or say "in Tamil") and the video will be in that language.
 
-To post to YouTube, tap the button under a video, or add #post to post right away.
-Send /youtube once to connect your channel.
+Under every video:
+  📤 Post to YouTube (send /youtube once to connect your channel, or add #post to post right away)
+  📥 Download, to save the full-quality file
+  ✏️ Make changes, then tell me what to change, like "make scene 3 funnier", "female voice"
+     or "shorter". I keep the pictures you didn't ask to change. You can also just reply to a video.
 
 You can still choose with #tags if you like:
   Language: #hindi #malayalam #tamil #telugu #english
@@ -86,9 +91,10 @@ class Request:
     style: str = "Cartoon"
     seconds: int = 45
     post: bool = False
+    instructions: str = ""
 
 
-def pick_voice(language: str, gender: str | None) -> str:
+def pick_voice(language: str, gender: str | None, avoid: str | None = None) -> str:
     language = language.capitalize()
     matches = [label for label, (_, lang) in VOICES.items() if lang == language]
     if language == "English":  # prefer the US voices for English
@@ -96,6 +102,9 @@ def pick_voice(language: str, gender: str | None) -> str:
     if gender:
         gendered = [m for m in matches if m.endswith(", " + gender)]
         matches = gendered or matches
+    if avoid:  # someone asked for a different voice
+        matches = [m for m in matches if m != avoid] or [m for m in VOICES if m != avoid and
+                                                         VOICES[m][1] == language] or matches
     return matches[0] if matches else DEFAULT_VOICE
 
 
@@ -105,7 +114,8 @@ def parse_request(text: str, plan=None) -> Request:
     topic = re.sub(r"\s+", " ", re.sub(r"#\w+", "", text)).strip()
     if plan is not None and plan.topic:
         topic = plan.topic
-    req = Request(topic=topic, post="post" in tags)
+    req = Request(topic=topic, post="post" in tags,
+                  instructions=(getattr(plan, "instructions", "") or "").strip())
     language = next((t for t in tags if t in LANG_TAGS), None)
     if not language and plan is not None:
         language = plan.language.lower()
@@ -202,8 +212,37 @@ def parse_caption(caption: str) -> tuple[str, str, list[str]]:
     return title, "\n\n".join(parts[1:]), hashtags
 
 
-def youtube_keyboard() -> str:
-    return json.dumps({"inline_keyboard": [[{"text": YT_BUTTON, "callback_data": "yt"}]]})
+def video_keyboard(vid: str | None = None, youtube_link: str | None = None) -> str:
+    """The buttons under a video."""
+    first = ({"text": "▶️ Watch on YouTube", "url": youtube_link} if youtube_link
+             else {"text": YT_BUTTON, "callback_data": "yt"})
+    second = [{"text": DL_BUTTON, "callback_data": "dl"}]
+    if vid:
+        second.append({"text": EDIT_BUTTON, "callback_data": f"edit:{vid}"})
+    return json.dumps({"inline_keyboard": [[first], second]})
+
+
+def video_id_of(message: dict | None) -> str | None:
+    """Finds which saved video a message belongs to (from its buttons or from the "what to change" question)."""
+    if not message:
+        return None
+    m = re.search(r'"edit:([0-9a-z]+)"', json.dumps(message.get("reply_markup") or {}))
+    if not m:
+        m = re.search(r"\(video ([0-9a-z]+)\)", message.get("text") or "")
+    return m.group(1) if m else None
+
+
+def ask_for_changes(chat_id: int, vid: str) -> None:
+    try:
+        tg("sendMessage", chat_id=chat_id, text=CHANGE_QUESTION.format(vid=vid),
+           reply_markup=json.dumps({"force_reply": True, "input_field_placeholder": "What should I change?"}))
+    except Exception as e:
+        print(f"Could not ask for changes: {e}")
+
+
+CHANGE_QUESTION = ("✏️ What should I change? Reply to this message, for example:\n"
+                   "• make scene 3 funnier\n• use a female voice\n• make it shorter\n• change the ending\n"
+                   "(video {vid})")
 
 
 def handle(chat_id: int, text: str) -> None:
@@ -222,43 +261,32 @@ def handle(chat_id: int, text: str) -> None:
 
     req = parse_request(text, plan_video(text))
     if WEBHOOK_UPDATE:  # "Got it" was already sent instantly
-        send(chat_id, f"🎬 Voice: {req.voice} · Style: {req.style} · About {req.seconds}s")
+        send(chat_id, f"🎬 {req.topic}\nVoice: {req.voice} · Style: {req.style} · About {req.seconds}s"
+                      + (f"\nYour wishes: {req.instructions}" if req.instructions else ""))
     else:
         send(chat_id, f"👍 Making your video about \"{req.topic}\"\n"
                       f"Voice: {req.voice} · Style: {req.style} · About {req.seconds}s\n"
                       "This takes a few minutes...")
-    from videobot.images import PictureError, default_provider
-    from videobot.pipeline import make_video
-    from videobot.script_writer import ScriptError, write_script
+    from videobot.script_writer import write_script
 
-    log_lines: list[str] = []
-
-    def log(line: str) -> None:
-        print(line)
-        log_lines.append(line)
-
-    try:
+    def job():
         n_scenes = max(6, min(14, round(req.seconds / 4.5)))
-        script = write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style)
+        script = write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style,
+                              req.instructions)
         from videobot.script_writer import LAST_WRITER
         print(f"Script written by {LAST_WRITER[0]}: {script.title}")
-        rows = [[s.narration, with_character(s.visual, script.character)] for s in script.scenes]
-        video = make_video(rows, script.title, req.style, req.voice, default_provider(),
-                           "720p (faster)", log=log, strict=True)
-        if video.stat().st_size > MAX_UPLOAD_BYTES:
-            send(chat_id, "⚠️ The video came out bigger than Telegram allows (50 MB). "
-                          "Try a shorter length, like #30s.")
-            return
-        caption = caption_for(script)
-        with open(video, "rb") as f:
-            sent = tg("sendVideo", chat_id=chat_id, caption=caption, supports_streaming="true",
-                      width="720", height="1280", reply_markup=youtube_keyboard(),
-                      files={"video": (video.name, f, "video/mp4")})
-        VIDEOS[sent["message_id"]] = video
-        narration = "\n\n".join(f"{i + 1}. {s.narration}" for i, s in enumerate(script.scenes))
-        send(chat_id, f"📝 Script:\n{narration}")
-        if req.post:
-            post_to_youtube(chat_id, sent)
+        make_and_send(chat_id, req, script, post=req.post)
+
+    run_job(chat_id, job)
+
+
+def run_job(chat_id: int, job) -> None:
+    """Runs a video job and tells the user plainly if something goes wrong."""
+    from videobot.images import PictureError
+    from videobot.script_writer import ScriptError
+
+    try:
+        job()
     except PictureError as e:
         print(e)
         send(chat_id, "⚠️ I couldn't make the pictures for this video, so I didn't send a video with "
@@ -268,6 +296,107 @@ def handle(chat_id: int, text: str) -> None:
     except Exception as e:
         traceback.print_exc()
         send(chat_id, f"⚠️ Sorry, something went wrong making the video: {e}\nPlease try again.")
+
+
+def make_and_send(chat_id: int, req: Request, script, post: bool = False,
+                  reuse: dict | None = None, intro: str = "") -> None:
+    """Turns a script into a video, saves it so it can be changed later, and sends it with its buttons."""
+    from videobot import projects
+    from videobot.images import default_provider
+    from videobot.pipeline import make_video, reuse_key
+
+    rows = [[s.narration, with_character(s.visual, script.character)] for s in script.scenes]
+    used: list[Path] = []
+    video = make_video(rows, script.title, req.style, req.voice, default_provider(),
+                       "720p (faster)", log=print, strict=True, reuse=reuse, used=used)
+    if video.stat().st_size > MAX_UPLOAD_BYTES:
+        send(chat_id, "⚠️ The video came out bigger than Telegram allows (50 MB). "
+                      "Try a shorter length, like #30s.")
+        return
+    vid = projects.new_id()
+    try:
+        projects.save(vid, {
+            "topic": req.topic, "instructions": req.instructions, "voice": req.voice, "style": req.style, "seconds": req.seconds,
+            "script": script.model_dump(),
+            "pictures": [[reuse_key(req.style, row[1]), path.name] for row, path in zip(rows, used)],
+        }, used)
+    except Exception as e:
+        print(f"Could not save the video for later changes: {e}")
+        vid = None
+    caption = caption_for(script)
+    with open(video, "rb") as f:
+        sent = tg("sendVideo", chat_id=chat_id, caption=caption, supports_streaming="true",
+                  width="720", height="1280", reply_markup=video_keyboard(vid),
+                  files={"video": (video.name, f, "video/mp4")})
+    VIDEOS[sent["message_id"]] = video
+    narration = "\n\n".join(f"{i + 1}. {s.narration}" for i, s in enumerate(script.scenes))
+    send(chat_id, (intro + "\n\n" if intro else "") + f"📝 Script:\n{narration}")
+    if post:
+        post_to_youtube(chat_id, sent)
+
+
+def handle_edit(chat_id: int, vid: str, request: str) -> None:
+    """Changes a saved video as asked, keeping the pictures that don't need to change."""
+    from videobot import projects
+
+    request = (request or "").strip()
+    if len(request) < 2:
+        ask_for_changes(chat_id, vid)
+        return
+    try:
+        data = projects.load(vid, config.OUTPUT_DIR / "work" / f"edit_{vid}")
+    except Exception as e:
+        print(f"Could not load video {vid}: {e}")
+        send(chat_id, "⚠️ I can't find the saved parts of that video, so I can't change it. "
+                      "(Videos made before the Make changes button can't be changed.) "
+                      "Send the topic again to make a new one.")
+        return
+    if not WEBHOOK_UPDATE:
+        send(chat_id, "✏️ Changing your video. This takes a few minutes...")
+
+    def job():
+        from videobot.editor import LAST_EDITOR, edit_video
+        from videobot.pipeline import reuse_key
+        from videobot.script_writer import Script
+
+        script = Script.model_validate(data["script"])
+        voice = data.get("voice", DEFAULT_VOICE)
+        current = {
+            "language": voice_language(voice), "gender": "female" if voice.endswith("female") else "male",
+            "style": data.get("style", "Cartoon"), "seconds": data.get("seconds", 45),
+            "script": script.model_dump(),
+        }
+        if data.get("instructions"):
+            current["creator_wishes"] = data["instructions"]
+        edited = edit_video(current, request)
+        print(f"Changes made by {LAST_EDITOR[0]}: {edited.summary}")
+        new_voice = pick_voice(edited.language, edited.gender, avoid=voice if edited.other_voice else None)
+        req = Request(topic=data.get("topic", script.title), voice=new_voice,
+                      style=edited.style, seconds=edited.seconds, instructions=data.get("instructions", ""))
+        reuse = {key: Path(path) for (key, _), path in zip(data.get("pictures", []), data["image_paths"])}
+        keys = [reuse_key(req.style, with_character(s.visual, edited.script.character))
+                for s in edited.script.scenes]
+        kept = sum(k in reuse for k in keys)
+        intro = f"✏️ {edited.summary}\nKept {kept} of {len(keys)} pictures."
+        make_and_send(chat_id, req, edited.script, reuse=reuse, intro=intro)
+
+    run_job(chat_id, job)
+
+
+def send_file(chat_id: int, message: dict) -> None:
+    """Sends the video as a file, so it can be saved in full quality."""
+    try:
+        video = VIDEOS.get(message.get("message_id"))
+        if not video or not video.exists():
+            video = download_video(message)
+        title, _, _ = parse_caption(message.get("caption", ""))
+        name = re.sub(r"[^\w\- ]+", "", title).strip()[:60] or "short"
+        with open(video, "rb") as f:
+            tg("sendDocument", chat_id=chat_id, caption=f"📥 {title}",
+               files={"document": (f"{name}.mp4", f, "video/mp4")})
+    except Exception as e:
+        traceback.print_exc()
+        send(chat_id, f"⚠️ Couldn't send the file: {e}")
 
 
 YT_SETUP_NEEDED = ("To post to YouTube, the bot needs a one-time setup first "
@@ -314,7 +443,7 @@ def post_to_youtube(chat_id: int, message: dict) -> None:
         send(chat_id, f"✅ Posted to YouTube: {link}")
         try:
             tg("editMessageReplyMarkup", chat_id=chat_id, message_id=message["message_id"],
-               reply_markup=json.dumps({"inline_keyboard": [[{"text": "▶️ Watch on YouTube", "url": link}]]}))
+               reply_markup=video_keyboard(video_id_of(message), youtube_link=link))
         except Exception as e:
             print(f"Could not update the button: {e}")
     except youtube.YouTubeError as e:
@@ -356,13 +485,23 @@ def handle_update(upd: dict, started: float) -> bool:
         send(chat_id, "🔒 This bot is now yours. Only you can use it.")
     if cb:
         tg_quiet("answerCallbackQuery", callback_query_id=cb["id"])
-        if cb.get("data") == "yt":
+        data = cb.get("data") or ""
+        if data == "yt":
             post_to_youtube(chat_id, msg)
+        elif data == "dl":
+            send_file(chat_id, msg)
+        elif data.startswith("edit:"):
+            ask_for_changes(chat_id, data.split(":", 1)[1])
         return True
     if time.time() - started > MAX_RUN_SECONDS:
         send(chat_id, "I'm busy right now. Please send that again in a few minutes.")
         return False
-    handle(chat_id, msg.get("text") or msg.get("caption") or "")
+    text = msg.get("text") or msg.get("caption") or ""
+    vid = video_id_of(msg.get("reply_to_message"))
+    if vid and not text.startswith("/"):
+        handle_edit(chat_id, vid, text)
+    else:
+        handle(chat_id, text)
     return True
 
 

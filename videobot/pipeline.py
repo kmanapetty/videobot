@@ -29,8 +29,13 @@ def slug(text: str) -> str:
     return s[:40] or "short"
 
 
+def reuse_key(style: str, visual: str) -> str:
+    return f"{style}|{visual.strip()}"
+
+
 def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, progress=None,
-                  strict: bool = False) -> list[Path]:
+                  strict: bool = False, reuse: dict[str, Path] | None = None) -> list[Path]:
+    """Makes one picture per scene. `reuse` maps reuse_key(style, visual) to a picture made before."""
     scenes = clean_rows(rows)
     if not scenes:
         raise ValueError("The scene table is empty. Write a script first, or type your scenes in.")
@@ -39,13 +44,20 @@ def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, pro
     for i, (_, visual) in enumerate(scenes):
         if progress:
             progress(i / len(scenes), desc=f"Picture {i + 1} of {len(scenes)}")
+        old = (reuse or {}).get(reuse_key(style, visual))
+        if old and Path(old).exists():
+            log(f"Picture {i + 1}: kept from before")
+            paths.append(Path(old))
+            continue
         path, _note = make_image(visual, style, provider, i, cache, seed=seed, log=log, strict=strict)
         paths.append(path)
     return paths
 
 
 def make_video(rows, title: str, style: str, voice_label: str, provider: str, resolution: str,
-               speed: str = "+0%", seed: int = 1, log=print, progress=None, strict: bool = False) -> Path:
+               speed: str = "+0%", seed: int = 1, log=print, progress=None, strict: bool = False,
+               reuse: dict[str, Path] | None = None, used: list | None = None) -> Path:
+    """Makes the video. Pictures in `reuse` are kept; the pictures used are added to `used`."""
     scenes = clean_rows(rows)
     if not scenes:
         raise ValueError("The scene table is empty. Write a script first, or type your scenes in.")
@@ -56,10 +68,12 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
         log(desc)
 
     images = make_pictures(
-        rows, style, provider, seed=seed, log=log, strict=strict,
+        rows, style, provider, seed=seed, log=log, strict=strict, reuse=reuse,
         progress=(lambda f, desc: step(0.4 * f, desc)) if progress else None,
     )
 
+    if used is not None:
+        used.extend(images)
     run_dir = config.OUTPUT_DIR / "work" / time.strftime("%Y%m%d-%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
     clips = []

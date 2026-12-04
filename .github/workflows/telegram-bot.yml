@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write  # to save each video's script and pictures (for "Make changes") in a release
 
 jobs:
   bot:
@@ -39,6 +39,7 @@ jobs:
       VIDEOBOT_LAYERS: ${{ secrets.VIDEOBOT_LAYERS }}
       BOT_STATE_DIR: .bot
       BOT_UPDATE: ${{ inputs.update }}
+      BOT_STORE_TOKEN: ${{ github.token }}
     steps:
       - name: Check Telegram for new messages
         id: check

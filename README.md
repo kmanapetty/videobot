@@ -31,6 +31,7 @@ Message a topic to your own Telegram bot and it sends the finished video back. N
 - Send a topic, for example `Why octopuses are so smart`. The bot picks the language, voice, picture style and length itself.
 - Write the topic in Hindi, Tamil, Telugu or Malayalam (or say "in Hindi") and the video will be in that language.
 - Each video comes with a YouTube title, description and hashtags, and a **📤 Post to YouTube** button.
+- Under each video there are three buttons: **📤 Post to YouTube**, **📥 Download** (sends the full-quality file) and **✏️ Make changes**. Tap Make changes (or just reply to the video) and say what to change, like "make scene 3 funnier", "use a female voice" or "make it shorter". The bot changes only that and keeps the other pictures, so you get the new version in a few minutes. It keeps the last 40 videos for changes, in a release called "video-projects" in this repository (you can ignore it).
 - Want to choose yourself? Tags still work: `#hindi #malayalam #tamil #telugu #english`, `#female #male`, `#cartoon #anime #minimal #whiteboard #3d`, a length from `#30s` to `#60s`, and `#post` to post to YouTube straight away.
 
 **Claude writes the scripts (uses your Claude Pro or Max subscription, no extra cost)**

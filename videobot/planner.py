@@ -19,7 +19,8 @@ SCRIPT_LANGS = [
 
 
 class Plan(BaseModel):
-    topic: str = Field(description="The topic, cleaned up, with any instructions about language, voice, style or length removed.")
+    topic: str = Field(description="Just the subject of the video as a short title (under 8 words), with the person's instructions and typos removed.")
+    instructions: str = Field(default="", description="Any other wishes about the content, in English (for example: only true facts; ask viewers to like and comment). Empty if none.")
     language: Language = Field(description="Language of the video.")
     gender: Literal["male", "female"] = Field(description="Narrator voice that suits the topic.")
     style: Style = Field(description="Picture style that suits the topic.")
@@ -48,7 +49,10 @@ Decide the settings for the video:
   Minimal (tips, money, productivity, psychology), Whiteboard (how things work, science, explainers),
   3D (technology, space, products, futuristic). Use what they asked for if they said.
 - seconds: 30 to 60. Simple facts 30 to 40, explainers and stories 45 to 60. Use what they asked for if they said.
-- topic: the subject of the video only, without these instructions.
+- topic: the subject of the video only, as a short title (under 8 words), spelling fixed, without any
+  instructions. For example "create a video on the fisrt moon landing only facts" -> "The first moon landing".
+- instructions: everything else they asked for about the content, tone or calls to action, in English
+  (for example "Use only true facts. Add hooks asking viewers to like and comment."). Leave empty if none.
 """
 
 
