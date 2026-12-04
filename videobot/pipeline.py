@@ -67,6 +67,13 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
         spoken = speak_scene(narration, voice_id(voice_label), run_dir / f"voice_{i:02d}.mp3", rate=speed)
         clips.append(SceneClip(image=images[i], spoken=spoken))
 
+    if config.LAYERS:
+        from .layers import cut_subject
+
+        for i, clip in enumerate(clips):
+            step(0.55 + 0.05 * i / len(clips), f"Cutting out the main subject {i + 1} of {len(clips)}")
+            clip.cutout = cut_subject(clip.image, log=log)
+
     out = config.OUTPUT_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}_{slug(title or scenes[0][0])}.mp4"
     step(0.6, "Putting the video together...")
     render_video(

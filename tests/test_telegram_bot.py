@@ -14,6 +14,7 @@ import pytest
 def bot(tmp_path, monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
     monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("BOT_STATE_DIR", str(tmp_path / "state"))
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     import telegram_bot
@@ -55,7 +56,8 @@ class FakeTelegram:
         if method == "sendMessage":
             self.sent.append((kw["chat_id"], kw["text"]))
         if method == "sendVideo":
-            self.sent.append((kw["chat_id"], "VIDEO " + kw["caption"]))
+            self.sent.append((kw["chat_id"], "VIDEO " + kw["caption"].split("\n")[0]))
+            return {"message_id": 99, "caption": kw["caption"]}
         return {}
 
 
@@ -72,6 +74,7 @@ def test_first_user_owns_bot_and_video_is_sent(bot, monkeypatch, tmp_path):
 
     class Script:
         title, scenes = "Cats!", [Scene()]
+        description, hashtags = "Why do cats purr?", ["cats", "facts"]
 
     fake_script = types.ModuleType("videobot.script_writer")
     fake_script.ScriptError = RuntimeError
@@ -94,3 +97,46 @@ def test_first_user_owns_bot_and_video_is_sent(bot, monkeypatch, tmp_path):
     assert ("111", "VIDEO 🎬 Cats!") in [(str(c), t) for c, t in fake.sent]
     assert (222, "Sorry, this is a private bot.") in fake.sent
     assert bot.OWNER_FILE.read_text() == "111"
+
+
+def test_tags_beat_planner(bot):
+    from videobot.planner import Plan
+    plan = Plan(topic="Why cats purr", language="Tamil", gender="female", style="3D", seconds=55)
+    r = bot.parse_request("why cats purr in tamil", plan)
+    assert r.voice == "Tamil - Pallavi, female" and r.style == "3D" and r.seconds == 55
+    assert r.topic == "Why cats purr"
+    r = bot.parse_request("why cats purr #hindi #male #cartoon #30s #post", plan)
+    assert r.voice == "Hindi - Madhur, male" and r.style == "Cartoon" and r.seconds == 30 and r.post
+
+
+def test_caption_round_trip(bot):
+    class S:
+        title, description, hashtags = "Cats purr!", "They purr to heal.", ["cats", "#Facts"]
+    cap = bot.caption_for(S())
+    assert cap.startswith("🎬 Cats purr!") and "#Shorts" in cap and len(cap) <= 1024
+    assert bot.parse_caption(cap) == ("Cats purr!", "They purr to heal.", ["cats", "Facts", "Shorts"])
+    S.description = "x" * 3000
+    assert len(bot.caption_for(S())) <= 1024
+
+
+def test_youtube_metadata_and_token(tmp_path):
+    from videobot import youtube
+    meta = youtube.build_metadata("T" * 150, "Desc", ["cats", "Cats", "my tag"])
+    assert len(meta["snippet"]["title"]) == 100
+    assert meta["snippet"]["tags"] == ["cats", "mytag", "Shorts"]
+    assert "#Shorts" in meta["snippet"]["description"]
+    path = tmp_path / "yt.token"
+    youtube.save_refresh_token(path, "refresh-123", "bot-token")
+    assert b"refresh-123" not in path.read_bytes()
+    assert youtube.load_refresh_token(path, "bot-token") == "refresh-123"
+    assert youtube.load_refresh_token(path, "other") is None
+
+
+def test_youtube_button_press_without_setup(bot, monkeypatch):
+    fake = FakeTelegram([{"update_id": 5, "callback_query": {
+        "id": "c1", "data": "yt", "from": {"id": 111},
+        "message": {"message_id": 99, "chat": {"id": 111}, "caption": "🎬 Hi"}}}])
+    monkeypatch.setattr(bot, "tg", fake)
+    import time
+    assert bot.run_once(time.time()) == 1
+    assert any("one-time setup" in t for _, t in fake.sent)

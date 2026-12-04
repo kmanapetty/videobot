@@ -23,3 +23,8 @@ GEMINI_MODEL = get("GEMINI_MODEL", "gemini-3.8-flash")
 GEMINI_FALLBACK_MODEL = get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
 HF_TOKEN = get("HF_TOKEN")
 HF_IMAGE_MODEL = get("HF_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell")
+CLOUDFLARE_ACCOUNT_ID = get("CLOUDFLARE_ACCOUNT_ID")
+CLOUDFLARE_API_TOKEN = get("CLOUDFLARE_API_TOKEN")
+CLOUDFLARE_IMAGE_MODEL = get("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell")
+# Moving layers: the main subject is cut out and animated in front of the background.
+LAYERS = get("VIDEOBOT_LAYERS", "1") not in ("0", "false", "no", "off")
