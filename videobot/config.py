@@ -1,0 +1,25 @@
+"""Settings read from the .env file (or from Hugging Face Space secrets)."""
+import os
+from pathlib import Path
+
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+except ImportError:  # python-dotenv is optional
+    pass
+
+ROOT = Path(__file__).resolve().parent.parent
+FONTS_DIR = ROOT / "fonts"
+OUTPUT_DIR = Path(os.getenv("VIDEOBOT_OUTPUT_DIR", ROOT / "output"))
+
+
+def get(name: str, default: str = "") -> str:
+    return (os.getenv(name) or default).strip()
+
+
+GEMINI_API_KEY = get("GEMINI_API_KEY") or get("GOOGLE_API_KEY")
+GEMINI_MODEL = get("GEMINI_MODEL", "gemini-3.8-flash")
+GEMINI_FALLBACK_MODEL = get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
+HF_TOKEN = get("HF_TOKEN")
+HF_IMAGE_MODEL = get("HF_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell")

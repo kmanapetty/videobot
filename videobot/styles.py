@@ -1,0 +1,33 @@
+"""Visual style presets. Each one adds words to every picture prompt."""
+
+STYLES = {
+    "Cartoon": {
+        "prompt": "colorful 2D cartoon illustration, bold clean outlines, flat vibrant colors, friendly characters, kids animation style",
+        "colors": ((255, 183, 77), (229, 57, 53)),
+    },
+    "Anime-like": {
+        "prompt": "anime-inspired illustration, cel shading, expressive characters, dramatic lighting, detailed painted background",
+        "colors": ((94, 53, 177), (236, 64, 122)),
+    },
+    "Minimal": {
+        "prompt": "minimalist flat vector illustration, simple geometric shapes, lots of empty space, soft pastel palette, clean design",
+        "colors": ((224, 242, 241), (128, 203, 196)),
+    },
+    "Whiteboard": {
+        "prompt": "hand-drawn whiteboard sketch, black marker line art on a clean white background, simple doodle explainer style, a few accent colors",
+        "colors": ((250, 250, 250), (189, 189, 189)),
+    },
+    "3D": {
+        "prompt": "3D render, cute stylized characters, soft studio lighting, smooth plastic materials, Pixar-like look, depth of field",
+        "colors": ((41, 182, 246), (2, 119, 189)),
+    },
+}
+
+STYLE_NAMES = list(STYLES)
+
+NEGATIVE = "text, letters, words, watermark, caption, blurry, deformed, extra fingers"
+
+
+def build_prompt(visual: str, style: str) -> str:
+    preset = STYLES.get(style, STYLES["Cartoon"])["prompt"]
+    return f"{visual.strip()}. {preset}. vertical composition, no text"

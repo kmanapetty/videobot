@@ -1,0 +1,87 @@
+"""Writes the Short's script and scene list with Google Gemini (free tier)."""
+from __future__ import annotations
+
+import json
+
+from pydantic import BaseModel, Field
+
+from . import config
+
+
+class Scene(BaseModel):
+    narration: str = Field(description="What the voice says in this scene, in the requested language.")
+    visual: str = Field(description="English description of the picture for this scene, for an AI image generator.")
+
+
+class Script(BaseModel):
+    title: str = Field(description="Catchy YouTube Shorts title, under 70 characters, in the requested language.")
+    hook: str = Field(description="The first sentence, which grabs attention in the first 3 seconds.")
+    scenes: list[Scene]
+
+
+WORDS_PER_SECOND = {"English": 2.5}  # other languages: about 2.0 words a second
+
+
+class ScriptError(RuntimeError):
+    pass
+
+
+def _prompt(topic: str, seconds: int, n_scenes: int, language: str, style: str) -> str:
+    wps = WORDS_PER_SECOND.get(language, 2.0)
+    words = int(seconds * wps)
+    script_lang = (
+        f"{language}, written in its native script (for Hindi use Devanagari)"
+        if language != "English"
+        else "English"
+    )
+    return f"""You write scripts for viral YouTube Shorts (vertical videos).
+
+Topic: {topic}
+
+Write a voiceover script of about {words} words in total (about {seconds} seconds when read aloud),
+split into exactly {n_scenes} scenes.
+
+Rules:
+- Language of the title, hook and narration: {script_lang}.
+- Scene 1 narration starts with the hook: one punchy sentence that makes viewers stop scrolling
+  (a surprising fact, a question, or a bold claim). Put that same sentence in "hook".
+- Each scene's narration is 1 to 3 short spoken sentences. Simple words, no emojis, no hashtags,
+  no stage directions, no speaker labels.
+- End with a satisfying payoff or a short call to action (for example, "Follow for more").
+- "visual" is ALWAYS in English: one sentence describing a single clear picture for the scene
+  (subject, action, setting). The art style will be "{style}", so do not describe a different art style.
+  No text, letters or logos in the picture.
+"""
+
+
+def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str = "English",
+                 style: str = "Cartoon") -> Script:
+    topic = (topic or "").strip()
+    if not topic:
+        raise ScriptError("Please type a topic first.")
+    if not config.GEMINI_API_KEY:
+        raise ScriptError(
+            "No Gemini key found. Add GEMINI_API_KEY to your .env file (see the README), "
+            "or type your own scenes into the table."
+        )
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=config.GEMINI_API_KEY)
+    prompt = _prompt(topic, seconds, n_scenes, language, style)
+    cfg = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        response_schema=Script,
+        temperature=0.9,
+    )
+    last_err: Exception | None = None
+    for model in dict.fromkeys([config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL]):
+        try:
+            resp = client.models.generate_content(model=model, contents=prompt, config=cfg)
+            script = resp.parsed if isinstance(resp.parsed, Script) else Script(**json.loads(resp.text))
+            if not script.scenes:
+                raise ScriptError("The AI returned no scenes.")
+            return script
+        except Exception as e:  # try the fallback model
+            last_err = e
+    raise ScriptError(f"Gemini could not write the script: {last_err}")
