@@ -339,3 +339,44 @@ def test_expired_youtube_sign_in_asks_again_then_posts(bot, monkeypatch, tmp_pat
     assert uploads == ["old", "new"]
     assert any("sign-in has expired" in t for t in texts)
     assert any("Posted to YouTube" in t for t in texts)
+
+
+def test_chat_and_unclear_messages_dont_make_videos(bot, monkeypatch):
+    from videobot import planner
+    plans = {
+        "what video did i ask for before": planner.Plan(intent="chat", reply="Your last video was about scouts.",
+                                                        topic="x", language="English", gender="male",
+                                                        style="Cartoon", seconds=45),
+        "volcanoes": planner.Plan(intent="unclear", reply="", topic="Volcanoes", language="English",
+                                  gender="male", style="Cartoon", seconds=45),
+    }
+    monkeypatch.setattr(planner, "plan_video", lambda text, history="": plans[text])
+    made = []
+    monkeypatch.setattr(bot, "run_job", lambda chat_id, job: made.append(chat_id))
+    fake = FakeTelegram([])
+    monkeypatch.setattr(bot, "tg", fake)
+    monkeypatch.setattr(bot, "tg_quiet", lambda method, **kw: fake.sent.append((kw.get("chat_id"), kw.get("text"))))
+    bot.handle(111, "what video did i ask for before")
+    assert fake.sent[-1][1] == "Your last video was about scouts." and not made
+    bot.handle(111, "volcanoes")
+    question = fake.sent[-1][1]
+    assert question.startswith(bot.CONFIRM_PREFIX) and not made
+    # Tapping "Yes, make it" makes the video.
+    bot.OWNER_FILE.parent.mkdir(parents=True, exist_ok=True)
+    bot.OWNER_FILE.write_text("111")
+    bot.handle_update({"update_id": 1, "callback_query": {"id": "c", "data": "mk", "from": {"id": 111},
+                       "message": {"message_id": 5, "chat": {"id": 111}, "text": question}}}, 0)
+    assert made == [111]
+
+
+def test_memory_is_saved_and_history_listed(bot, monkeypatch):
+    from videobot import projects
+    saved = []
+    monkeypatch.setattr(projects, "save_state", lambda folder: saved.append(sorted(p.name for p in folder.iterdir())))
+    bot.remember_video("abc", bot.Request(topic="Scouts"), "20 Boys, 1 Island")
+    assert saved and "history.json" in saved[-1]
+    assert "20 Boys, 1 Island" in bot.history_text()
+    fake = FakeTelegram([])
+    monkeypatch.setattr(bot, "tg", fake)
+    bot.handle(111, "/videos")
+    assert "20 Boys, 1 Island" in fake.sent[-1][1]

@@ -88,7 +88,8 @@ def save(vid: str, data: dict, images: list[Path]) -> None:
                       headers=dict(headers, **{"Content-Type": "application/zip"}))
     if r.status_code >= 300:
         raise ProjectError(f"GitHub answered {r.status_code}: {r.text[:200]}")
-    assets = sorted(rel.get("assets", []), key=lambda a: a["created_at"])
+    assets = sorted([a for a in rel.get("assets", []) if not a["name"].startswith("bot-")],
+                    key=lambda a: a["created_at"])
     for old in assets[:max(0, len(assets) + 1 - KEEP)]:
         requests.delete(f"{API}/repos/{repo}/releases/assets/{old['id']}", headers=headers, timeout=60)
 
@@ -119,3 +120,73 @@ def load(vid: str, into: Path) -> dict:
     data = json.loads((into / "project.json").read_text())
     data["image_paths"] = [str(into / "images" / name) for name in data.get("images", [])]
     return data
+
+
+STATE_ASSET = "bot-state.zip"
+
+
+def _find_asset(name: str):
+    gh = _github()
+    if not gh:
+        return None, None, None
+    repo, headers = gh
+    rel = _release(repo, headers)
+    asset = next((a for a in rel.get("assets", []) if a["name"] == name), None)
+    return rel, asset, gh
+
+
+def load_state(folder: Path) -> bool:
+    """Gets the bot's memory (owner, encrypted YouTube sign-in) from GitHub. Returns False if there is none."""
+    try:
+        rel, asset, gh = _find_asset(STATE_ASSET)
+        if not asset:
+            return False
+        repo, headers = gh
+        r = requests.get(f"{API}/repos/{repo}/releases/assets/{asset['id']}", timeout=60,
+                         headers=dict(headers, Accept="application/octet-stream"))
+        r.raise_for_status()
+        folder.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+            for name in z.namelist():
+                if "/" not in name and not name.startswith("."):
+                    (folder / name).write_bytes(z.read(name))
+        return True
+    except Exception as e:
+        print(f"Could not load the bot's memory from GitHub: {e}")
+        return False
+
+
+def save_state(folder: Path) -> None:
+    """Saves the bot's memory files (only the top-level files in `folder`) to GitHub."""
+    try:
+        rel, asset, gh = _find_asset(STATE_ASSET)
+        if not gh:
+            return
+        repo, headers = gh
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for f in sorted(folder.glob("*")):
+                if f.is_file():
+                    z.write(f, f.name)
+        if asset:
+            requests.delete(f"{API}/repos/{repo}/releases/assets/{asset['id']}", headers=headers, timeout=60)
+        upload = rel["upload_url"].split("{")[0]
+        r = requests.post(f"{upload}?name={STATE_ASSET}", data=buf.getvalue(), timeout=60,
+                          headers=dict(headers, **{"Content-Type": "application/zip"}))
+        if r.status_code >= 300:
+            raise ProjectError(f"GitHub answered {r.status_code}")
+    except Exception as e:
+        print(f"Could not save the bot's memory to GitHub: {e}")
+
+
+def recent(limit: int = 5) -> list[str]:
+    """Names (ids) of the most recent saved videos, newest first."""
+    gh = _github()
+    if not gh:
+        folder = _local_dir()
+        files = sorted(folder.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True) if folder.exists() else []
+        return [f.stem for f in files[:limit]]
+    rel, _, _ = _find_asset("")
+    assets = [a for a in rel.get("assets", []) if not a["name"].startswith(("bot-", "selftest"))]
+    assets.sort(key=lambda a: a["created_at"], reverse=True)
+    return [a["name"].removesuffix(".zip") for a in assets[:limit]]

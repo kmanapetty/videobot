@@ -106,8 +106,14 @@ export default {
         });
         return new Response("ok");
       }
+      if (data === "no") {
+        await tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
+        await tg(env, "sendMessage", { chat_id: chatId, text: "OK! Send me a topic whenever you like." });
+        return new Response("ok");
+      }
       const text = data === "yt" ? "📤 Posting to YouTube… about a minute."
-        : data === "dl" ? "📥 Sending the file… about a minute." : "OK";
+        : data === "dl" ? "📥 Sending the file… about a minute."
+        : data === "mk" ? "🎬 Making it now… about 5 minutes." : "OK";
       await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text });
       ctx.waitUntil(startVideoMaker(env, update, chatId));
       return new Response("ok");
@@ -125,8 +131,20 @@ export default {
       reply = "✏️ Got it! Changing your video. It'll be here in about 3 to 5 minutes.";
     } else if (text.startsWith("/youtube")) {
       reply = "🔑 One moment, I'm getting your YouTube sign-in code…";
+    } else if (text.startsWith("/")) {
+      reply = "👀 One moment…";
     } else {
-      reply = "👍 Got it! Making your video now. It'll be here in about 5 minutes.";
+      const small = /^(ok|okay|k|thanks|thank you|thx|hi|hello|hey|tapped|taped|done|yes|no|cool|nice|great|good|hmm+|lol|test)[\s!.?]*$/i;
+      if (small.test(text)) {
+        // Small talk, not a video topic: answer here, don't start the video maker.
+        await tg(env, "sendMessage", {
+          chat_id: chatId,
+          text: "👋 I'm here! Send me a topic (a few words, like \"why octopuses are smart\") and I'll make a video. " +
+            "Send /videos to see your recent ones, or use the buttons under a video.",
+        });
+        return new Response("ok");
+      }
+      reply = "👍 Got it! One moment…";
     }
     await tg(env, "sendMessage", { chat_id: chatId, text: reply });
     ctx.waitUntil(startVideoMaker(env, update, chatId));
