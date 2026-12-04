@@ -80,6 +80,9 @@ def save(vid: str, data: dict, images: list[Path]) -> None:
         return
     repo, headers = gh
     rel = _release(repo, headers)
+    for same in [a for a in rel.get("assets", []) if a["name"] == f"{vid}.zip"]:  # replace, don't clash
+        requests.delete(f"{API}/repos/{repo}/releases/assets/{same['id']}", headers=headers, timeout=60)
+    rel["assets"] = [a for a in rel.get("assets", []) if a["name"] != f"{vid}.zip"]
     upload = rel["upload_url"].split("{")[0]
     r = requests.post(f"{upload}?name={vid}.zip", data=blob, timeout=300,
                       headers=dict(headers, **{"Content-Type": "application/zip"}))
