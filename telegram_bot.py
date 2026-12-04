@@ -29,7 +29,7 @@ import requests
 from videobot import config
 from videobot.voices import DEFAULT_VOICE, VOICES, voice_language
 
-TOKEN = config.get("TELEGRAM_BOT_TOKEN")
+TOKEN = re.sub(r"\s+", "", config.get("TELEGRAM_BOT_TOKEN"))
 API = f"https://api.telegram.org/bot{TOKEN}"
 ALLOWED = {u.strip() for u in config.get("TELEGRAM_ALLOWED_USERS").split(",") if u.strip()}
 STATE_DIR = Path(config.get("BOT_STATE_DIR", str(config.ROOT / ".bot")))
