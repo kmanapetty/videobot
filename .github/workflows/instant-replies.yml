@@ -11,7 +11,7 @@ on:
       action:
         description: "on = instant replies, off = go back to checking every 30 minutes"
         type: choice
-        options: [on, off]
+        options: ["on", "off"]
         default: "on"
 
 permissions:
@@ -48,7 +48,7 @@ jobs:
           echo "Instant replies are off. The bot checks for messages every 30 minutes again."
 
       - name: Check the secrets
-        if: inputs.action == 'on'
+        if: inputs.action != 'off'
         run: |
           missing=""
           for name in TELEGRAM_BOT_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN BOT_GITHUB_TOKEN; do
@@ -60,7 +60,7 @@ jobs:
           fi
 
       - name: Put the helper on Cloudflare
-        if: inputs.action == 'on'
+        if: inputs.action != 'off'
         run: |
           set -euo pipefail
           cf="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}"
@@ -77,7 +77,7 @@ jobs:
             --compatibility-date 2026-11-01 --keep-vars
 
       - name: Give the helper its settings
-        if: inputs.action == 'on'
+        if: inputs.action != 'off'
         run: |
           set -euo pipefail
           token=$(printf '%s' "$TELEGRAM_BOT_TOKEN" | tr -d '[:space:]')
@@ -94,7 +94,7 @@ jobs:
           echo "OWNERS=$owners" >> "$GITHUB_ENV"
 
       - name: Point Telegram at the helper
-        if: inputs.action == 'on'
+        if: inputs.action != 'off'
         run: |
           set -euo pipefail
           token=$(printf '%s' "$TELEGRAM_BOT_TOKEN" | tr -d '[:space:]')
