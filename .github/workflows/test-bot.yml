@@ -7,7 +7,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
+  contents: write  # for the check that saving a video for "Make changes" works
 
 jobs:
   test:
@@ -38,4 +38,31 @@ jobs:
           size = out.stat().st_size
           print(out, size, "bytes")
           assert size > 50_000
+          PY
+
+      # Live checks with the real services (skipped when the secrets aren't available).
+      - name: Real picture from Cloudflare, and saving a video for "Make changes"
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BOT_STORE_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import os, tempfile
+          from pathlib import Path
+          from videobot import images, projects
+          tmp = Path(tempfile.mkdtemp())
+          if os.environ.get("CLOUDFLARE_API_TOKEN"):
+              path, note = images.make_image("a curious red fox cub with a blue scarf waves hello",
+                                             "Cartoon", images.CLOUDFLARE, 0, tmp, strict=True)
+              print("Cloudflare picture:", path, path.stat().st_size, "bytes", note)
+              assert path.stat().st_size > 10_000
+          else:
+              print("No Cloudflare secrets here; skipped.")
+              path = tmp / "x.png"; path.write_bytes(b"png")
+          vid = "selftest"
+          projects.save(vid, {"topic": "test"}, [path])
+          data = projects.load(vid, tmp / "loaded")
+          assert data["topic"] == "test" and Path(data["image_paths"][0]).exists()
+          print("Saved and loaded a video for Make changes: OK")
           PY

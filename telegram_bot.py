@@ -91,6 +91,7 @@ class Request:
     style: str = "Cartoon"
     seconds: int = 45
     post: bool = False
+    instructions: str = ""
 
 
 def pick_voice(language: str, gender: str | None, avoid: str | None = None) -> str:
@@ -113,7 +114,8 @@ def parse_request(text: str, plan=None) -> Request:
     topic = re.sub(r"\s+", " ", re.sub(r"#\w+", "", text)).strip()
     if plan is not None and plan.topic:
         topic = plan.topic
-    req = Request(topic=topic, post="post" in tags)
+    req = Request(topic=topic, post="post" in tags,
+                  instructions=(getattr(plan, "instructions", "") or "").strip())
     language = next((t for t in tags if t in LANG_TAGS), None)
     if not language and plan is not None:
         language = plan.language.lower()
@@ -259,7 +261,8 @@ def handle(chat_id: int, text: str) -> None:
 
     req = parse_request(text, plan_video(text))
     if WEBHOOK_UPDATE:  # "Got it" was already sent instantly
-        send(chat_id, f"🎬 Voice: {req.voice} · Style: {req.style} · About {req.seconds}s")
+        send(chat_id, f"🎬 {req.topic}\nVoice: {req.voice} · Style: {req.style} · About {req.seconds}s"
+                      + (f"\nYour wishes: {req.instructions}" if req.instructions else ""))
     else:
         send(chat_id, f"👍 Making your video about \"{req.topic}\"\n"
                       f"Voice: {req.voice} · Style: {req.style} · About {req.seconds}s\n"
@@ -268,7 +271,8 @@ def handle(chat_id: int, text: str) -> None:
 
     def job():
         n_scenes = max(6, min(14, round(req.seconds / 4.5)))
-        script = write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style)
+        script = write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style,
+                              req.instructions)
         from videobot.script_writer import LAST_WRITER
         print(f"Script written by {LAST_WRITER[0]}: {script.title}")
         make_and_send(chat_id, req, script, post=req.post)
@@ -312,7 +316,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     vid = projects.new_id()
     try:
         projects.save(vid, {
-            "topic": req.topic, "voice": req.voice, "style": req.style, "seconds": req.seconds,
+            "topic": req.topic, "instructions": req.instructions, "voice": req.voice, "style": req.style, "seconds": req.seconds,
             "script": script.model_dump(),
             "pictures": [[reuse_key(req.style, row[1]), path.name] for row, path in zip(rows, used)],
         }, used)
@@ -362,11 +366,13 @@ def handle_edit(chat_id: int, vid: str, request: str) -> None:
             "style": data.get("style", "Cartoon"), "seconds": data.get("seconds", 45),
             "script": script.model_dump(),
         }
+        if data.get("instructions"):
+            current["creator_wishes"] = data["instructions"]
         edited = edit_video(current, request)
         print(f"Changes made by {LAST_EDITOR[0]}: {edited.summary}")
         new_voice = pick_voice(edited.language, edited.gender, avoid=voice if edited.other_voice else None)
         req = Request(topic=data.get("topic", script.title), voice=new_voice,
-                      style=edited.style, seconds=edited.seconds)
+                      style=edited.style, seconds=edited.seconds, instructions=data.get("instructions", ""))
         reuse = {key: Path(path) for (key, _), path in zip(data.get("pictures", []), data["image_paths"])}
         keys = [reuse_key(req.style, with_character(s.visual, edited.script.character))
                 for s in edited.script.scenes]

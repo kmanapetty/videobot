@@ -54,9 +54,10 @@ def _cloudflare(prompt: str, seed: int) -> Image.Image:
     url = (f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}"
            f"/ai/run/{config.CLOUDFLARE_IMAGE_MODEL}")
     last = ""
-    for attempt in range(3):
+    payload = {"prompt": prompt[:2000], "steps": 8}  # this model takes no seed
+    for attempt in range(4):
         r = requests.post(url, headers={"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"},
-                          json={"prompt": prompt[:2000], "steps": 8, "seed": seed}, timeout=120)
+                          json=payload, timeout=120)
         try:
             data = r.json()
         except ValueError:
@@ -65,6 +66,12 @@ def _cloudflare(prompt: str, seed: int) -> Image.Image:
         if r.status_code == 200 and image:
             return Image.open(io.BytesIO(base64.b64decode(image))).convert("RGB")
         last = "; ".join(e.get("message", "") for e in data.get("errors", [])) or f"HTTP {r.status_code}"
+        # Cloudflare sometimes stops accepting a setting for a model. Drop it and try again.
+        rejected = [k for k in ("seed", "steps") if k in payload and f"/{k}" in last]
+        if rejected:
+            for k in rejected:
+                payload.pop(k)
+            continue
         if r.status_code in (400, 401, 403):
             break
         time.sleep(3 * (attempt + 1))

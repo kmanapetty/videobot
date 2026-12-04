@@ -109,8 +109,7 @@ export default {
     } else if (text.startsWith("/youtube")) {
       reply = "🔑 One moment, I'm getting your YouTube sign-in code…";
     } else {
-      const topic = text.replace(/#\w+/g, "").replace(/\s+/g, " ").trim();
-      reply = `👍 Got it! Making your video about "${topic.slice(0, 120)}". It'll be here in about 5 minutes.`;
+      reply = "👍 Got it! Making your video now. It'll be here in about 5 minutes.";
     }
     await tg(env, "sendMessage", { chat_id: chatId, text: reply });
     ctx.waitUntil(startVideoMaker(env, update, chatId));

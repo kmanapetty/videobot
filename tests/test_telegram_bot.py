@@ -266,3 +266,46 @@ def test_changing_an_unsaved_video(bot, monkeypatch):
              "reply_to_message": {"message_id": 4, "text": "✏️ What should I change? (video abc123)"}}
     bot.handle_update({"update_id": 1, "message": reply}, time.time())
     assert "can't find the saved parts" in fake.sent[-1][1]
+
+
+def test_cloudflare_drops_settings_it_rejects(monkeypatch):
+    import base64
+    import io
+
+    import requests
+    from PIL import Image
+
+    from videobot import config, images
+    monkeypatch.setattr(config, "CLOUDFLARE_ACCOUNT_ID", "acc")
+    monkeypatch.setattr(config, "CLOUDFLARE_API_TOKEN", "tok")
+    sent = []
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8)).save(buf, "PNG")
+
+    class R:
+        def __init__(self, code, data):
+            self.status_code, self._d = code, data
+
+        def json(self):
+            return self._d
+
+    def fake_post(url, headers, json, timeout):
+        sent.append(dict(json))
+        assert "seed" not in json
+        if "steps" in json:
+            return R(400, {"errors": [{"message": "Additional properties '/steps' not allowed"}]})
+        return R(200, {"result": {"image": base64.b64encode(buf.getvalue()).decode()}})
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    assert images._cloudflare("a cat", 3).size == (8, 8)
+    assert len(sent) == 2
+
+
+def test_planner_keeps_instructions_out_of_topic(bot):
+    from videobot.planner import Plan
+    plan = Plan(topic="The first scout experiment", instructions="Only facts. Ask viewers to like and comment.",
+                language="English", gender="male", style="Anime-like", seconds=50)
+    r = bot.parse_request("create a video on the fisrt scout experiment only use facts", plan)
+    assert r.topic == "The first scout experiment" and "like and comment" in r.instructions
+    from videobot.script_writer import _prompt
+    assert "like and comment" in _prompt(r.topic, 50, 10, "English", "Anime-like", r.instructions)

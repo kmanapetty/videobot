@@ -33,7 +33,7 @@ class ScriptError(RuntimeError):
     pass
 
 
-def _prompt(topic: str, seconds: int, n_scenes: int, language: str, style: str) -> str:
+def _prompt(topic: str, seconds: int, n_scenes: int, language: str, style: str, instructions: str = "") -> str:
     wps = WORDS_PER_SECOND.get(language, 2.0)
     words = int(seconds * wps)
     script_lang = (
@@ -45,7 +45,7 @@ def _prompt(topic: str, seconds: int, n_scenes: int, language: str, style: str) 
 gripping little STORY, not a list of facts.
 
 Topic: {topic}
-
+{f"The creator also asked for this, and it comes first: {instructions}" + chr(10) if instructions else ""}
 Write a voiceover of about {words} words in total (about {seconds} seconds read aloud), split into exactly
 {n_scenes} scenes. Short scenes keep the video moving, so each scene is only 1 or 2 short spoken sentences.
 
@@ -114,7 +114,7 @@ def _gemini(prompt: str) -> Script:
 
 
 def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str = "English",
-                 style: str = "Cartoon") -> Script:
+                 style: str = "Cartoon", instructions: str = "") -> Script:
     topic = (topic or "").strip()
     if not topic:
         raise ScriptError("Please type a topic first.")
@@ -126,7 +126,7 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
             "No script writer is set up. Add CLAUDE_CODE_OAUTH_TOKEN (Claude) or GEMINI_API_KEY to your "
             ".env file or GitHub secrets (see the README), or type your own scenes into the table."
         )
-    prompt = _prompt(topic, seconds, n_scenes, language, style)
+    prompt = _prompt(topic, seconds, n_scenes, language, style, instructions)
     if use_claude:
         try:
             script = _claude(prompt)
