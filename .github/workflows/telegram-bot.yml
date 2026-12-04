@@ -33,7 +33,18 @@ jobs:
             echo "TELEGRAM_BOT_TOKEN secret is not set yet. Nothing to do."
             echo "count=0" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          count=$(curl -s --max-time 30 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates?timeout=0" | jq '.result | length // 0')
+          # Remove any spaces or line breaks that came along when the token was pasted.
+          token=$(printf '%s' "$TELEGRAM_BOT_TOKEN" | tr -d '[:space:]')
+          api="https://api.telegram.org/bot${token}"
+          reply=$(curl -s --max-time 30 "${api}/getUpdates?timeout=0"); reply=${reply:-"{}"}
+          if [ "$(echo "$reply" | jq -r '.ok')" != "true" ]; then
+            echo "::warning::Telegram said: $(echo "$reply" | jq -r '.description // "no answer"')"
+            if echo "$reply" | grep -qi webhook; then
+              curl -s --max-time 30 "${api}/deleteWebhook" > /dev/null
+              reply=$(curl -s --max-time 30 "${api}/getUpdates?timeout=0"); reply=${reply:-"{}"}
+            fi
+          fi
+          count=$(echo "$reply" | jq '.result | length // 0' 2>/dev/null)
           echo "New messages: ${count:-0}"
           echo "count=${count:-0}" >> "$GITHUB_OUTPUT"
 
