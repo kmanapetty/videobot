@@ -53,10 +53,14 @@ jobs:
           from videobot import images, projects
           tmp = Path(tempfile.mkdtemp())
           if os.environ.get("CLOUDFLARE_API_TOKEN"):
-              path, note = images.make_image("a curious red fox cub with a blue scarf waves hello",
-                                             "Cartoon", images.CLOUDFLARE, 0, tmp, strict=True)
-              print("Cloudflare picture:", path, path.stat().st_size, "bytes", note)
-              assert path.stat().st_size > 10_000
+              try:
+                  path = tmp / "cf.png"
+                  images._cloudflare("a curious red fox cub with a blue scarf waves hello", 1).save(path)
+                  print("Cloudflare picture:", path, path.stat().st_size, "bytes")
+                  assert path.stat().st_size > 10_000
+              except images.QuotaUsedUp:
+                  print("::warning::Cloudflare's free pictures for today are used up; picture check skipped.")
+                  path = tmp / "x.png"; path.write_bytes(b"png")
           else:
               print("No Cloudflare secrets here; skipped.")
               path = tmp / "x.png"; path.write_bytes(b"png")

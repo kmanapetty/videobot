@@ -41,7 +41,9 @@ MAX_RUN_SECONDS = int(config.get("BOT_MAX_RUN_SECONDS", "1800"))  # stop picking
 MAX_UPLOAD_BYTES = 49 * 1024 * 1024  # Telegram bots can send files up to 50 MB
 LINGER_SECONDS = int(config.get("BOT_LINGER_SECONDS", "300"))  # after a video, keep listening this long
 YT_TOKEN_FILE = STATE_DIR / "youtube.token"
-HISTORY_FILE = STATE_DIR / "history.json"  # recent videos, so the bot can answer questions about them
+HISTORY_FILE = STATE_DIR / "history.json"
+QUEUE_FILE = STATE_DIR / "queue.json"  # requests waiting for tomorrow's free pictures
+PICTURES_OUT_FILE = STATE_DIR / "pictures_out.txt"  # the day (UTC) the free pictures ran out  # recent videos, so the bot can answer questions about them
 YT_BUTTON = "📤 Post to YouTube"
 DL_BUTTON = "📥 Download"
 EDIT_BUTTON = "✏️ Make changes"
@@ -315,6 +317,9 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
     from videobot.planner import plan_video
 
     plan = plan_video(text, history_text())
+    if not confirmed and plan.intent == "change_last" and history():
+        handle_edit(chat_id, history()[0]["id"], text)
+        return
     if not confirmed and plan.intent != "video":
         if plan.intent == "unclear":
             tg_quiet("sendMessage", chat_id=chat_id, text=CONFIRM_PREFIX + f"“{text[:300]}”",
@@ -340,18 +345,94 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         print(f"Script written by {LAST_WRITER[0]}: {script.title}")
         make_and_send(chat_id, req, script, post=req.post)
 
-    run_job(chat_id, job)
+    if pictures_out_today():  # say so straight away instead of failing after minutes
+        save_for_later(chat_id, {"kind": "video", "text": text})
+        return
+    run_job(chat_id, job, later={"kind": "video", "text": text})
 
 
-def run_job(chat_id: int, job) -> None:
-    """Runs a video job and tells the user plainly if something goes wrong."""
+def today() -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime())
+
+
+def pictures_out_today() -> bool:
+    return PICTURES_OUT_FILE.exists() and PICTURES_OUT_FILE.read_text().strip() == today()
+
+
+def queue() -> list[dict]:
+    try:
+        return json.loads(QUEUE_FILE.read_text())
+    except Exception:
+        return []
+
+
+QUEUE_QUESTION = ("📅 Today's free pictures are used up (about 50 a day, enough for about 3 videos). "
+                  "Should I make this automatically after 5:30 AM India time, when they reset?\n")
+
+
+def save_for_later(chat_id: int, later: dict) -> None:
+    """Asks whether to make the request after the reset. It is only saved if they tap Yes."""
+    text = QUEUE_QUESTION + f"“{later.get('text', '')[:300]}”"
+    if later.get("kind") == "edit":
+        text += f"\n[change of video {later['vid']}]"
+    tg_quiet("sendMessage", chat_id=chat_id, text=text, reply_markup=json.dumps({"inline_keyboard": [[
+        {"text": "✅ Yes, make it at 5:30 AM", "callback_data": "q"}, {"text": "No", "callback_data": "no"}]]}))
+
+
+def add_to_queue(chat_id: int, question: str) -> None:
+    m = re.search(r"“(.+)”", question or "", re.S)
+    if not m:
+        send(chat_id, "Sorry, I couldn't read that request. Please send it again tomorrow.")
+        return
+    item = {"kind": "video", "text": m.group(1), "chat_id": chat_id, "date": today()}
+    e = re.search(r"\[change of video ([0-9a-z]+)\]", question)
+    if e:
+        item.update(kind="edit", vid=e.group(1))
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    QUEUE_FILE.write_text(json.dumps(queue() + [item], ensure_ascii=False))
+    persist()
+    send(chat_id, "📅 Saved! I'll make it after 5:30 AM and send it here.")
+
+
+def run_queue() -> int:
+    """Makes the saved requests once the free pictures have reset. Returns how many were started."""
+    items = queue()
+    ready = [q for q in items if q.get("date", "") < today()]
+    if not ready or pictures_out_today():
+        return 0
+    QUEUE_FILE.write_text(json.dumps([q for q in items if q not in ready], ensure_ascii=False))
+    persist()
+    for q in ready:
+        print(f"Making a saved request: {q}")
+        send(q["chat_id"], f"⏰ Good morning! Making the video you asked for yesterday: \"{q.get('text', '')[:80]}\"")
+        if q.get("kind") == "edit":
+            handle_edit(q["chat_id"], q["vid"], q["text"], announce=False)
+        else:
+            handle(q["chat_id"], q["text"], confirmed=True)
+    return len(ready)
+
+
+def run_job(chat_id: int, job, later: dict | None = None) -> None:
+    """Runs a video job and tells the user plainly if something goes wrong.
+    `later` describes the request, so it can be saved for tomorrow if the free pictures run out."""
     from videobot.images import PictureError
     from videobot.script_writer import ScriptError
 
+    # A new video needs new pictures; a change often reuses them all, so it is simply tried.
+    if later and later.get("kind") == "video" and pictures_out_today():
+        save_for_later(chat_id, later)
+        return
     try:
         job()
     except PictureError as e:
         print(e)
+        if e.quota_used_up:
+            STATE_DIR.mkdir(parents=True, exist_ok=True)
+            PICTURES_OUT_FILE.write_text(today())
+            if later:
+                save_for_later(chat_id, later)
+                return
+            persist()
         send(chat_id, "⚠️ I couldn't make the pictures for this video, so I didn't send a video with "
                       f"plain backgrounds. What went wrong: {str(e)[:500]}\nPlease try again in a few minutes.")
     except ScriptError as e:
@@ -399,7 +480,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
         post_to_youtube(chat_id, sent)
 
 
-def handle_edit(chat_id: int, vid: str, request: str) -> None:
+def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> None:
     """Changes a saved video as asked, keeping the pictures that don't need to change."""
     from videobot import projects
 
@@ -415,8 +496,9 @@ def handle_edit(chat_id: int, vid: str, request: str) -> None:
                       "(Videos made before the Make changes button can't be changed.) "
                       "Send the topic again to make a new one.")
         return
-    if not WEBHOOK_UPDATE:
-        send(chat_id, "✏️ Changing your video. This takes a few minutes...")
+    if announce:
+        title = data.get("script", {}).get("title", "your video")
+        send(chat_id, f"✏️ Changing \"{title}\": {request[:100]}\nIt'll be here in a few minutes.")
 
     def job():
         from videobot.editor import LAST_EDITOR, edit_video
@@ -444,7 +526,7 @@ def handle_edit(chat_id: int, vid: str, request: str) -> None:
         intro = f"✏️ {edited.summary}\nKept {kept} of {len(keys)} pictures."
         make_and_send(chat_id, req, edited.script, reuse=reuse, intro=intro)
 
-    run_job(chat_id, job)
+    run_job(chat_id, job, later={"kind": "edit", "vid": vid, "text": request})
 
 
 def send_file(chat_id: int, message: dict) -> None:
@@ -574,6 +656,8 @@ def handle_update(upd: dict, started: float) -> bool:
             m = re.search(r"“(.+)”", msg.get("text") or "", re.S)
             if m:
                 handle(chat_id, m.group(1), confirmed=True)
+        elif data == "q":
+            add_to_queue(chat_id, msg.get("text") or "")
         elif data == "no":
             send(chat_id, "OK! Send me a topic whenever you like.")
         return True
@@ -627,6 +711,7 @@ def main() -> None:
         print("Bot running. Press Ctrl+C to stop.")
         while True:
             run_once(time.time(), wait=50)
+    run_queue()  # videos saved for after the free pictures reset (only ones you said yes to)
     started = time.time()
     total = 0
     last_work = time.time()
