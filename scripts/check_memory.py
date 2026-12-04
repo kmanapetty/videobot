@@ -7,6 +7,7 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ["BOT_STATE_ASSET"] = "selftest-state.zip"
 from videobot import projects  # noqa: E402
 
