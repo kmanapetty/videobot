@@ -104,7 +104,10 @@ PAD = 0.2  # transparent margin around the cut-out so the camera never leaves it
 class Layers:
     """Background, main subject and its shadow for one scene, ready for animation."""
 
-    def __init__(self, base: Image.Image, cutout: Image.Image):
+    ENTRANCES = ["pop", "left", "up", "right"]
+
+    def __init__(self, base: Image.Image, cutout: Image.Image, entrance: str = "pop"):
+        self.entrance = entrance
         bw, bh = base.size
         self.size = (bw, bh)
         # Soft-focus background makes the sharp subject stand out (like a real camera).
@@ -130,6 +133,11 @@ class Layers:
         bcx, bcy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
         shift_x = 0.35 * (bcx - bw / 2)
         shift_y = 0.35 * (bcy - bh / 2) - bob
+        # The character arrives: slides in from a side or from below, or pops up in place.
+        arrive = 1 - _ease_out_back(since / 0.55)
+        slide = {"left": (-0.8 * w * arrive, 0), "right": (0.8 * w * arrive, 0),
+                 "up": (0, 0.7 * h * arrive)}.get(self.entrance, (0, 0))
+        slide = (int(slide[0]), int(slide[1]))
         cx, cy = self.center
         px, py = self.pad
 
@@ -144,8 +152,15 @@ class Layers:
 
         off = bw * 0.012
         shadow = self.shadow.resize((w, h), Image.BILINEAR, box=fg_box(-off, -off * 1.6))
+        fg = self.fg.resize((w, h), Image.BILINEAR, box=fg_box())
+        if slide != (0, 0):
+            moved_shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            moved_shadow.paste(shadow, slide)
+            moved_fg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            moved_fg.paste(fg, slide)
+            shadow, fg = moved_shadow, moved_fg
         out.alpha_composite(shadow)
-        out.alpha_composite(self.fg.resize((w, h), Image.BILINEAR, box=fg_box()))
+        out.alpha_composite(fg)
         return out.convert("RGB")
 
 
@@ -190,7 +205,8 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
     total = t
 
     bases = [_cover(Image.open(sc.image).convert("RGB"), bw, bh) for sc in scenes]
-    layers = [Layers(b, sc.cutout) if sc.cutout is not None else None for b, sc in zip(bases, scenes)]
+    layers = [Layers(b, sc.cutout, Layers.ENTRANCES[i % len(Layers.ENTRANCES)]) if sc.cutout is not None else None
+              for i, (b, sc) in enumerate(zip(bases, scenes))]
     sparkles = Sparkles(w, h) if any(layers) else None
     captions = CaptionTrack(all_words, w)
     caption_y = int(h * 0.62)

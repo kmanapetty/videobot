@@ -10,18 +10,23 @@ from . import config
 
 class Scene(BaseModel):
     narration: str = Field(description="What the voice says in this scene, in the requested language.")
-    visual: str = Field(description="English description of the picture for this scene, for an AI image generator.")
+    visual: str = Field(description="English description of the picture for this scene, for an AI image generator: the main character (with their look) doing a specific action, the setting, and the camera shot.")
 
 
 class Script(BaseModel):
+
     title: str = Field(description="Catchy YouTube Shorts title, under 70 characters, in the requested language.")
     hook: str = Field(description="The first sentence, which grabs attention in the first 3 seconds.")
+    character: str = Field(default="", description="The story's main character and their fixed look, in English (for example: a curious red fox cub with a blue scarf).")
     scenes: list[Scene]
     description: str = Field(default="", description="YouTube description: 2 or 3 short sentences that make people want to watch, in the requested language, no hashtags.")
     hashtags: list[str] = Field(default_factory=list, description="5 to 8 relevant, popular YouTube hashtags without the # sign, no spaces inside a hashtag. Include Shorts.")
 
 
 WORDS_PER_SECOND = {"English": 2.5}  # other languages: about 2.0 words a second
+
+
+LAST_WRITER = ["?"]  # which AI wrote the most recent script, for the logs
 
 
 class ScriptError(RuntimeError):
@@ -36,25 +41,37 @@ def _prompt(topic: str, seconds: int, n_scenes: int, language: str, style: str) 
         if language != "English"
         else "English"
     )
-    return f"""You write scripts for viral YouTube Shorts (vertical videos).
+    return f"""You are a top YouTube Shorts storyteller. Your Shorts get millions of views because they tell a
+gripping little STORY, not a list of facts.
 
 Topic: {topic}
 
-Write a voiceover script of about {words} words in total (about {seconds} seconds when read aloud),
-split into exactly {n_scenes} scenes.
+Write a voiceover of about {words} words in total (about {seconds} seconds read aloud), split into exactly
+{n_scenes} scenes. Short scenes keep the video moving, so each scene is only 1 or 2 short spoken sentences.
 
-Rules:
-- Language of the title, hook and narration: {script_lang}.
-- Scene 1 narration starts with the hook: one punchy sentence that makes viewers stop scrolling
-  (a surprising fact, a question, or a bold claim). Put that same sentence in "hook".
-- Each scene's narration is 1 to 3 short spoken sentences. Simple words, no emojis, no hashtags,
+Story rules:
+- Pick ONE main character who lives the story: a person, an animal, or a thing brought to life
+  (for example, a water drop on its journey, a curious kid, a brave ant). Give them a fixed look and put it in
+  "character" (English, one line, for example "a curious red fox cub with a blue scarf").
+- Scene 1 is the hook: a shocking fact, a bold claim or a burning question, said in under 10 words, that makes
+  people stop scrolling. Put that sentence in "hook" too.
+- Then a story arc: the character faces a problem or a mystery, things escalate with concrete, surprising
+  details (real numbers, vivid comparisons), there is a twist or "aha" moment, and a satisfying payoff.
+- Speak like a great storyteller talking to one friend: present tense, short punchy sentences, emotion,
+  no filler ("In this video", "Did you know" only if it truly hooks), no lists.
+- Facts must be true. End with a one-line payoff or call to action that makes people comment or follow.
+- Language of the title, hook and narration: {script_lang}. Simple words, no emojis, no hashtags,
   no stage directions, no speaker labels.
-- End with a satisfying payoff or a short call to action (for example, "Follow for more").
-- "visual" is ALWAYS in English: one sentence describing a single clear picture for the scene
-  (subject, action, setting). The art style will be "{style}", so do not describe a different art style.
-  No text, letters or logos in the picture.
-- Also write a YouTube "description" (2 or 3 short sentences, same language as the narration) and
-  5 to 8 "hashtags" that people really search for on this topic (without the # sign).
+
+Picture rules ("visual", ALWAYS in English, one sentence):
+- Every visual shows the main character, described with the SAME look each time, DOING something specific
+  (running, gasping, pointing, climbing, holding something), with a clear emotion on their face.
+- Change the place and camera shot from scene to scene (close-up, wide shot, low angle, from above) so the
+  video feels like a moving story.
+- The art style will be "{style}", so do not describe a different art style. No text, letters or logos.
+
+Also write a catchy "title" (under 70 characters), a YouTube "description" (2 or 3 short sentences, same
+language as the narration) and 5 to 8 "hashtags" people really search for (without the # sign).
 """
 
 
@@ -106,9 +123,13 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
     prompt = _prompt(topic, seconds, n_scenes, language, style)
     if use_claude:
         try:
-            return _claude(prompt)
+            script = _claude(prompt)
+            LAST_WRITER[0] = "Claude"
+            return script
         except Exception as e:
             if not config.GEMINI_API_KEY:
                 raise ScriptError(f"Claude could not write the script: {e}")
             print(f"Claude failed ({e}); using Gemini instead.")
-    return _gemini(prompt)
+    script = _gemini(prompt)
+    LAST_WRITER[0] = "Gemini"
+    return script

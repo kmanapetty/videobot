@@ -132,24 +132,62 @@ def placeholder(style: str, index: int, size=(720, 1280)) -> Image.Image:
     return Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
 
 
+class PictureError(RuntimeError):
+    pass
+
+
+def available_providers() -> list[str]:
+    """AI picture services that can be used right now, best first."""
+    out = []
+    if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN:
+        out.append(CLOUDFLARE)
+    if config.HF_TOKEN:
+        out.append(HF)
+    out.append(POLLINATIONS)
+    return out
+
+
+def _generate(provider: str, prompt: str, style: str, seed: int, index: int, log=print) -> Image.Image:
+    if provider == CLOUDFLARE:
+        return _cloudflare(prompt + f". Avoid: {NEGATIVE}", seed)
+    if provider == HF:
+        return _huggingface(prompt + f". Avoid: {NEGATIVE}", seed)
+    if provider == POLLINATIONS:
+        return _pollinations(prompt, seed, log=log)
+    return placeholder(style, index)
+
+
 def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Path,
-               seed: int = 1, log=print) -> tuple[Path, str]:
-    """Returns (path to picture, note). Falls back to a placeholder if the AI service fails."""
+               seed: int = 1, log=print, strict: bool = False) -> tuple[Path, str]:
+    """Returns (path to picture, note).
+
+    strict=False: falls back to a plain placeholder background if the AI service fails.
+    strict=True: tries the other AI services instead, and raises PictureError if all of them fail.
+    """
     cache_dir.mkdir(parents=True, exist_ok=True)
     prompt = build_prompt(visual, style)
     path = _cache_path(cache_dir, provider, prompt + style, seed + index)
     if path.exists():
         return path, "reused"
+    if strict:
+        order = [provider] + [p for p in available_providers() if p != provider]
+        errors = []
+        for p in order:
+            if p == PLACEHOLDER:
+                continue
+            try:
+                img = _generate(p, prompt, style, seed + index, index, log=log)
+                img.convert("RGB").save(path)
+                if p != provider:
+                    log(f"Scene {index + 1}: used {p} because {provider} failed.")
+                return path, "ok"
+            except Exception as e:
+                errors.append(f"{p}: {e}")
+                log(f"Scene {index + 1}: {p} failed ({e}).")
+        raise PictureError("Couldn't make the pictures. " + " | ".join(errors[-3:]))
     note = "ok"
     try:
-        if provider == CLOUDFLARE:
-            img = _cloudflare(prompt + f". Avoid: {NEGATIVE}", seed + index)
-        elif provider == HF:
-            img = _huggingface(prompt + f". Avoid: {NEGATIVE}", seed + index)
-        elif provider == POLLINATIONS:
-            img = _pollinations(prompt, seed + index, log=log)
-        else:
-            img = placeholder(style, index)
+        img = _generate(provider, prompt, style, seed + index, index, log=log)
     except Exception as e:
         log(f"Scene {index + 1}: picture service failed ({e}). Using a plain background instead.")
         img = placeholder(style, index)

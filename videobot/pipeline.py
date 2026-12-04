@@ -29,7 +29,8 @@ def slug(text: str) -> str:
     return s[:40] or "short"
 
 
-def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, progress=None) -> list[Path]:
+def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, progress=None,
+                  strict: bool = False) -> list[Path]:
     scenes = clean_rows(rows)
     if not scenes:
         raise ValueError("The scene table is empty. Write a script first, or type your scenes in.")
@@ -38,13 +39,13 @@ def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, pro
     for i, (_, visual) in enumerate(scenes):
         if progress:
             progress(i / len(scenes), desc=f"Picture {i + 1} of {len(scenes)}")
-        path, _note = make_image(visual, style, provider, i, cache, seed=seed, log=log)
+        path, _note = make_image(visual, style, provider, i, cache, seed=seed, log=log, strict=strict)
         paths.append(path)
     return paths
 
 
 def make_video(rows, title: str, style: str, voice_label: str, provider: str, resolution: str,
-               speed: str = "+0%", seed: int = 1, log=print, progress=None) -> Path:
+               speed: str = "+0%", seed: int = 1, log=print, progress=None, strict: bool = False) -> Path:
     scenes = clean_rows(rows)
     if not scenes:
         raise ValueError("The scene table is empty. Write a script first, or type your scenes in.")
@@ -55,7 +56,7 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
         log(desc)
 
     images = make_pictures(
-        rows, style, provider, seed=seed, log=log,
+        rows, style, provider, seed=seed, log=log, strict=strict,
         progress=(lambda f, desc: step(0.4 * f, desc)) if progress else None,
     )
 

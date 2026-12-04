@@ -42,7 +42,9 @@ MAX_UPLOAD_BYTES = 49 * 1024 * 1024  # Telegram bots can send files up to 50 MB
 LINGER_SECONDS = int(config.get("BOT_LINGER_SECONDS", "300"))  # after a video, keep listening this long
 YT_TOKEN_FILE = STATE_DIR / "youtube.token"
 YT_BUTTON = "📤 Post to YouTube"
-VIDEOS: dict[int, Path] = {}  # Telegram message id -> video file made in this run
+VIDEOS: dict[int, Path] = {}
+# Set when the instant-replies helper (Cloudflare) started this run for one Telegram update.
+WEBHOOK_UPDATE = os.environ.get("BOT_UPDATE", "").strip()  # Telegram message id -> video file made in this run
 
 HELP = """🎬 Send me a topic and I'll make a YouTube Shorts video about it.
 
@@ -125,12 +127,31 @@ def parse_request(text: str, plan=None) -> Request:
 
 
 def tg(method: str, **kwargs):
+    """Calls Telegram, retrying a few times if the connection drops."""
     files = kwargs.pop("files", None)
-    r = requests.post(f"{API}/{method}", data=kwargs, files=files, timeout=300 if files else 60)
-    data = r.json()
-    if not data.get("ok"):
+    last: Exception | None = None
+    for attempt in range(5):
+        if files:  # rewind uploads before each try
+            for value in files.values():
+                if hasattr(value[1], "seek"):
+                    value[1].seek(0)
+        try:
+            r = requests.post(f"{API}/{method}", data=kwargs, files=files, timeout=300 if files else 60)
+            data = r.json()
+        except (requests.ConnectionError, requests.Timeout, ValueError) as e:
+            last = e
+            print(f"Telegram {method}: connection problem ({e.__class__.__name__}), retrying...")
+            time.sleep(3 * (attempt + 1))
+            continue
+        if data.get("ok"):
+            return data["result"]
+        retry_after = (data.get("parameters") or {}).get("retry_after")
+        if r.status_code == 429 or r.status_code >= 500:
+            last = RuntimeError(data.get("description"))
+            time.sleep(retry_after or 3 * (attempt + 1))
+            continue
         raise RuntimeError(f"Telegram {method} failed: {data.get('description')}")
-    return data["result"]
+    raise RuntimeError(f"Telegram {method} failed after retries: {last}")
 
 
 def send(chat_id: int, text: str) -> None:
@@ -149,6 +170,15 @@ def is_allowed(user_id) -> tuple[bool, bool]:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     OWNER_FILE.write_text(str(user_id))
     return True, True
+
+
+def with_character(visual: str, character: str) -> str:
+    """Makes sure every picture prompt describes the main character the same way."""
+    character = (character or "").strip().rstrip(".")
+    if not character:
+        return visual
+    key = " ".join(character.lower().split()[:4])
+    return visual if key in visual.lower() else f"{character}: {visual}"
 
 
 def caption_for(script) -> str:
@@ -179,7 +209,8 @@ def youtube_keyboard() -> str:
 def handle(chat_id: int, text: str) -> None:
     text = (text or "").strip()
     if not text or text.startswith("/start") or text.startswith("/help"):
-        send(chat_id, HELP)
+        if not WEBHOOK_UPDATE:  # the instant-replies helper already answered
+            send(chat_id, HELP)
         return
     if text.startswith("/youtube"):
         connect_youtube(chat_id)
@@ -190,20 +221,30 @@ def handle(chat_id: int, text: str) -> None:
     from videobot.planner import plan_video
 
     req = parse_request(text, plan_video(text))
-    send(chat_id, f"👍 Making your video about \"{req.topic}\"\n"
-                  f"Voice: {req.voice} · Style: {req.style} · About {req.seconds}s\n"
-                  "This takes a few minutes...")
-    from videobot.images import default_provider
+    if WEBHOOK_UPDATE:  # "Got it" was already sent instantly
+        send(chat_id, f"🎬 Voice: {req.voice} · Style: {req.style} · About {req.seconds}s")
+    else:
+        send(chat_id, f"👍 Making your video about \"{req.topic}\"\n"
+                      f"Voice: {req.voice} · Style: {req.style} · About {req.seconds}s\n"
+                      "This takes a few minutes...")
+    from videobot.images import PictureError, default_provider
     from videobot.pipeline import make_video
     from videobot.script_writer import ScriptError, write_script
 
+    log_lines: list[str] = []
+
+    def log(line: str) -> None:
+        print(line)
+        log_lines.append(line)
+
     try:
-        n_scenes = max(5, min(10, round(req.seconds / 6.5)))
+        n_scenes = max(6, min(14, round(req.seconds / 4.5)))
         script = write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style)
-        rows = [[s.narration, s.visual] for s in script.scenes]
-        log_lines: list[str] = []
+        from videobot.script_writer import LAST_WRITER
+        print(f"Script written by {LAST_WRITER[0]}: {script.title}")
+        rows = [[s.narration, with_character(s.visual, script.character)] for s in script.scenes]
         video = make_video(rows, script.title, req.style, req.voice, default_provider(),
-                           "720p (faster)", log=log_lines.append)
+                           "720p (faster)", log=log, strict=True)
         if video.stat().st_size > MAX_UPLOAD_BYTES:
             send(chat_id, "⚠️ The video came out bigger than Telegram allows (50 MB). "
                           "Try a shorter length, like #30s.")
@@ -216,10 +257,12 @@ def handle(chat_id: int, text: str) -> None:
         VIDEOS[sent["message_id"]] = video
         narration = "\n\n".join(f"{i + 1}. {s.narration}" for i, s in enumerate(script.scenes))
         send(chat_id, f"📝 Script:\n{narration}")
-        if any("failed" in m for m in log_lines):
-            send(chat_id, "Note: some pictures couldn't be made, so plain backgrounds were used for them.")
         if req.post:
             post_to_youtube(chat_id, sent)
+    except PictureError as e:
+        print(e)
+        send(chat_id, "⚠️ I couldn't make the pictures for this video, so I didn't send a video with "
+                      f"plain backgrounds. What went wrong: {str(e)[:500]}\nPlease try again in a few minutes.")
     except ScriptError as e:
         send(chat_id, f"⚠️ {e}")
     except Exception as e:
@@ -345,6 +388,10 @@ def run_once(started: float, wait: int = 0) -> int:
 def main() -> None:
     if not TOKEN:
         print("TELEGRAM_BOT_TOKEN is not set, so the bot is off. See the README.")
+        return
+    if WEBHOOK_UPDATE:  # started by the instant-replies helper for one message
+        handle_update(json.loads(WEBHOOK_UPDATE), time.time())
+        print("Handled 1 message from the instant-replies helper.")
         return
     if "--loop" in sys.argv:  # keep running on your own computer
         print("Bot running. Press Ctrl+C to stop.")
