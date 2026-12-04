@@ -166,6 +166,7 @@ def tg(method: str, **kwargs):
 
 
 def send(chat_id: int, text: str) -> None:
+    print(f"Bot says: {text[:300]}")
     try:
         tg("sendMessage", chat_id=chat_id, text=text[:4000])
     except Exception as e:
