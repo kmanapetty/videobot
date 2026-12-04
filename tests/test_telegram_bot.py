@@ -75,14 +75,17 @@ def test_first_user_owns_bot_and_video_is_sent(bot, monkeypatch, tmp_path):
     class Script:
         title, scenes = "Cats!", [Scene()]
         description, hashtags = "Why do cats purr?", ["cats", "facts"]
+        character = "a sleepy orange cat"
 
     fake_script = types.ModuleType("videobot.script_writer")
     fake_script.ScriptError = RuntimeError
+    fake_script.LAST_WRITER = ["test"]
     fake_script.write_script = lambda *a, **k: Script()
     fake_pipe = types.ModuleType("videobot.pipeline")
     fake_pipe.make_video = lambda *a, **k: video
     fake_images = types.ModuleType("videobot.images")
     fake_images.default_provider = lambda: "Placeholder (fast test)"
+    fake_images.PictureError = type("PictureError", (RuntimeError,), {})
     monkeypatch.setitem(sys.modules, "videobot.script_writer", fake_script)
     monkeypatch.setitem(sys.modules, "videobot.pipeline", fake_pipe)
     monkeypatch.setitem(sys.modules, "videobot.images", fake_images)
@@ -140,3 +143,20 @@ def test_youtube_button_press_without_setup(bot, monkeypatch):
     import time
     assert bot.run_once(time.time()) == 1
     assert any("one-time setup" in t for _, t in fake.sent)
+
+
+def test_character_added_to_pictures(bot):
+    assert bot.with_character("sitting on a roof", "a sleepy orange cat") == "a sleepy orange cat: sitting on a roof"
+    assert bot.with_character("A sleepy orange cat jumps", "a sleepy orange cat") == "A sleepy orange cat jumps"
+    assert bot.with_character("x", "") == "x"
+
+
+def test_strict_pictures_never_use_plain_backgrounds(tmp_path, monkeypatch):
+    from videobot import images
+    def boom(*a, **k):
+        raise RuntimeError("down")
+    monkeypatch.setattr(images, "_generate", boom)
+    with pytest.raises(images.PictureError):
+        images.make_image("a cat", "Cartoon", images.POLLINATIONS, 0, tmp_path, strict=True, log=lambda m: None)
+    path, note = images.make_image("a cat", "Cartoon", images.POLLINATIONS, 0, tmp_path, log=lambda m: None)
+    assert note.startswith("placeholder")
