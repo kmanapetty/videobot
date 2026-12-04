@@ -210,6 +210,24 @@ def history_text() -> str:
     return "\n".join(f"{i + 1}. {h['title']} (topic: {h['topic']}, {h['date']})" for i, h in enumerate(history()[:8]))
 
 
+def rebuild_history() -> None:
+    """Fills the list of recent videos from the saved videos (once, for videos made before the list existed)."""
+    from videobot import projects
+
+    items = []
+    try:
+        for vid in projects.recent(5):
+            data = projects.load(vid, config.OUTPUT_DIR / "work" / f"hist_{vid}")
+            items.append({"id": vid, "topic": data.get("topic", ""), "title": data["script"]["title"],
+                          "date": ""})
+    except Exception as e:
+        print(f"Could not rebuild the video list: {e}")
+    if items:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        HISTORY_FILE.write_text(json.dumps(items, ensure_ascii=False))
+        persist()
+
+
 CONFIRM_PREFIX = "🤔 Should I make a video about this?\n"
 
 
@@ -598,6 +616,8 @@ def main() -> None:
     # The bot's memory lives on GitHub (a private release), so every run sees the latest sign-in.
     if not projects.load_state(STATE_DIR) and STATE_DIR.exists() and any(STATE_DIR.iterdir()):
         persist()  # first run with this storage: move the old memory over
+    if not HISTORY_FILE.exists():
+        rebuild_history()
     if WEBHOOK_UPDATE:  # started by the instant-replies helper for one message
         handle_update(json.loads(WEBHOOK_UPDATE), time.time())
         print("Handled 1 message from the instant-replies helper.")
