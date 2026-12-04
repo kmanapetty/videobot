@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 50
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       TELEGRAM_ALLOWED_USERS: ${{ secrets.TELEGRAM_ALLOWED_USERS }}
@@ -79,6 +80,11 @@ jobs:
       - name: Install video tools
         if: steps.check.outputs.count != '0'
         run: pip install -r requirements-bot.txt
+
+      # Claude writes the scripts with your Claude subscription (only when the token secret is set).
+      - name: Install Claude Code
+        if: steps.check.outputs.count != '0' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: npm install -g @anthropic-ai/claude-code
 
       # The cut-out model (about 180 MB) is kept between runs so it isn't downloaded every time.
       - name: Load cut-out model

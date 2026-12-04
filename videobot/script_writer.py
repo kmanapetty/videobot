@@ -1,4 +1,4 @@
-"""Writes the Short's script and scene list with Google Gemini (free tier)."""
+"""Writes the Short's script and scene list with Claude (your Claude subscription), else Google Gemini."""
 from __future__ import annotations
 
 import json
@@ -58,21 +58,20 @@ Rules:
 """
 
 
-def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str = "English",
-                 style: str = "Cartoon") -> Script:
-    topic = (topic or "").strip()
-    if not topic:
-        raise ScriptError("Please type a topic first.")
-    if not config.GEMINI_API_KEY:
-        raise ScriptError(
-            "No Gemini key found. Add GEMINI_API_KEY to your .env file (see the README), "
-            "or type your own scenes into the table."
-        )
+def _claude(prompt: str) -> Script:
+    from .claude_cli import ask
+
+    script = ask(prompt, Script)
+    if not script.scenes:
+        raise ScriptError("Claude returned no scenes.")
+    return script
+
+
+def _gemini(prompt: str) -> Script:
     from google import genai
     from google.genai import types
 
     client = genai.Client(api_key=config.GEMINI_API_KEY)
-    prompt = _prompt(topic, seconds, n_scenes, language, style)
     cfg = types.GenerateContentConfig(
         response_mime_type="application/json",
         response_schema=Script,
@@ -89,3 +88,27 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
         except Exception as e:  # try the fallback model
             last_err = e
     raise ScriptError(f"Gemini could not write the script: {last_err}")
+
+
+def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str = "English",
+                 style: str = "Cartoon") -> Script:
+    topic = (topic or "").strip()
+    if not topic:
+        raise ScriptError("Please type a topic first.")
+    from .claude_cli import available as claude_available
+
+    use_claude = claude_available()
+    if not (use_claude or config.GEMINI_API_KEY):
+        raise ScriptError(
+            "No script writer is set up. Add CLAUDE_CODE_OAUTH_TOKEN (Claude) or GEMINI_API_KEY to your "
+            ".env file or GitHub secrets (see the README), or type your own scenes into the table."
+        )
+    prompt = _prompt(topic, seconds, n_scenes, language, style)
+    if use_claude:
+        try:
+            return _claude(prompt)
+        except Exception as e:
+            if not config.GEMINI_API_KEY:
+                raise ScriptError(f"Claude could not write the script: {e}")
+            print(f"Claude failed ({e}); using Gemini instead.")
+    return _gemini(prompt)
