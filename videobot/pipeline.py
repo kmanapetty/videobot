@@ -56,14 +56,19 @@ SHOTS = [
 ]
 
 
-def add_second_shots(clips, visuals, style, provider, seed, log=print, min_seconds: float = 3.2) -> None:
-    """Gives longer scenes a second picture from another angle, cut in on a word in the middle.
+MAX_SECOND_SHOTS = 3  # the free picture service allows about 50 pictures a day, so use extra ones sparingly
+
+
+def add_second_shots(clips, visuals, style, provider, seed, log=print, min_seconds: float = 3.2,
+                     limit: int = MAX_SECOND_SHOTS) -> None:
+    """Gives the longest scenes a second picture from another angle, cut in on a word in the middle.
     If a second picture can't be made, the scene simply keeps one shot."""
     from .images import PictureError
 
     cache = config.OUTPUT_DIR / "work" / "images"
+    longest = sorted(range(len(clips)), key=lambda k: -clips[k].spoken.duration)[:limit]
     for i, (clip, visual) in enumerate(zip(clips, visuals)):
-        if clip.spoken.duration < min_seconds:
+        if i not in longest or clip.spoken.duration < min_seconds:
             continue
         prompt = f"{SHOTS[i % len(SHOTS)]}: {visual}"
         try:
