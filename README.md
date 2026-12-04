@@ -14,6 +14,28 @@ Type a topic and get a vertical (9:16) video ready for YouTube Shorts: a script 
 
 *(The block of settings at the very top of this file is for Hugging Face Spaces. Leave it there.)*
 
+## Easiest way: the Telegram bot 📱
+
+Message a topic to your own Telegram bot and it sends the finished video back. Nothing to install, and it's free: GitHub runs it for you.
+
+**Set it up once**
+1. In Telegram, open **@BotFather**, send `/newbot`, pick any name and a username ending in `bot`. Copy the token it gives you.
+2. On GitHub, open this repo's **Settings → Secrets and variables → Actions** and add these with **New repository secret**:
+   - `TELEGRAM_BOT_TOKEN`: the token from BotFather
+   - `GEMINI_API_KEY`: your Gemini key (see Step 1 below)
+   - `HF_TOKEN`: optional, for better pictures
+3. Message your bot straight away. The first person to message it becomes its owner, and it ignores everyone else.
+
+**Using it**
+- Send a topic, for example `Why octopuses are so smart`.
+- Optional tags: `#hindi #malayalam #tamil #telugu #english`, `#female #male`, `#cartoon #anime #minimal #whiteboard #3d`, and a length from `#30s` to `#60s`.
+- Typing the topic in Hindi, Tamil, Telugu or Malayalam picks that language automatically.
+
+**Good to know**
+- It's not instant: GitHub checks for new messages on a schedule (every 30 minutes, sometimes a bit later), then the video takes a few minutes. To check right away, open the **Actions** tab, choose **Telegram bot**, and click **Run workflow**.
+- The schedule lives in `.github/workflows/telegram-bot.yml`.
+- To change the owner, add a secret `TELEGRAM_ALLOWED_USERS` with the Telegram user IDs that may use the bot, separated by commas.
+
 ## How it works
 
 1. **Write script.** You type a topic. Google Gemini writes a 30 to 60 second script, split into 5 to 10 scenes, starting with a hook.

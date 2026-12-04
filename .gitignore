@@ -16,3 +16,4 @@ work/
 *.mp3
 .gradio/
 .DS_Store
+.bot/
