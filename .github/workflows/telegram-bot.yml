@@ -24,8 +24,12 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       TELEGRAM_ALLOWED_USERS: ${{ secrets.TELEGRAM_ALLOWED_USERS }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_PRIVACY: ${{ secrets.YOUTUBE_PRIVACY }}
+      VIDEOBOT_LAYERS: ${{ secrets.VIDEOBOT_LAYERS }}
       BOT_STATE_DIR: .bot
     steps:
       - name: Check Telegram for new messages
@@ -75,6 +79,14 @@ jobs:
       - name: Install video tools
         if: steps.check.outputs.count != '0'
         run: pip install -r requirements-bot.txt
+
+      # The cut-out model (about 180 MB) is kept between runs so it isn't downloaded every time.
+      - name: Load cut-out model
+        if: steps.check.outputs.count != '0'
+        uses: actions/cache@v4
+        with:
+          path: ~/.u2net
+          key: rembg-isnet-general-use
 
       - name: Make and send videos
         if: steps.check.outputs.count != '0'

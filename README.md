@@ -27,11 +27,34 @@ Message a topic to your own Telegram bot and it sends the finished video back. N
 3. Message your bot straight away. The first person to message it becomes its owner, and it ignores everyone else.
 
 **Using it**
-- Send a topic, for example `Why octopuses are so smart`.
-- Optional tags: `#hindi #malayalam #tamil #telugu #english`, `#female #male`, `#cartoon #anime #minimal #whiteboard #3d`, and a length from `#30s` to `#60s`.
-- Typing the topic in Hindi, Tamil, Telugu or Malayalam picks that language automatically.
+- Send a topic, for example `Why octopuses are so smart`. The bot picks the language, voice, picture style and length itself.
+- Write the topic in Hindi, Tamil, Telugu or Malayalam (or say "in Hindi") and the video will be in that language.
+- Each video comes with a YouTube title, description and hashtags, and a **📤 Post to YouTube** button.
+- Want to choose yourself? Tags still work: `#hindi #malayalam #tamil #telugu #english`, `#female #male`, `#cartoon #anime #minimal #whiteboard #3d`, a length from `#30s` to `#60s`, and `#post` to post to YouTube straight away.
+
+**Sharper pictures (free, recommended, 3 minutes)**
+Without this, pictures come from a free backup service and look blurry.
+1. Make a free account at <https://dash.cloudflare.com/sign-up>.
+2. Open <https://dash.cloudflare.com/?to=/:account/ai/workers-ai>, click **Use REST API**, then **Create a Workers AI API Token**. Copy the token and the **Account ID** shown on that page.
+3. Add two GitHub secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+
+The free allowance is about 100 pictures a day (roughly 14 videos). It resets every day.
+
+**Post to YouTube (one time, about 10 minutes)**
+1. Open <https://console.cloud.google.com/projectcreate>, name the project `videobot` and click **Create**.
+2. Open <https://console.cloud.google.com/apis/library/youtube.googleapis.com> and click **Enable**.
+3. Open <https://console.cloud.google.com/auth/overview> and click **Get started**. Enter an app name (`videobot`) and your email, choose **External**, and finish.
+4. Click **Audience**, then **Publish app**, and confirm. (This keeps you signed in. Otherwise Google signs you out every 7 days.)
+5. Click **Clients**, then **Create client**. Choose **TVs and Limited Input devices**, click **Create**, and copy the **Client ID** and **Client secret**.
+6. Add two GitHub secrets: `YOUTUBE_CLIENT_ID` and `YOUTUBE_CLIENT_SECRET`.
+7. In Telegram, send `/youtube` to your bot and follow its steps. When Google says the app isn't verified, click **Advanced**, then **Go to videobot**. That's expected, because it's your own app.
+
+Videos are posted as public Shorts and marked as AI-made. YouTube allows about 100 uploads a day this way.
+To post them as unlisted or private, add a secret `YOUTUBE_PRIVACY` set to `unlisted` or `private`.
 
 **Good to know**
+- Pictures move: the main subject is cut out and gently moves in front of the background, with a pop-in at each scene. To turn this off, add a secret `VIDEOBOT_LAYERS` set to `0`.
+- After a video, the bot keeps listening for 5 minutes, so tapping **Post to YouTube** right away is handled straight away.
 - It's not instant: GitHub checks for new messages on a schedule (every 30 minutes, sometimes a bit later), then the video takes a few minutes. To check right away, open the **Actions** tab, choose **Telegram bot**, and click **Run workflow**.
 - The schedule lives in `.github/workflows/telegram-bot.yml`.
 - To change the owner, add a secret `TELEGRAM_ALLOWED_USERS` with the Telegram user IDs that may use the bot, separated by commas.

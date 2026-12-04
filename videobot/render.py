@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 from .captions import CaptionTrack
 from .voice import SpokenScene, Word
@@ -29,6 +29,7 @@ class SceneClip:
     start: float = 0.0
     duration: float = 0.0
     motion: str = "zoom_in"
+    cutout: Image.Image | None = None  # main subject cut out (RGBA), for moving layers
 
 
 def _cover(img: Image.Image, w: int, h: int) -> Image.Image:
@@ -71,6 +72,106 @@ def _crop_box(motion: str, p: float, bw: int, bh: int, w: int, h: int):
     return (x0, y0, x0 + cw, y0 + ch)
 
 
+def _ease_out_back(x: float) -> float:
+    x = min(max(x, 0.0), 1.0)
+    c1 = 1.70158
+    return 1 + (c1 + 1) * (x - 1) ** 3 + c1 * (x - 1) ** 2
+
+
+def _fill_behind(base: Image.Image, alpha: Image.Image) -> Image.Image:
+    """Paints over the subject in the background with nearby colours, so it leaves no ghost when it moves."""
+    small = (max(1, base.width // 8), max(1, base.height // 8))
+    mask = np.asarray(alpha.filter(ImageFilter.MaxFilter(9)), dtype=np.float32)[..., None] / 255
+    img = np.asarray(base, dtype=np.float32)
+    keep = 1 - mask
+    radius = max(8, base.width // 40)
+
+    def blur(a: np.ndarray) -> np.ndarray:
+        im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8).squeeze())
+        im = im.resize(small, Image.BILINEAR).filter(ImageFilter.GaussianBlur(radius))
+        return np.asarray(im.resize(base.size, Image.BILINEAR), dtype=np.float32).reshape(a.shape)
+
+    num = blur(img * keep)
+    den = blur(keep * 255) / 255
+    fill = num / np.maximum(den, 1e-3)
+    out = img * keep + fill * mask
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+PAD = 0.2  # transparent margin around the cut-out so the camera never leaves it
+
+
+class Layers:
+    """Background, main subject and its shadow for one scene, ready for animation."""
+
+    def __init__(self, base: Image.Image, cutout: Image.Image):
+        bw, bh = base.size
+        self.size = (bw, bh)
+        # Soft-focus background makes the sharp subject stand out (like a real camera).
+        fg = _cover(cutout, bw, bh)
+        self.bg = _fill_behind(base, fg.getchannel("A")).filter(ImageFilter.GaussianBlur(radius=max(2, bw // 160)))
+        self.pad = (int(bw * PAD), int(bh * PAD))
+        canvas = Image.new("RGBA", (bw + 2 * self.pad[0], bh + 2 * self.pad[1]), (0, 0, 0, 0))
+        canvas.paste(fg, self.pad)
+        self.fg = canvas
+        shadow_alpha = canvas.getchannel("A").point(lambda a: int(a * 0.45)).filter(
+            ImageFilter.GaussianBlur(radius=max(4, bw // 60)))
+        self.shadow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        self.shadow.putalpha(shadow_alpha)
+        box = fg.getchannel("A").getbbox() or (0, 0, bw, bh)
+        self.center = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+
+    def frame(self, box, since: float, w: int, h: int) -> Image.Image:
+        bw, bh = self.size
+        out = self.bg.resize((w, h), Image.BILINEAR, box=box).convert("RGBA")
+        # Pop in, then breathe and bob gently; move a little more than the background (parallax).
+        scale = (0.88 + 0.12 * _ease_out_back(since / 0.5)) * (1 + 0.018 * math.sin(2 * math.pi * since / 3.0))
+        bob = 0.012 * bh * math.sin(2 * math.pi * since / 2.4)
+        bcx, bcy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        shift_x = 0.35 * (bcx - bw / 2)
+        shift_y = 0.35 * (bcy - bh / 2) - bob
+        cx, cy = self.center
+        px, py = self.pad
+
+        def fg_box(dx=0.0, dy=0.0):
+            return tuple(
+                (c + (v + sh - c) / scale) + p + d
+                for v, sh, c, p, d in (
+                    (box[0], shift_x, cx, px, dx), (box[1], shift_y, cy, py, dy),
+                    (box[2], shift_x, cx, px, dx), (box[3], shift_y, cy, py, dy),
+                )
+            )
+
+        off = bw * 0.012
+        shadow = self.shadow.resize((w, h), Image.BILINEAR, box=fg_box(-off, -off * 1.6))
+        out.alpha_composite(shadow)
+        out.alpha_composite(self.fg.resize((w, h), Image.BILINEAR, box=fg_box()))
+        return out.convert("RGB")
+
+
+class Sparkles:
+    """A few soft floating specks of light, for a lively feel."""
+
+    def __init__(self, w: int, h: int, n: int = 14, seed: int = 7):
+        rng = np.random.default_rng(seed)
+        self.w, self.h = w, h
+        self.p = [(rng.uniform(0, w), rng.uniform(0, h), rng.uniform(15, 45), rng.uniform(2, 6),
+                   rng.uniform(0, 6.28)) for _ in range(n)]
+
+    def draw(self, frame: Image.Image, t: float) -> Image.Image:
+        layer = Image.new("RGBA", frame.size, (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        for x, y, speed, r, phase in self.p:
+            yy = (y - speed * t) % self.h
+            xx = x + 12 * math.sin(t * 0.8 + phase)
+            a = int(110 + 70 * math.sin(t * 2 + phase))
+            d.ellipse([xx - r, yy - r, xx + r, yy + r], fill=(255, 255, 240, max(0, a)))
+        layer = layer.filter(ImageFilter.GaussianBlur(1.5))
+        out = frame.convert("RGBA")
+        out.alpha_composite(layer)
+        return out.convert("RGB")
+
+
 def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), progress=None) -> Path:
     from moviepy import AudioFileClip, CompositeAudioClip, VideoClip
 
@@ -89,6 +190,8 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
     total = t
 
     bases = [_cover(Image.open(sc.image).convert("RGB"), bw, bh) for sc in scenes]
+    layers = [Layers(b, sc.cutout) if sc.cutout is not None else None for b, sc in zip(bases, scenes)]
+    sparkles = Sparkles(w, h) if any(layers) else None
     captions = CaptionTrack(all_words, w)
     caption_y = int(h * 0.62)
 
@@ -96,6 +199,8 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
         sc = scenes[i]
         p = (t - sc.start) / (sc.duration + FADE)
         box = _crop_box(sc.motion, p, bw, bh, w, h)
+        if layers[i] is not None:
+            return layers[i].frame(box, t - sc.start, w, h)
         return bases[i].resize((w, h), Image.BILINEAR, box=box)
 
     def find_scene(t: float) -> int:
@@ -110,6 +215,8 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
         since = t - scenes[i].start
         if i > 0 and since < FADE:
             frame = Image.blend(scene_frame(i - 1, t), frame, since / FADE)
+        if sparkles is not None:
+            frame = sparkles.draw(frame, t)
         cap = captions.image_at(t)
         if cap is not None:
             frame.paste(cap, (0, caption_y - cap.height // 2), cap)

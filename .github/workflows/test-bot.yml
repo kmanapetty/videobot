@@ -21,9 +21,13 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-bot.txt
       - run: pip install -r requirements-bot.txt pytest
+      - uses: actions/cache@v4
+        with:
+          path: ~/.u2net
+          key: rembg-isnet-general-use
       - name: Offline checks
         run: python -m pytest -q tests
-      - name: Make a test video (Hindi voice, plain backgrounds)
+      - name: Make a test video (Hindi voice, plain backgrounds, moving layers)
         run: |
           python - <<'PY'
           from videobot.pipeline import make_video

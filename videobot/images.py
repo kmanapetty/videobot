@@ -1,6 +1,8 @@
 """Makes one picture per scene.
 
 Providers, all free to start:
+- "Cloudflare (FLUX, free daily)": needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN.
+  Sharp FLUX pictures; the free allowance is about 100 pictures a day.
 - "Hugging Face (FLUX)": needs HF_TOKEN. Best quality. Uses your free monthly Hugging Face credit.
 - "Pollinations (no key)": no sign-up, but only one picture every ~45 seconds and a small logo.
 - "Placeholder (fast test)": plain coloured backgrounds, no AI. Good for testing the rest of the app.
@@ -18,25 +20,55 @@ from PIL import Image, ImageDraw, ImageFilter
 from . import config
 from .styles import NEGATIVE, STYLES, build_prompt
 
+CLOUDFLARE = "Cloudflare (FLUX, free daily)"
 HF = "Hugging Face (FLUX)"
 POLLINATIONS = "Pollinations (no key)"
 PLACEHOLDER = "Placeholder (fast test)"
-PROVIDERS = [HF, POLLINATIONS, PLACEHOLDER]
+PROVIDERS = [CLOUDFLARE, HF, POLLINATIONS, PLACEHOLDER]
 
 # Generated pictures are portrait (9:16) and later enlarged for the camera motion.
 HF_SIZE = (576, 1024)
-POLLINATIONS_SIZE = (432, 768)  # Pollinations' free limit is 768x768 pixels in area
+POLLINATIONS_SIZE = (576, 1024)  # Pollinations allows up to 768x768 pixels in area; this is the same area in 9:16
 
 _last_pollinations_call = 0.0
 
 
 def default_provider() -> str:
+    if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN:
+        return CLOUDFLARE
     return HF if config.HF_TOKEN else POLLINATIONS
 
 
 def _cache_path(cache_dir: Path, provider: str, prompt: str, seed: int) -> Path:
     key = hashlib.sha1(f"{provider}|{prompt}|{seed}".encode()).hexdigest()[:16]
     return cache_dir / f"img_{key}.png"
+
+
+def _cloudflare(prompt: str, seed: int) -> Image.Image:
+    import base64
+
+    import requests
+
+    if not (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN):
+        raise RuntimeError("Cloudflare keys are not set (see the README).")
+    url = (f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}"
+           f"/ai/run/{config.CLOUDFLARE_IMAGE_MODEL}")
+    last = ""
+    for attempt in range(3):
+        r = requests.post(url, headers={"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"},
+                          json={"prompt": prompt[:2000], "steps": 8, "seed": seed}, timeout=120)
+        try:
+            data = r.json()
+        except ValueError:
+            data = {}
+        image = (data.get("result") or {}).get("image")
+        if r.status_code == 200 and image:
+            return Image.open(io.BytesIO(base64.b64decode(image))).convert("RGB")
+        last = "; ".join(e.get("message", "") for e in data.get("errors", [])) or f"HTTP {r.status_code}"
+        if r.status_code in (400, 401, 403):
+            break
+        time.sleep(3 * (attempt + 1))
+    raise RuntimeError(f"Cloudflare: {last}")
 
 
 def _huggingface(prompt: str, seed: int) -> Image.Image:
@@ -110,7 +142,9 @@ def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Pa
         return path, "reused"
     note = "ok"
     try:
-        if provider == HF:
+        if provider == CLOUDFLARE:
+            img = _cloudflare(prompt + f". Avoid: {NEGATIVE}", seed + index)
+        elif provider == HF:
             img = _huggingface(prompt + f". Avoid: {NEGATIVE}", seed + index)
         elif provider == POLLINATIONS:
             img = _pollinations(prompt, seed + index, log=log)

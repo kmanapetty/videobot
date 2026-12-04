@@ -30,4 +30,5 @@ NEGATIVE = "text, letters, words, watermark, caption, blurry, deformed, extra fi
 
 def build_prompt(visual: str, style: str) -> str:
     preset = STYLES.get(style, STYLES["Cartoon"])["prompt"]
-    return f"{visual.strip()}. {preset}. vertical composition, no text"
+    return (f"{visual.strip()}. {preset}. vertical portrait composition, one clear main subject "
+            f"in the centre, full body in frame, uncluttered background, no text")
