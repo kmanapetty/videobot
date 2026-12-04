@@ -1,0 +1,153 @@
+"""Uploads finished videos to the user's YouTube channel (YouTube Data API v3).
+
+Sign-in uses Google's "TV and limited-input device" flow: the bot shows a short code,
+the user types it at google.com/device, and the bot keeps a refresh token (encrypted)
+so later uploads need no sign-in.
+
+Needs YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET (an OAuth client of type
+"TVs and Limited Input devices" in Google Cloud).
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import time
+from pathlib import Path
+
+import requests
+
+from . import config
+
+SCOPE = "https://www.googleapis.com/auth/youtube"
+CLIENT_ID = config.get("YOUTUBE_CLIENT_ID")
+CLIENT_SECRET = config.get("YOUTUBE_CLIENT_SECRET")
+PRIVACY = config.get("YOUTUBE_PRIVACY", "public")  # public, unlisted or private
+
+
+class YouTubeError(RuntimeError):
+    pass
+
+
+def configured() -> bool:
+    return bool(CLIENT_ID and CLIENT_SECRET)
+
+
+def _fernet(secret: str):
+    from cryptography.fernet import Fernet
+
+    key = base64.urlsafe_b64encode(hashlib.sha256(("videobot-yt|" + secret).encode()).digest())
+    return Fernet(key)
+
+
+def save_refresh_token(path: Path, token: str, secret: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(_fernet(secret).encrypt(token.encode()))
+
+
+def load_refresh_token(path: Path, secret: str) -> str | None:
+    if not path.exists():
+        return None
+    try:
+        return _fernet(secret).decrypt(path.read_bytes()).decode()
+    except Exception:
+        return None
+
+
+def start_sign_in() -> dict:
+    r = requests.post("https://oauth2.googleapis.com/device/code",
+                      data={"client_id": CLIENT_ID, "scope": SCOPE}, timeout=30)
+    data = r.json()
+    if "device_code" not in data:
+        raise YouTubeError(f"Google refused the sign-in: {data.get('error_description') or data.get('error')}")
+    return data  # device_code, user_code, verification_url, expires_in, interval
+
+
+def wait_for_sign_in(device: dict, max_wait: float = 600) -> str:
+    """Polls until the user approves. Returns the refresh token."""
+    interval = int(device.get("interval", 5))
+    deadline = time.time() + min(max_wait, int(device.get("expires_in", 1800)))
+    while time.time() < deadline:
+        time.sleep(interval)
+        r = requests.post("https://oauth2.googleapis.com/token", data={
+            "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET, "device_code": device["device_code"],
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+        }, timeout=30)
+        data = r.json()
+        if "refresh_token" in data:
+            return data["refresh_token"]
+        err = data.get("error")
+        if err == "slow_down":
+            interval += 5
+        elif err != "authorization_pending":
+            raise YouTubeError(f"Sign-in failed: {data.get('error_description') or err}")
+    raise YouTubeError("Sign-in timed out. Send /youtube to try again.")
+
+
+def _access_token(refresh_token: str) -> str:
+    r = requests.post("https://oauth2.googleapis.com/token", data={
+        "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET,
+        "refresh_token": refresh_token, "grant_type": "refresh_token",
+    }, timeout=30)
+    data = r.json()
+    if "access_token" not in data:
+        raise YouTubeError("YouTube sign-in expired. Send /youtube to sign in again.")
+    return data["access_token"]
+
+
+def build_metadata(title: str, description: str, hashtags: list[str]) -> dict:
+    tags = []
+    for h in hashtags:
+        h = h.strip().lstrip("#").replace(" ", "")
+        if h and h.lower() not in {t.lower() for t in tags}:
+            tags.append(h)
+    if "shorts" not in {t.lower() for t in tags}:
+        tags.append("Shorts")
+    desc = (description.strip() + "\n\n" + " ".join("#" + t for t in tags)).strip()
+    return {
+        "snippet": {
+            "title": title.strip()[:100] or "Short",
+            "description": desc[:4900],
+            "tags": tags[:15],
+            "categoryId": "27",  # Education
+        },
+        "status": {
+            "privacyStatus": PRIVACY,
+            "selfDeclaredMadeForKids": False,
+            "containsSyntheticMedia": True,  # AI-made pictures and voice
+        },
+    }
+
+
+def upload(video: Path, metadata: dict, refresh_token: str) -> str:
+    """Uploads the video. Returns its YouTube link."""
+    token = _access_token(refresh_token)
+    size = video.stat().st_size
+    r = requests.post(
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=UTF-8",
+                 "X-Upload-Content-Type": "video/mp4", "X-Upload-Content-Length": str(size)},
+        data=json.dumps(metadata), timeout=60,
+    )
+    if r.status_code != 200 or "Location" not in r.headers:
+        raise YouTubeError(_explain(r))
+    with open(video, "rb") as f:
+        up = requests.put(r.headers["Location"], data=f,
+                          headers={"Authorization": f"Bearer {token}", "Content-Type": "video/mp4"}, timeout=600)
+    if up.status_code not in (200, 201):
+        raise YouTubeError(_explain(up))
+    return f"https://youtube.com/shorts/{up.json()['id']}"
+
+
+def _explain(r: requests.Response) -> str:
+    try:
+        err = r.json().get("error", {})
+        reason = (err.get("errors") or [{}])[0].get("reason", "")
+        msg = err.get("message", "")
+    except Exception:
+        reason, msg = "", r.text[:200]
+    if reason in ("quotaExceeded", "uploadLimitExceeded"):
+        return "YouTube's daily upload limit is reached. Try again tomorrow."
+    if reason == "youtubeSignupRequired":
+        return "This Google account has no YouTube channel yet. Create one on youtube.com first."
+    return f"YouTube said: {msg or r.status_code}"

@@ -10,12 +10,15 @@ Settings (GitHub secrets, or the .env file when run locally):
   TELEGRAM_BOT_TOKEN      from @BotFather (required)
   GEMINI_API_KEY          writes the script (required)
   HF_TOKEN                better pictures (optional)
+  YOUTUBE_CLIENT_ID,
+  YOUTUBE_CLIENT_SECRET   optional: lets the bot post videos to YouTube (see the README)
   TELEGRAM_ALLOWED_USERS  optional: comma-separated Telegram user IDs allowed to use the bot.
                           If not set, the first person to message the bot becomes its owner
                           and nobody else can use it.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -36,13 +39,23 @@ STATE_DIR = Path(config.get("BOT_STATE_DIR", str(config.ROOT / ".bot")))
 OWNER_FILE = STATE_DIR / "owner.txt"
 MAX_RUN_SECONDS = int(config.get("BOT_MAX_RUN_SECONDS", "1800"))  # stop picking up new work after this
 MAX_UPLOAD_BYTES = 49 * 1024 * 1024  # Telegram bots can send files up to 50 MB
+LINGER_SECONDS = int(config.get("BOT_LINGER_SECONDS", "300"))  # after a video, keep listening this long
+YT_TOKEN_FILE = STATE_DIR / "youtube.token"
+YT_BUTTON = "📤 Post to YouTube"
+VIDEOS: dict[int, Path] = {}  # Telegram message id -> video file made in this run
 
 HELP = """🎬 Send me a topic and I'll make a YouTube Shorts video about it.
 
 Example:
   Why octopuses are so smart
 
-Add #tags to change things (optional):
+I pick the language, voice, style and length myself. Write the topic in Hindi
+(or say "in Tamil") and the video will be in that language.
+
+To post to YouTube, tap the button under a video, or add #post to post right away.
+Send /youtube once to connect your channel.
+
+You can still choose with #tags if you like:
   Language: #hindi #malayalam #tamil #telugu #english
   Voice: #female #male
   Style: #cartoon #anime #minimal #whiteboard #3d
@@ -70,6 +83,7 @@ class Request:
     voice: str = DEFAULT_VOICE
     style: str = "Cartoon"
     seconds: int = 45
+    post: bool = False
 
 
 def pick_voice(language: str, gender: str | None) -> str:
@@ -83,15 +97,24 @@ def pick_voice(language: str, gender: str | None) -> str:
     return matches[0] if matches else DEFAULT_VOICE
 
 
-def parse_request(text: str) -> Request:
+def parse_request(text: str, plan=None) -> Request:
+    """Settings come from the #tags first, then from the planner's choices, then from defaults."""
     tags = [t.lower() for t in re.findall(r"#(\w+)", text)]
     topic = re.sub(r"\s+", " ", re.sub(r"#\w+", "", text)).strip()
-    req = Request(topic=topic)
+    if plan is not None and plan.topic:
+        topic = plan.topic
+    req = Request(topic=topic, post="post" in tags)
     language = next((t for t in tags if t in LANG_TAGS), None)
+    if not language and plan is not None:
+        language = plan.language.lower()
     if not language:
         language = next((lang for pattern, lang in SCRIPT_LANGS if re.search(pattern, topic)), "english")
     gender = "female" if "female" in tags else ("male" if "male" in tags else None)
+    if not gender and plan is not None:
+        gender = plan.gender
     req.voice = pick_voice(language, gender)
+    if plan is not None:
+        req.style, req.seconds = plan.style, plan.seconds
     for t in tags:
         if t in STYLE_TAGS:
             req.style = STYLE_TAGS[t]
@@ -128,15 +151,45 @@ def is_allowed(user_id) -> tuple[bool, bool]:
     return True, True
 
 
+def caption_for(script) -> str:
+    tags = " ".join("#" + h.strip().lstrip("#").replace(" ", "") for h in (script.hashtags or []) if h.strip())
+    if "#shorts" not in tags.lower():
+        tags = (tags + " #Shorts").strip()
+    desc = (script.description or "").strip()
+    room = 1000 - len(script.title) - len(tags) - 10
+    if len(desc) > room:
+        desc = desc[:max(0, room - 1)].rstrip() + "…"
+    return "\n\n".join(x for x in [f"🎬 {script.title}", desc, tags] if x)
+
+
+def parse_caption(caption: str) -> tuple[str, str, list[str]]:
+    """Gets (title, description, hashtags) back from a video's caption."""
+    parts = [p.strip() for p in (caption or "").split("\n\n") if p.strip()]
+    title = parts[0].removeprefix("🎬").strip() if parts else "Short"
+    hashtags: list[str] = []
+    if len(parts) > 1 and all(w.startswith("#") for w in parts[-1].split()):
+        hashtags = [w.lstrip("#") for w in parts.pop().split()]
+    return title, "\n\n".join(parts[1:]), hashtags
+
+
+def youtube_keyboard() -> str:
+    return json.dumps({"inline_keyboard": [[{"text": YT_BUTTON, "callback_data": "yt"}]]})
+
+
 def handle(chat_id: int, text: str) -> None:
     text = (text or "").strip()
     if not text or text.startswith("/start") or text.startswith("/help"):
         send(chat_id, HELP)
         return
-    req = parse_request(text)
-    if len(req.topic) < 3:
+    if text.startswith("/youtube"):
+        connect_youtube(chat_id)
+        return
+    if len(re.sub(r"#\w+", "", text).strip()) < 3:
         send(chat_id, "Please send a topic, for example: Why octopuses are so smart")
         return
+    from videobot.planner import plan_video
+
+    req = parse_request(text, plan_video(text))
     send(chat_id, f"👍 Making your video about \"{req.topic}\"\n"
                   f"Voice: {req.voice} · Style: {req.style} · About {req.seconds}s\n"
                   "This takes a few minutes...")
@@ -155,13 +208,18 @@ def handle(chat_id: int, text: str) -> None:
             send(chat_id, "⚠️ The video came out bigger than Telegram allows (50 MB). "
                           "Try a shorter length, like #30s.")
             return
+        caption = caption_for(script)
         with open(video, "rb") as f:
-            tg("sendVideo", chat_id=chat_id, caption=f"🎬 {script.title}"[:1000], supports_streaming="true",
-               width="720", height="1280", files={"video": (video.name, f, "video/mp4")})
+            sent = tg("sendVideo", chat_id=chat_id, caption=caption, supports_streaming="true",
+                      width="720", height="1280", reply_markup=youtube_keyboard(),
+                      files={"video": (video.name, f, "video/mp4")})
+        VIDEOS[sent["message_id"]] = video
         narration = "\n\n".join(f"{i + 1}. {s.narration}" for i, s in enumerate(script.scenes))
-        send(chat_id, f"📝 Title (copy for YouTube): {script.title}\n\nScript:\n{narration}")
+        send(chat_id, f"📝 Script:\n{narration}")
         if any("failed" in m for m in log_lines):
             send(chat_id, "Note: some pictures couldn't be made, so plain backgrounds were used for them.")
+        if req.post:
+            post_to_youtube(chat_id, sent)
     except ScriptError as e:
         send(chat_id, f"⚠️ {e}")
     except Exception as e:
@@ -169,29 +227,118 @@ def handle(chat_id: int, text: str) -> None:
         send(chat_id, f"⚠️ Sorry, something went wrong making the video: {e}\nPlease try again.")
 
 
-def run_once(started: float) -> int:
+YT_SETUP_NEEDED = ("To post to YouTube, the bot needs a one-time setup first "
+                   "(see \"Post to YouTube\" in the README on GitHub). Then send /youtube.")
+
+
+def connect_youtube(chat_id: int) -> None:
+    from videobot import youtube
+
+    if not youtube.configured():
+        send(chat_id, YT_SETUP_NEEDED)
+        return
+    try:
+        device = youtube.start_sign_in()
+        send(chat_id, f"🔑 Connect your YouTube channel:\n1. Open {device['verification_url']}\n"
+                      f"2. Enter this code: {device['user_code']}\n"
+                      "3. Choose your channel's Google account and allow access.\n"
+                      "If Google says the app isn't verified, tap Advanced, then Go to (app name).\n"
+                      "I'll wait 10 minutes.")
+        refresh = youtube.wait_for_sign_in(device, max_wait=600)
+        youtube.save_refresh_token(YT_TOKEN_FILE, refresh, TOKEN)
+        send(chat_id, "✅ YouTube connected! Tap \"Post to YouTube\" under any video.")
+    except youtube.YouTubeError as e:
+        send(chat_id, f"⚠️ {e}")
+
+
+def post_to_youtube(chat_id: int, message: dict) -> None:
+    from videobot import youtube
+
+    if not youtube.configured():
+        send(chat_id, YT_SETUP_NEEDED)
+        return
+    refresh = youtube.load_refresh_token(YT_TOKEN_FILE, TOKEN)
+    if not refresh:
+        send(chat_id, "First connect your YouTube channel: send /youtube")
+        return
+    video = VIDEOS.get(message.get("message_id"))
+    try:
+        if not video or not video.exists():
+            video = download_video(message)
+        title, description, hashtags = parse_caption(message.get("caption", ""))
+        send(chat_id, "📤 Posting to YouTube...")
+        link = youtube.upload(video, youtube.build_metadata(title, description, hashtags), refresh)
+        send(chat_id, f"✅ Posted to YouTube: {link}")
+        try:
+            tg("editMessageReplyMarkup", chat_id=chat_id, message_id=message["message_id"],
+               reply_markup=json.dumps({"inline_keyboard": [[{"text": "▶️ Watch on YouTube", "url": link}]]}))
+        except Exception as e:
+            print(f"Could not update the button: {e}")
+    except youtube.YouTubeError as e:
+        send(chat_id, f"⚠️ {e}")
+    except Exception as e:
+        traceback.print_exc()
+        send(chat_id, f"⚠️ Couldn't post to YouTube: {e}")
+
+
+def download_video(message: dict) -> Path:
+    file_id = (message.get("video") or message.get("document") or {}).get("file_id")
+    if not file_id:
+        raise RuntimeError("I can't find the video in that message.")
+    info = tg("getFile", file_id=file_id)  # Telegram lets bots download files up to 20 MB
+    r = requests.get(f"https://api.telegram.org/file/bot{TOKEN}/{info['file_path']}", timeout=300)
+    r.raise_for_status()
+    path = config.OUTPUT_DIR / f"tg_{message['message_id']}.mp4"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(r.content)
+    return path
+
+
+def handle_update(upd: dict, started: float) -> bool:
+    """Handles one update. Returns True if it was real work from the owner."""
+    cb = upd.get("callback_query")
+    msg = upd.get("message") or (cb or {}).get("message") or {}
+    chat_id = msg.get("chat", {}).get("id")
+    user_id = ((cb or msg).get("from") or {}).get("id")
+    if not chat_id or not user_id:
+        return False
+    allowed, new_owner = is_allowed(user_id)
+    if not allowed:
+        if cb:
+            tg_quiet("answerCallbackQuery", callback_query_id=cb["id"], text="This is a private bot.")
+        else:
+            send(chat_id, "Sorry, this is a private bot.")
+        return False
+    if new_owner:
+        send(chat_id, "🔒 This bot is now yours. Only you can use it.")
+    if cb:
+        tg_quiet("answerCallbackQuery", callback_query_id=cb["id"])
+        if cb.get("data") == "yt":
+            post_to_youtube(chat_id, msg)
+        return True
+    if time.time() - started > MAX_RUN_SECONDS:
+        send(chat_id, "I'm busy right now. Please send that again in a few minutes.")
+        return False
+    handle(chat_id, msg.get("text") or msg.get("caption") or "")
+    return True
+
+
+def tg_quiet(method: str, **kwargs) -> None:
+    try:
+        tg(method, **kwargs)
+    except Exception as e:
+        print(e)
+
+
+def run_once(started: float, wait: int = 0) -> int:
     """Handle all waiting messages. Returns how many were handled."""
-    updates = tg("getUpdates", timeout=0, allowed_updates='["message"]')
+    updates = tg("getUpdates", timeout=wait, allowed_updates='["message","callback_query"]')
     handled = 0
     for upd in updates:
         # Confirm this message straight away so it is never handled twice, even if a video fails.
         tg("getUpdates", offset=upd["update_id"] + 1, timeout=0)
-        msg = upd.get("message") or {}
-        chat_id = msg.get("chat", {}).get("id")
-        user_id = msg.get("from", {}).get("id")
-        if not chat_id or not user_id:
-            continue
-        allowed, new_owner = is_allowed(user_id)
-        if not allowed:
-            send(chat_id, "Sorry, this is a private bot.")
-            continue
-        if new_owner:
-            send(chat_id, "🔒 This bot is now yours. Only you can use it.")
-        if time.time() - started > MAX_RUN_SECONDS:
-            send(chat_id, "I'm busy right now. Please send that again in a few minutes.")
-            continue
-        handle(chat_id, msg.get("text") or msg.get("caption") or "")
-        handled += 1
+        if handle_update(upd, started):
+            handled += 1
     return handled
 
 
@@ -202,15 +349,21 @@ def main() -> None:
     if "--loop" in sys.argv:  # keep running on your own computer
         print("Bot running. Press Ctrl+C to stop.")
         while True:
-            run_once(time.time())
-            time.sleep(3)
+            run_once(time.time(), wait=50)
     started = time.time()
     total = 0
-    # Keep going while new messages arrive (for example, ones sent while a video was being made).
+    last_work = time.time()
+    # Keep going while messages arrive, and listen a little longer after each piece of work,
+    # so a quick follow-up (like tapping "Post to YouTube") is handled straight away.
     while time.time() - started < MAX_RUN_SECONDS:
-        n = run_once(started)
-        total += n
-        if not n:
+        listen = LINGER_SECONDS - (time.time() - last_work)
+        if total and listen <= 0:
+            break
+        n = run_once(started, wait=int(min(50, max(0, listen))) if total else 0)
+        if n:
+            total += n
+            last_work = time.time()
+        elif not total:
             break
     print(f"Handled {total} message(s).")
 

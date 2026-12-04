@@ -1,0 +1,77 @@
+"""Picks the language, voice, style and length for a topic, so the user doesn't have to."""
+from __future__ import annotations
+
+import json
+import re
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from . import config
+
+Language = Literal["English", "Hindi", "Malayalam", "Tamil", "Telugu"]
+Style = Literal["Cartoon", "Anime-like", "Minimal", "Whiteboard", "3D"]
+
+SCRIPT_LANGS = [
+    (r"[ऀ-ॿ]", "Hindi"), (r"[ഀ-ൿ]", "Malayalam"),
+    (r"[஀-௿]", "Tamil"), (r"[ఀ-౿]", "Telugu"),
+]
+
+
+class Plan(BaseModel):
+    topic: str = Field(description="The topic, cleaned up, with any instructions about language, voice, style or length removed.")
+    language: Language = Field(description="Language of the video.")
+    gender: Literal["male", "female"] = Field(description="Narrator voice that suits the topic.")
+    style: Style = Field(description="Picture style that suits the topic.")
+    seconds: int = Field(description="Length in seconds, 30 to 60.")
+
+
+def _guess_language(text: str) -> str:
+    return next((lang for pattern, lang in SCRIPT_LANGS if re.search(pattern, text)), "English")
+
+
+def fallback_plan(topic: str) -> Plan:
+    return Plan(topic=topic, language=_guess_language(topic), gender="male", style="Cartoon", seconds=45)
+
+
+def _prompt(text: str) -> str:
+    return f"""Someone sent this message to a bot that makes YouTube Shorts videos:
+
+\"\"\"{text}\"\"\"
+
+Decide the settings for the video:
+- language: the language the person asked for. If they didn't ask, use the language the message is
+  written in (Hinglish or romanised Hindi counts as Hindi). Only English, Hindi, Malayalam, Tamil, Telugu.
+- gender: the narrator voice that fits best (for example, calm female for wellness, energetic male for sports).
+  Use what they asked for if they said.
+- style: Cartoon (fun facts, kids, animals, everyday topics), Anime-like (stories, drama, action, myths),
+  Minimal (tips, money, productivity, psychology), Whiteboard (how things work, science, explainers),
+  3D (technology, space, products, futuristic). Use what they asked for if they said.
+- seconds: 30 to 60. Simple facts 30 to 40, explainers and stories 45 to 60. Use what they asked for if they said.
+- topic: the subject of the video only, without these instructions.
+"""
+
+
+def plan_video(text: str) -> Plan:
+    """Uses Gemini to choose good settings. Falls back to simple rules if Gemini is unavailable."""
+    if not config.GEMINI_API_KEY:
+        return fallback_plan(text)
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=config.GEMINI_API_KEY)
+        cfg = types.GenerateContentConfig(response_mime_type="application/json", response_schema=Plan,
+                                          temperature=0.2)
+        for model in dict.fromkeys([config.GEMINI_FALLBACK_MODEL, config.GEMINI_MODEL]):
+            try:
+                resp = client.models.generate_content(model=model, contents=_prompt(text), config=cfg)
+                plan = resp.parsed if isinstance(resp.parsed, Plan) else Plan(**json.loads(resp.text))
+                plan.seconds = min(60, max(30, int(plan.seconds)))
+                plan.topic = plan.topic.strip() or text
+                return plan
+            except Exception as e:
+                print(f"Planner with {model} failed: {e}")
+    except Exception as e:
+        print(f"Planner unavailable: {e}")
+    return fallback_plan(text)

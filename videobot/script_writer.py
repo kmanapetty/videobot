@@ -17,6 +17,8 @@ class Script(BaseModel):
     title: str = Field(description="Catchy YouTube Shorts title, under 70 characters, in the requested language.")
     hook: str = Field(description="The first sentence, which grabs attention in the first 3 seconds.")
     scenes: list[Scene]
+    description: str = Field(default="", description="YouTube description: 2 or 3 short sentences that make people want to watch, in the requested language, no hashtags.")
+    hashtags: list[str] = Field(default_factory=list, description="5 to 8 relevant, popular YouTube hashtags without the # sign, no spaces inside a hashtag. Include Shorts.")
 
 
 WORDS_PER_SECOND = {"English": 2.5}  # other languages: about 2.0 words a second
@@ -51,6 +53,8 @@ Rules:
 - "visual" is ALWAYS in English: one sentence describing a single clear picture for the scene
   (subject, action, setting). The art style will be "{style}", so do not describe a different art style.
   No text, letters or logos in the picture.
+- Also write a YouTube "description" (2 or 3 short sentences, same language as the narration) and
+  5 to 8 "hashtags" that people really search for on this topic (without the # sign).
 """
 
 
