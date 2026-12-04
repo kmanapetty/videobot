@@ -52,8 +52,27 @@ Decide the settings for the video:
 """
 
 
+def _clean(plan: Plan, text: str) -> Plan:
+    plan.seconds = min(60, max(30, int(plan.seconds)))
+    plan.topic = plan.topic.strip() or text
+    return plan
+
+
 def plan_video(text: str) -> Plan:
-    """Uses Gemini to choose good settings. Falls back to simple rules if Gemini is unavailable."""
+    """Uses Claude or Gemini to choose good settings. Falls back to simple rules."""
+    if config.ANTHROPIC_API_KEY:
+        try:
+            import anthropic
+
+            client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
+            response = client.messages.parse(
+                model=config.CLAUDE_MODEL, max_tokens=4000, output_config={"effort": "low"},
+                messages=[{"role": "user", "content": _prompt(text)}], output_format=Plan,
+            )
+            if response.stop_reason != "refusal" and response.parsed_output is not None:
+                return _clean(response.parsed_output, text)
+        except Exception as e:
+            print(f"Planner with Claude failed: {e}")
     if not config.GEMINI_API_KEY:
         return fallback_plan(text)
     try:
@@ -67,9 +86,7 @@ def plan_video(text: str) -> Plan:
             try:
                 resp = client.models.generate_content(model=model, contents=_prompt(text), config=cfg)
                 plan = resp.parsed if isinstance(resp.parsed, Plan) else Plan(**json.loads(resp.text))
-                plan.seconds = min(60, max(30, int(plan.seconds)))
-                plan.topic = plan.topic.strip() or text
-                return plan
+                return _clean(plan, text)
             except Exception as e:
                 print(f"Planner with {model} failed: {e}")
     except Exception as e:

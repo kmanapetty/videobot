@@ -18,6 +18,8 @@ def get(name: str, default: str = "") -> str:
     return (os.getenv(name) or default).strip()
 
 
+ANTHROPIC_API_KEY = get("ANTHROPIC_API_KEY")
+CLAUDE_MODEL = get("CLAUDE_MODEL", "claude-opus-5-5")
 GEMINI_API_KEY = get("GEMINI_API_KEY") or get("GOOGLE_API_KEY")
 GEMINI_MODEL = get("GEMINI_MODEL", "gemini-3.8-flash")
 GEMINI_FALLBACK_MODEL = get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
