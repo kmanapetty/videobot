@@ -207,7 +207,7 @@ def remember_video(vid: str | None, req: "Request", title: str) -> None:
 
 
 def history_text() -> str:
-    return "\n".join(f"{i + 1}. {h['title']} (topic: {h['topic']}, {h['date']})" for i, h in enumerate(history()[:8]))
+    return "\n".join(f"{i + 1}. {h['title']} (topic: {h['topic']}" + (f", {h['date']}" if h.get('date') else '') + ")" for i, h in enumerate(history()[:8]))
 
 
 def rebuild_history() -> None:
