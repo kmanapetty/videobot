@@ -1,0 +1,71 @@
+# Runs the Telegram bot for free on GitHub's computers.
+# Every so often it checks Telegram for new messages. Only when there is one does it
+# install the video tools, make the video and send it back.
+name: Telegram bot
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"  # every 30 minutes (GitHub may start it a few minutes late)
+  workflow_dispatch: {}      # "Run workflow" button, to check right now
+
+concurrency:
+  group: telegram-bot
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      TELEGRAM_ALLOWED_USERS: ${{ secrets.TELEGRAM_ALLOWED_USERS }}
+      BOT_STATE_DIR: .bot
+    steps:
+      - name: Check Telegram for new messages
+        id: check
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "TELEGRAM_BOT_TOKEN secret is not set yet. Nothing to do."
+            echo "count=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          count=$(curl -s --max-time 30 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates?timeout=0" | jq '.result | length // 0')
+          echo "New messages: ${count:-0}"
+          echo "count=${count:-0}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+
+      # Remembers who owns the bot (the first person to message it).
+      # Loaded on every run so GitHub never clears it for being unused.
+      - name: Load bot owner
+        id: owner
+        uses: actions/cache/restore@v4
+        with:
+          path: .bot
+          key: telegram-bot-owner
+
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.count != '0'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-bot.txt
+
+      - name: Install video tools
+        if: steps.check.outputs.count != '0'
+        run: pip install -r requirements-bot.txt
+
+      - name: Make and send videos
+        if: steps.check.outputs.count != '0'
+        run: python telegram_bot.py
+
+      - name: Save bot owner
+        if: always() && steps.check.outputs.count != '0' && steps.owner.outputs.cache-hit != 'true' && hashFiles('.bot/owner.txt') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .bot
+          key: telegram-bot-owner

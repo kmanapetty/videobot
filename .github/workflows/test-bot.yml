@@ -1,0 +1,37 @@
+# Checks that the bot still works whenever a change is proposed (pull request).
+# Makes a short test video with plain backgrounds and a real voice. No keys needed.
+name: Test bot
+
+on:
+  pull_request:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-bot.txt
+      - run: pip install -r requirements-bot.txt pytest
+      - name: Offline checks
+        run: python -m pytest -q tests
+      - name: Make a test video (Hindi voice, plain backgrounds)
+        run: |
+          python - <<'PY'
+          from videobot.pipeline import make_video
+          rows = [["आसमान नीला क्यों दिखता है? चलिए जानते हैं।", "blue sky"],
+                  ["सूरज की रोशनी हवा में बिखर जाती है।", "sunlight"]]
+          out = make_video(rows, "Test", "Cartoon", "Hindi - Swara, female",
+                           "Placeholder (fast test)", "720p (faster)")
+          size = out.stat().st_size
+          print(out, size, "bytes")
+          assert size > 50_000
+          PY
