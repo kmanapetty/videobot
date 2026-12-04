@@ -1,5 +1,4 @@
 # What the Telegram bot needs (the same as requirements.txt, minus the web page).
-anthropic>=0.80
 google-genai>=1.0
 edge-tts>=7.0
 moviepy>=2.1,<3

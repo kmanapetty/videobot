@@ -22,7 +22,7 @@ Message a topic to your own Telegram bot and it sends the finished video back. N
 1. In Telegram, open **@BotFather**, send `/newbot`, pick any name and a username ending in `bot`. Copy the token it gives you.
 2. On GitHub, open this repo's **Settings → Secrets and variables → Actions** and add these with **New repository secret**:
    - `TELEGRAM_BOT_TOKEN`: the token from BotFather
-   - `ANTHROPIC_API_KEY`: your Claude key, which writes the scripts (see below)
+   - `CLAUDE_CODE_OAUTH_TOKEN`: lets Claude write the scripts with your Claude subscription (see below)
    - `GEMINI_API_KEY`: your free Gemini key, used as a backup (see Step 1 below)
    - `HF_TOKEN`: optional, for better pictures
 3. Message your bot straight away. The first person to message it becomes its owner, and it ignores everyone else.
@@ -33,13 +33,13 @@ Message a topic to your own Telegram bot and it sends the finished video back. N
 - Each video comes with a YouTube title, description and hashtags, and a **📤 Post to YouTube** button.
 - Want to choose yourself? Tags still work: `#hindi #malayalam #tamil #telugu #english`, `#female #male`, `#cartoon #anime #minimal #whiteboard #3d`, a length from `#30s` to `#60s`, and `#post` to post to YouTube straight away.
 
-**Claude writes the scripts (about 5 to 10 US cents per video)**
-1. Open <https://platform.claude.com> and sign up (this is separate from a Claude.ai subscription).
-2. Go to **Billing** and add credit (the minimum is $5, enough for roughly 50 to 100 videos).
-3. Go to **API keys**, click **Create key**, and copy it.
-4. Add it as the GitHub secret `ANTHROPIC_API_KEY`.
+**Claude writes the scripts (uses your Claude Pro or Max subscription, no extra cost)**
+1. On your computer, install Claude Code once: <https://code.claude.com/docs/en/setup> (or skip if you have it).
+2. Open a terminal and run `claude setup-token`. Approve in the browser that opens.
+3. Copy the long token it prints (it lasts one year).
+4. Add it as the GitHub secret `CLAUDE_CODE_OAUTH_TOKEN`.
 
-Without this key, the free Gemini writer is used instead. If Claude is ever unavailable, the bot switches to Gemini automatically.
+Each video uses a little of your subscription's usage limit, the same as chatting with Claude. If Claude isn't set up, is busy, or you've hit your limit, the free Gemini writer is used instead.
 
 **Sharper pictures (free, recommended, 3 minutes)**
 Without this, pictures come from a free backup service and look blurry.

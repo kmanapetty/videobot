@@ -1,4 +1,4 @@
-"""Writes the Short's script and scene list with Claude (if ANTHROPIC_API_KEY is set), else Google Gemini."""
+"""Writes the Short's script and scene list with Claude (your Claude subscription), else Google Gemini."""
 from __future__ import annotations
 
 import json
@@ -59,20 +59,10 @@ Rules:
 
 
 def _claude(prompt: str) -> Script:
-    import anthropic
+    from .claude_cli import ask
 
-    client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
-    response = client.messages.parse(
-        model=config.CLAUDE_MODEL,
-        max_tokens=16000,
-        output_config={"effort": "medium"},
-        messages=[{"role": "user", "content": prompt}],
-        output_format=Script,
-    )
-    if response.stop_reason == "refusal":
-        raise ScriptError("Claude declined this topic.")
-    script = response.parsed_output
-    if script is None or not script.scenes:
+    script = ask(prompt, Script)
+    if not script.scenes:
         raise ScriptError("Claude returned no scenes.")
     return script
 
@@ -105,13 +95,16 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
     topic = (topic or "").strip()
     if not topic:
         raise ScriptError("Please type a topic first.")
-    if not (config.ANTHROPIC_API_KEY or config.GEMINI_API_KEY):
+    from .claude_cli import available as claude_available
+
+    use_claude = claude_available()
+    if not (use_claude or config.GEMINI_API_KEY):
         raise ScriptError(
-            "No script-writer key found. Add ANTHROPIC_API_KEY (Claude) or GEMINI_API_KEY to your "
+            "No script writer is set up. Add CLAUDE_CODE_OAUTH_TOKEN (Claude) or GEMINI_API_KEY to your "
             ".env file or GitHub secrets (see the README), or type your own scenes into the table."
         )
     prompt = _prompt(topic, seconds, n_scenes, language, style)
-    if config.ANTHROPIC_API_KEY:
+    if use_claude:
         try:
             return _claude(prompt)
         except Exception as e:
