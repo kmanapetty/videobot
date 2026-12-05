@@ -149,7 +149,8 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
         log(f"Still too long, so scene {dropped + 1} is left out.")
     clips = [SceneClip(image=images[i], spoken=spoken[i]) for i in keep]
 
-    if config.SECOND_SHOTS and provider != PLACEHOLDER:
+    from .images import cloudflare_out
+    if config.SECOND_SHOTS and provider != PLACEHOLDER and not cloudflare_out():  # backup pictures are slow
         add_second_shots(clips, [scenes[i][1] for i in keep], style, provider, seed, log)
 
     if config.LAYERS:

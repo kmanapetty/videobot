@@ -91,12 +91,18 @@ jobs:
               due=$(python3 scripts/schedule_due.py /tmp/state.zip || echo 0)
               # Videos saved for after the free pictures reset (only if you said yes).
               waiting=$(unzip -p /tmp/state.zip queue.json 2>/dev/null | jq 'length' 2>/dev/null)
-              if [ "${due:-0}" != "0" ] || [ "${waiting:-0}" != "0" ]; then
+              # Daily videos are made anyway (with the slower free backup pictures if needed).
+              if [ "${due:-0}" != "0" ]; then
+                echo "Daily video due."
+                count=1
+              fi
+              # Saved requests wait for Cloudflare's sharper pictures.
+              if [ "${waiting:-0}" != "0" ]; then
                 if pictures_back; then
-                  echo "Daily video due: ${due:-0}. Saved requests ready to make: ${waiting:-0}"
-                  count=$(( ${due:-0} + ${waiting:-0} ))
+                  echo "Saved requests ready to make: $waiting"
+                  count=$(( ${count:-0} + waiting ))
                 else
-                  echo "Daily video due: ${due:-0}, saved requests: ${waiting:-0}, but the free pictures are still used up."
+                  echo "Saved requests: $waiting, but Cloudflare's free pictures are still used up."
                 fi
               fi
             fi

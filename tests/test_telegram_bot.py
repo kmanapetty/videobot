@@ -414,7 +414,20 @@ def test_out_of_pictures_asks_before_queueing(bot, monkeypatch):
     monkeypatch.setattr(images, "cloudflare_has_pictures", lambda: back[0])
     bot.mark_pictures_out()
     bot.OWNER_FILE.write_text("111")
+    # Cloudflare is out: the backup is tried first. Only if that fails too is the question asked.
+    monkeypatch.setattr(images, "CF_OUT", [False])
+    tried = []
+
+    def make_and_send(*a, **k):
+        tried.append(images.cloudflare_out())
+        e = images.PictureError("busy")
+        e.quota_used_up = True
+        raise e
+    monkeypatch.setattr(bot, "make_and_send", make_and_send)
+    from videobot import script_writer
+    monkeypatch.setattr(script_writer, "write_script", lambda *a, **k: types.SimpleNamespace(title="t"))
     bot.handle(111, "why volcanoes erupt")
+    assert tried == [True] and "backup" in fake.sent[0][1]
     question = fake.sent[-1][1]
     assert question.startswith(bot.QUEUE_QUESTION) and bot.queue() == []  # asked, nothing queued yet
     bot.handle_update({"update_id": 1, "callback_query": {"id": "c", "data": "q", "from": {"id": 111},
