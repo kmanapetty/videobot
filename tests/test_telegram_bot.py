@@ -247,7 +247,7 @@ def test_make_changes_keeps_unchanged_pictures(bot, monkeypatch, tmp_path):
     bot.handle_update({"update_id": 2, "message": reply}, time.time())
     assert len(calls) == 2
     assert pipeline.reuse_key("Cartoon", "a cat sleeps") in calls[1]["reuse"]
-    assert calls[1]["voice"] != "English (US) - Andrew, male" and calls[1]["voice"].endswith("male")
+    assert calls[1]["voice"] != calls[0]["voice"] and calls[1]["voice"].endswith("male")
     assert any("Kept 1 of 2 pictures" in t for _, t in fake.sent)
 
     # Replying straight to the video works too, and Download sends the file.
@@ -487,8 +487,9 @@ def test_female_by_default_and_mood_sets_the_voice(bot):
     asked = Plan(topic="Football", language="English", gender="male", voice_asked=True, style="3D", seconds=40)
     r = bot.parse_request("football facts with a male voice", asked)
     assert r.voice.endswith("male") and not r.voice.endswith("female") and r.voice_fixed
-    assert delivery("mysterious", "English (US) - Emma, female", False) == ("English (US) - Aria, female", "-8%", "-3Hz")
-    assert delivery("energetic", "Hindi - Swara, female", False) == ("Hindi - Swara, female", "+8%", "+2Hz")
+    assert delivery("mysterious", "English (US) - Emma, female", False) == ("English (US) - Aria, female", "+0%", "-2Hz")
+    assert delivery("energetic", "Hindi - Swara, female", False) == ("Hindi - Swara, female", "+15%", "+4Hz")
+    assert delivery("", "English (US) - Emma, female", False)[0] == "English (US) - Ava (lively), female"  # lively by default
     assert delivery("energetic", "English (US) - Andrew, male", True)[0] == "English (US) - Andrew, male"
     assert bot.parse_request("Why cats purr #male").voice_fixed
 

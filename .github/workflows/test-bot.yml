@@ -109,6 +109,20 @@ jobs:
       - name: Install Claude Code
         if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
         run: npm install -g @anthropic-ai/claude-code
+      - name: Every backup Claude model answers (used when one hits its limit)
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: |
+          python - <<'PY'
+          from pydantic import BaseModel
+          from videobot import claude_cli
+          class Answer(BaseModel):
+              number: int
+          for name in claude_cli.models():
+              a = claude_cli._ask_once("What is 2 + 3? Answer with the number.", Answer, 180, name)
+              print(f"{name}: {a.number}")
+              assert a.number == 5
+          PY
+
       - name: Daily-video messages are understood
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -209,7 +223,7 @@ jobs:
           voice, rate, pitch = delivery(script.mood, "English (US) - Emma, female", False)
           used = []
           out = make_video(rows, script.title, "Cartoon", voice, images.CLAUDE_ART, "720p (faster)",
-                           speed=rate, pitch=pitch, strict=True, used=used)
+                           speed=rate, pitch=pitch, strict=True, used=used, mood=script.mood)
           print(out, out.stat().st_size, "bytes in", int(time.time() - t), "s")
           shutil.copy(out, "sample-claude-art.mp4")
           ims = [Image.open(p).convert("RGB").resize((288, 512)) for p in used[:10]]

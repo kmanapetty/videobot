@@ -289,7 +289,8 @@ def transition(kind: str, old: Image.Image, new: Image.Image, p: float) -> Image
     return Image.blend(old, new, e)
 
 
-def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), progress=None) -> Path:
+def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), progress=None,
+                 mood: str | None = None) -> Path:
     from . import config
     lively = config.MOTION == "lively"
     from moviepy import AudioFileClip, CompositeAudioClip, VideoClip
@@ -368,6 +369,13 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
 
     video = VideoClip(make_frame, duration=total)
     audio_clips = [AudioFileClip(str(sc.spoken.audio_path)).with_start(sc.start) for sc in scenes]
+    if mood is not None and config.MUSIC:
+        # Background music made by code for this video (free, no copyright claims), quiet under the voice.
+        from .music import bed
+
+        speech = [(sc.start, sc.start + sc.spoken.duration) for sc in scenes]
+        track = bed(mood, total, speech, out_path.with_suffix(".music.wav"))
+        audio_clips.insert(0, AudioFileClip(str(track)))
     audio = CompositeAudioClip(audio_clips).with_duration(total)
     video = video.with_audio(audio)
     out_path.parent.mkdir(parents=True, exist_ok=True)

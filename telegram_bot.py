@@ -705,7 +705,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     print(f"Voice: {req.voice}, mood {getattr(script, 'mood', '?')}, speed {rate}, pitch {pitch}")
     video = make_video(rows, script.title, req.style, req.voice, default_provider(),
                        "720p (faster)", speed=rate, pitch=pitch, log=print, strict=True, reuse=reuse,
-                       used=used)
+                       used=used, mood=getattr(script, "mood", "") or "energetic")
     if video.stat().st_size > MAX_UPLOAD_BYTES:
         send(chat_id, "⚠️ The video came out bigger than Telegram allows (50 MB). "
                       "Try a shorter length, like #30s.")
