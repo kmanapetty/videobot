@@ -155,6 +155,7 @@ jobs:
           import time
           from videobot import images
           from videobot.pipeline import make_video
+          from videobot import config; config.BACKUP_PICTURES = True
           images.use_backup()
           rows = [["Your brain hides a blind spot in your vision right now.", "a giant cartoon eye looking at the viewer"],
                   ["Each eye has a spot with no light sensors at all.", "close-up of a cartoon eye with a dark spot on the retina"],

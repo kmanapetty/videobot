@@ -36,3 +36,5 @@ SECOND_SHOTS = get("VIDEOBOT_SECOND_SHOTS", "1") not in ("0", "false", "no", "of
 # "classic": the calm style of the sticky-tape video (gentle camera moves, characters slide in, soft fades).
 # "lively": the bouncier style (talking/hopping characters, handheld camera, whip and flash cuts, second shots).
 MOTION = get("VIDEOBOT_MOTION", "classic").strip().lower()
+# The free Pollinations pictures are much worse than Cloudflare's, so the bot doesn't use them unless this is "1".
+BACKUP_PICTURES = get("VIDEOBOT_BACKUP_PICTURES", "0") in ("1", "true", "yes", "on")

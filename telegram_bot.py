@@ -346,6 +346,9 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
             send(chat_id, plan.reply or "Send me a topic and I'll make a video about it. "
                                          "Send /videos to see your recent videos.")
         return
+    if pictures_out() and not config.BACKUP_PICTURES:  # say so straight away, before "Making your video"
+        save_for_later(chat_id, {"kind": "video", "text": text})
+        return
     req = parse_request(text, plan)
     backup = backup_pictures()
     send(chat_id, f"🎬 Making your video: {req.topic}\n"
@@ -412,8 +415,9 @@ def queue() -> list[dict]:
         return []
 
 
-QUEUE_QUESTION = ("📅 Today's free pictures are used up, and the backup picture service is busy too. "
-                  "Should I make this automatically as soon as pictures are back?\n")
+QUEUE_QUESTION = ("📅 Today's free pictures are used up (Cloudflare gives about 6 to 10 videos' worth a day, "
+                  "and they come back about a day after they run out). "
+                  "Should I make this automatically as soon as they're back?\n")
 
 
 def save_for_later(chat_id: int, later: dict) -> None:
