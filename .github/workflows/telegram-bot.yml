@@ -38,6 +38,7 @@ jobs:
       YOUTUBE_PRIVACY: ${{ secrets.YOUTUBE_PRIVACY }}
       VIDEOBOT_LAYERS: ${{ secrets.VIDEOBOT_LAYERS }}
       VIDEOBOT_MOTION: ${{ secrets.VIDEOBOT_MOTION }}
+      VIDEOBOT_BACKUP_PICTURES: ${{ secrets.VIDEOBOT_BACKUP_PICTURES }}
       BOT_STATE_DIR: .bot
       BOT_UPDATE: ${{ inputs.update }}
       BOT_STORE_TOKEN: ${{ github.token }}
@@ -92,18 +93,13 @@ jobs:
               due=$(python3 scripts/schedule_due.py /tmp/state.zip || echo 0)
               # Videos saved for after the free pictures reset (only if you said yes).
               waiting=$(unzip -p /tmp/state.zip queue.json 2>/dev/null | jq 'length' 2>/dev/null)
-              # Daily videos are made anyway (with the slower free backup pictures if needed).
-              if [ "${due:-0}" != "0" ]; then
-                echo "Daily video due."
-                count=1
-              fi
-              # Saved requests wait for Cloudflare's sharper pictures.
-              if [ "${waiting:-0}" != "0" ]; then
+              # Both wait for Cloudflare's free pictures (the free backup's pictures aren't good enough).
+              if [ "${due:-0}" != "0" ] || [ "${waiting:-0}" != "0" ]; then
                 if pictures_back; then
-                  echo "Saved requests ready to make: $waiting"
-                  count=$(( ${count:-0} + waiting ))
+                  echo "Daily video due: ${due:-0}. Saved requests ready to make: ${waiting:-0}"
+                  count=$(( ${due:-0} + ${waiting:-0} ))
                 else
-                  echo "Saved requests: $waiting, but Cloudflare's free pictures are still used up."
+                  echo "Daily video due: ${due:-0}, saved requests: ${waiting:-0}, but Cloudflare's free pictures are still used up."
                 fi
               fi
             fi

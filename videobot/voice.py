@@ -22,11 +22,11 @@ class SpokenScene:
     words: list[Word]
 
 
-async def _speak(text: str, voice: str, rate: str, out: Path) -> list[Word]:
+async def _speak(text: str, voice: str, rate: str, out: Path, pitch: str = "+0Hz") -> list[Word]:
     import edge_tts
 
     proxy = os.getenv("HTTPS_PROXY") or os.getenv("https_proxy") or None
-    comm = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary", proxy=proxy)
+    comm = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, boundary="WordBoundary", proxy=proxy)
     words: list[Word] = []
     with open(out, "wb") as f:
         async for chunk in comm.stream():
@@ -73,10 +73,10 @@ def attach_punctuation(words: list[Word], text: str) -> list[Word]:
     return words
 
 
-def speak_scene(text: str, voice: str, out: Path, rate: str = "+0%") -> SpokenScene:
+def speak_scene(text: str, voice: str, out: Path, rate: str = "+0%", pitch: str = "+0Hz") -> SpokenScene:
     text = re.sub(r"\s+", " ", text).strip()
     try:
-        words = asyncio.run(_speak(text, voice, rate, out))
+        words = asyncio.run(_speak(text, voice, rate, out, pitch))
         if not out.exists() or out.stat().st_size == 0:
             raise RuntimeError("no audio returned")
     except Exception as e:

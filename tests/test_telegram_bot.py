@@ -26,8 +26,8 @@ def bot(tmp_path, monkeypatch):
 def test_parse_defaults(bot):
     r = bot.parse_request("Why octopuses are so smart")
     assert r.topic == "Why octopuses are so smart"
-    assert r.voice == "English (US) - Andrew, male"
-    assert r.style == "Cartoon" and r.seconds == 45
+    assert r.voice == "English (US) - Emma, female"  # female unless they ask otherwise
+    assert r.style == "Cartoon" and r.seconds == 45 and not r.voice_fixed
 
 
 def test_parse_tags(bot):
@@ -414,20 +414,11 @@ def test_out_of_pictures_asks_before_queueing(bot, monkeypatch):
     monkeypatch.setattr(images, "cloudflare_has_pictures", lambda: back[0])
     bot.mark_pictures_out()
     bot.OWNER_FILE.write_text("111")
-    # Cloudflare is out: the backup is tried first. Only if that fails too is the question asked.
-    monkeypatch.setattr(images, "CF_OUT", [False])
+    # Cloudflare is out: the bot asks straight away (the free backup's pictures are too poor to use).
     tried = []
-
-    def make_and_send(*a, **k):
-        tried.append(images.cloudflare_out())
-        e = images.PictureError("busy")
-        e.quota_used_up = True
-        raise e
-    monkeypatch.setattr(bot, "make_and_send", make_and_send)
-    from videobot import script_writer
-    monkeypatch.setattr(script_writer, "write_script", lambda *a, **k: types.SimpleNamespace(title="t"))
+    monkeypatch.setattr(bot, "make_and_send", lambda *a, **k: tried.append(1))
     bot.handle(111, "why volcanoes erupt")
-    assert tried == [True] and "backup" in fake.sent[0][1]
+    assert tried == [] and len(fake.sent) == 1
     question = fake.sent[-1][1]
     assert question.startswith(bot.QUEUE_QUESTION) and bot.queue() == []  # asked, nothing queued yet
     bot.handle_update({"update_id": 1, "callback_query": {"id": "c", "data": "q", "from": {"id": 111},
@@ -486,3 +477,17 @@ def test_try_again_redoes_the_last_request_not_the_last_video(bot, monkeypatch):
     bot.handle(111, "try again")
     assert edits == [] and made == ["Your brain is tricking you", "Your brain is tricking you"]
     assert bot.last_request()["done"] is True
+
+
+def test_female_by_default_and_mood_sets_the_voice(bot):
+    from videobot.planner import Plan
+    from videobot.voices import delivery
+    plan = Plan(topic="Football", language="English", gender="male", style="3D", seconds=40)
+    assert bot.parse_request("football facts", plan).voice.endswith("female")  # model guessed male, not asked
+    asked = Plan(topic="Football", language="English", gender="male", voice_asked=True, style="3D", seconds=40)
+    r = bot.parse_request("football facts with a male voice", asked)
+    assert r.voice.endswith("male") and not r.voice.endswith("female") and r.voice_fixed
+    assert delivery("mysterious", "English (US) - Emma, female", False) == ("English (US) - Aria, female", "-8%", "-3Hz")
+    assert delivery("energetic", "Hindi - Swara, female", False) == ("Hindi - Swara, female", "+8%", "+2Hz")
+    assert delivery("energetic", "English (US) - Andrew, male", True)[0] == "English (US) - Andrew, male"
+    assert bot.parse_request("Why cats purr #male").voice_fixed

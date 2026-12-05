@@ -44,7 +44,7 @@ def test_long_voice_is_sped_up_to_stay_under_60s(monkeypatch, tmp_path):
 
     rates = []
 
-    def fake_speak(text, voice, out, rate="+0%"):
+    def fake_speak(text, voice, out, rate="+0%", pitch="+0Hz"):
         rates.append(rate)
         speed = 1 + int(rate.rstrip("%")) / 100
         return SpokenScene(out, 8.0 / speed, [])

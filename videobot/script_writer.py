@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from . import config
@@ -21,6 +23,7 @@ class Script(BaseModel):
     scenes: list[Scene]
     description: str = Field(default="", description="YouTube description: 2 or 3 short sentences that make people want to watch, in the requested language, no hashtags.")
     hashtags: list[str] = Field(default_factory=list, description="5 to 8 relevant, popular YouTube hashtags without the # sign, no spaces inside a hashtag. Include Shorts.")
+    mood: Literal["warm", "energetic", "playful", "calm", "mysterious", "dramatic"] = Field(default="warm", description="How the narrator should sound for this script: warm (friendly facts), energetic (exciting, fast facts, sports), playful (funny, kids, animals), calm (wellness, gentle explainers), mysterious (secrets, mind tricks, the unknown), dramatic (history, big stories, suspense).")
 
 
 WORDS_PER_SECOND = {"English": 2.5}  # other languages: about 2.0 words a second

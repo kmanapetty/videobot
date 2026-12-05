@@ -236,7 +236,8 @@ def available_providers() -> list[str]:
         out.append(CLOUDFLARE)
     if config.HF_TOKEN:
         out.append(HF)
-    out.append(POLLINATIONS)
+    if config.BACKUP_PICTURES or not out:
+        out.append(POLLINATIONS)
     return out
 
 

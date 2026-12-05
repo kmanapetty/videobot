@@ -107,7 +107,7 @@ def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, pro
 def make_video(rows, title: str, style: str, voice_label: str, provider: str, resolution: str,
                speed: str = "+0%", seed: int = 1, log=print, progress=None, strict: bool = False,
                reuse: dict[str, Path] | None = None, used: list | None = None,
-               max_seconds: float = MAX_SECONDS) -> Path:
+               max_seconds: float = MAX_SECONDS, pitch: str = "+0Hz") -> Path:
     """Makes the video. Pictures in `reuse` are kept; the pictures used are added to `used`."""
     scenes = clean_rows(rows)
     if not scenes:
@@ -131,7 +131,8 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
         out = []
         for i, (narration, _) in enumerate(scenes):
             step(0.4 + 0.2 * i / len(scenes), f"Voice for scene {i + 1} of {len(scenes)}")
-            out.append(speak_scene(narration, voice_id(voice_label), run_dir / f"voice_{i:02d}.mp3", rate=rate))
+            out.append(speak_scene(narration, voice_id(voice_label), run_dir / f"voice_{i:02d}.mp3", rate=rate,
+                                   pitch=pitch))
         return out
 
     spoken = speak_all(speed)
