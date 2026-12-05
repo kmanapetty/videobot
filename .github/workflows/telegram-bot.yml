@@ -71,11 +71,23 @@ jobs:
             if [ -n "$asset" ]; then
               curl -sL -H "Authorization: Bearer $BOT_STORE_TOKEN" -H "Accept: application/octet-stream" \
                 "$api_gh/releases/assets/$asset" -o /tmp/state.zip
-              today=$(date -u +%F)
-              waiting=$(unzip -p /tmp/state.zip queue.json 2>/dev/null | jq --arg d "$today" '[.[] | select(.date < $d)] | length' 2>/dev/null)
+              waiting=$(unzip -p /tmp/state.zip queue.json 2>/dev/null | jq 'length' 2>/dev/null)
               if [ "${waiting:-0}" != "0" ]; then
-                echo "Saved requests ready to make: $waiting"
-                count=$waiting
+                # Cloudflare doesn't reliably reset at midnight UTC, so ask it with one tiny picture.
+                cf="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/black-forest-labs"
+                probe=$(curl -s --max-time 60 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+                  --form-string "prompt=a red apple" --form-string width=256 --form-string height=256 \
+                  "$cf/flux-2-klein-4b")
+                if ! echo "$probe" | grep -q '"success": *true'; then
+                  probe=$(curl -s --max-time 60 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+                    -H "Content-Type: application/json" -d '{"prompt":"a red apple","steps":1}' "$cf/flux-1-schnell")
+                fi
+                if echo "$probe" | grep -q "daily free allocation"; then
+                  echo "Saved requests waiting: $waiting (free pictures are still used up)"
+                else
+                  echo "Saved requests ready to make: $waiting"
+                  count=$waiting
+                fi
               fi
             fi
           fi

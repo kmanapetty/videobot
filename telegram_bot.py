@@ -43,7 +43,7 @@ LINGER_SECONDS = int(config.get("BOT_LINGER_SECONDS", "300"))  # after a video, 
 YT_TOKEN_FILE = STATE_DIR / "youtube.token"
 HISTORY_FILE = STATE_DIR / "history.json"
 QUEUE_FILE = STATE_DIR / "queue.json"  # requests waiting for tomorrow's free pictures
-PICTURES_OUT_FILE = STATE_DIR / "pictures_out.txt"  # the day (UTC) the free pictures ran out  # recent videos, so the bot can answer questions about them
+PICTURES_OUT_FILE = STATE_DIR / "pictures_out.txt"  # when (seconds since 1970) the free pictures ran out  # recent videos, so the bot can answer questions about them
 YT_BUTTON = "📤 Post to YouTube"
 DL_BUTTON = "📥 Download"
 EDIT_BUTTON = "✏️ Make changes"
@@ -345,7 +345,7 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         print(f"Script written by {LAST_WRITER[0]}: {script.title}")
         make_and_send(chat_id, req, script, post=req.post)
 
-    if pictures_out_today():  # say so straight away instead of failing after minutes
+    if pictures_out():  # say so straight away instead of failing after minutes
         save_for_later(chat_id, {"kind": "video", "text": text})
         return
     run_job(chat_id, job, later={"kind": "video", "text": text})
@@ -355,8 +355,27 @@ def today() -> str:
     return time.strftime("%Y-%m-%d", time.gmtime())
 
 
-def pictures_out_today() -> bool:
-    return PICTURES_OUT_FILE.exists() and PICTURES_OUT_FILE.read_text().strip() == today()
+def mark_pictures_out() -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    PICTURES_OUT_FILE.write_text(str(int(time.time())))
+
+
+def pictures_out() -> bool:
+    """True while Cloudflare's free pictures are used up. Cloudflare doesn't reliably reset at midnight
+    UTC (it is often about a day after they ran out), so once they ran out, ask Cloudflare each time."""
+    try:
+        since = float(PICTURES_OUT_FILE.read_text().strip())
+    except (OSError, ValueError):
+        return False  # never ran out (or an old file from before this change)
+    if time.time() - since > 30 * 3600:
+        back = True
+    else:
+        from videobot.images import cloudflare_has_pictures
+        back = cloudflare_has_pictures()
+    if back:
+        PICTURES_OUT_FILE.unlink(missing_ok=True)
+        persist()
+    return not back
 
 
 def queue() -> list[dict]:
@@ -366,8 +385,8 @@ def queue() -> list[dict]:
         return []
 
 
-QUEUE_QUESTION = ("📅 Today's free pictures are used up (about 50 a day, enough for about 3 videos). "
-                  "Should I make this automatically after 5:30 AM India time, when they reset?\n")
+QUEUE_QUESTION = ("📅 Today's free pictures are used up. They usually come back within a day. "
+                  "Should I make this automatically as soon as they're back?\n")
 
 
 def save_for_later(chat_id: int, later: dict) -> None:
@@ -376,7 +395,7 @@ def save_for_later(chat_id: int, later: dict) -> None:
     if later.get("kind") == "edit":
         text += f"\n[change of video {later['vid']}]"
     tg_quiet("sendMessage", chat_id=chat_id, text=text, reply_markup=json.dumps({"inline_keyboard": [[
-        {"text": "✅ Yes, make it at 5:30 AM", "callback_data": "q"}, {"text": "No", "callback_data": "no"}]]}))
+        {"text": "✅ Yes, make it when they're back", "callback_data": "q"}, {"text": "No", "callback_data": "no"}]]}))
 
 
 def add_to_queue(chat_id: int, question: str) -> None:
@@ -391,20 +410,20 @@ def add_to_queue(chat_id: int, question: str) -> None:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     QUEUE_FILE.write_text(json.dumps(queue() + [item], ensure_ascii=False))
     persist()
-    send(chat_id, "📅 Saved! I'll make it after 5:30 AM and send it here.")
+    send(chat_id, "📅 Saved! I'll make it as soon as the free pictures are back and send it here.")
 
 
 def run_queue() -> int:
     """Makes the saved requests once the free pictures have reset. Returns how many were started."""
     items = queue()
-    ready = [q for q in items if q.get("date", "") < today()]
-    if not ready or pictures_out_today():
+    ready = list(items)
+    if not ready or pictures_out():
         return 0
     QUEUE_FILE.write_text(json.dumps([q for q in items if q not in ready], ensure_ascii=False))
     persist()
     for q in ready:
         print(f"Making a saved request: {q}")
-        send(q["chat_id"], f"⏰ Good morning! Making the video you asked for yesterday: \"{q.get('text', '')[:80]}\"")
+        send(q["chat_id"], f"⏰ The free pictures are back! Making the video you asked for: \"{q.get('text', '')[:80]}\"")
         if q.get("kind") == "edit":
             handle_edit(q["chat_id"], q["vid"], q["text"], announce=False)
         else:
@@ -419,7 +438,7 @@ def run_job(chat_id: int, job, later: dict | None = None) -> None:
     from videobot.script_writer import ScriptError
 
     # A new video needs new pictures; a change often reuses them all, so it is simply tried.
-    if later and later.get("kind") == "video" and pictures_out_today():
+    if later and later.get("kind") == "video" and pictures_out():
         save_for_later(chat_id, later)
         return
     try:
@@ -427,8 +446,7 @@ def run_job(chat_id: int, job, later: dict | None = None) -> None:
     except PictureError as e:
         print(e)
         if e.quota_used_up:
-            STATE_DIR.mkdir(parents=True, exist_ok=True)
-            PICTURES_OUT_FILE.write_text(today())
+            mark_pictures_out()
             if later:
                 save_for_later(chat_id, later)
                 return
