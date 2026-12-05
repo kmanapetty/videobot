@@ -185,3 +185,37 @@ jobs:
           name: backup-test-video
           path: backup-test.mp4
           if-no-files-found: ignore
+
+      # A real sample with pictures drawn by Claude (only when started by hand: it takes several minutes and
+      # uses some of your Claude subscription). Saved as "sample-claude-art.mp4" in the video-projects release.
+      - name: Sample video with pictures drawn by Claude
+        if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import time, shutil
+          from PIL import Image
+          import telegram_bot as bot
+          from videobot import images, svg_art
+          from videobot.script_writer import write_script
+          from videobot.pipeline import make_video
+          from videobot.voices import delivery
+          assert svg_art.available(), "Claude isn't set up here"
+          t = time.time()
+          script = write_script("Why your brain uses 20% of your energy", 40, 9, "English", "Cartoon")
+          print("Character:", script.character, "| mood:", script.mood)
+          rows = [[s.narration, bot.with_character(s.visual, script.character)] for s in script.scenes]
+          voice, rate, pitch = delivery(script.mood, "English (US) - Emma, female", False)
+          used = []
+          out = make_video(rows, script.title, "Cartoon", voice, images.CLAUDE_ART, "720p (faster)",
+                           speed=rate, pitch=pitch, strict=True, used=used)
+          print(out, out.stat().st_size, "bytes in", int(time.time() - t), "s")
+          shutil.copy(out, "sample-claude-art.mp4")
+          ims = [Image.open(p).convert("RGB").resize((288, 512)) for p in used[:10]]
+          sheet = Image.new("RGB", (288 * 5, 512 * 2), "white")
+          for i, im in enumerate(ims):
+              sheet.paste(im, (288 * (i % 5), 512 * (i // 5)))
+          sheet.save("sample-claude-art.jpg", quality=85)
+          PY
+          gh release upload video-projects sample-claude-art.mp4 sample-claude-art.jpg --clobber

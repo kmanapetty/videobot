@@ -1,0 +1,154 @@
+"""Pictures drawn by Claude: each scene is a flat cartoon drawn as SVG code, then turned into a PNG.
+
+Uses your Claude subscription (through Claude Code), so there is no daily picture limit like Cloudflare's.
+The main character is drawn once per video and placed into every scene, so it looks the same every time
+and is never missing arms or legs.
+"""
+from __future__ import annotations
+
+import io
+import re
+import threading
+
+from PIL import Image
+from pydantic import BaseModel, Field
+
+from . import config
+
+W, H = 576, 1024  # the drawing's own size (9:16); it is rendered larger so the camera can move
+RENDER = (1152, 2048)
+
+STYLE_NOTES = {
+    "Cartoon": "bright flat 2D cartoon, bold dark outlines, cheerful saturated colours, soft shading",
+    "Anime-like": "anime-inspired flat illustration, cel shading, dramatic sky gradients, expressive faces",
+    "Minimal": "minimalist flat vector, simple geometric shapes, soft pastel palette, lots of clean space",
+    "Whiteboard": "hand-drawn whiteboard doodle look: black marker lines on white, a few accent colours",
+    "3D": "glossy pseudo-3D vector look with gradients and highlights, like a toy, soft shadows",
+}
+
+
+class Hero(BaseModel):
+    svg: str = Field(description="One SVG <g id=\"hero\">...</g> element drawing the character, with its feet at "
+                                 "(0,0) and its body going up to about y=-300, centred on x=0. No <svg> wrapper.")
+
+
+class SceneArt(BaseModel):
+    svg: str = Field(description="A complete <svg> document, viewBox 0 0 576 1024.")
+
+
+class DrawError(RuntimeError):
+    pass
+
+
+_HEROES: dict[str, str] = {}
+_LOCK = threading.Lock()
+
+
+def _ask(prompt: str, model):
+    from .claude_cli import ask
+    return ask(prompt, model, timeout=420)
+
+
+def _clean(svg: str) -> str:
+    svg = svg.strip()
+    svg = re.sub(r"^```(?:svg|xml)?|```$", "", svg).strip()
+    # Nothing that could run or fetch anything.
+    svg = re.sub(r"<script.*?</script>", "", svg, flags=re.S | re.I)
+    svg = re.sub(r"<(foreignObject|image)\b.*?(/>|</\1>)", "", svg, flags=re.S | re.I)
+    svg = re.sub(r"\son\w+=\"[^\"]*\"", "", svg)
+    return svg
+
+
+def hero(character: str, style: str) -> str:
+    """The character's drawing (an SVG group), made once and reused in every scene."""
+    key = f"{style}|{character}"
+    with _LOCK:
+        if key in _HEROES:
+            return _HEROES[key]
+        h = _ask(f"""Draw this cartoon character as SVG code: {character}
+
+Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.
+Rules:
+- Return ONE <g id="hero"> element (no <svg> wrapper). Coordinates: feet or base at (0,0), centred on x=0,
+  about 300 units tall (from y=0 up to about y=-300) and at most 260 wide.
+- A friendly, appealing design with big expressive eyes and a clear face. If it has arms or legs, draw every one
+  of them fully. Simple bold shapes, outlines, highlights and a little shading.
+- Any gradients go in a <defs> inside the group, with ids starting with "hero".
+- No text, no <image>, no <script>, no external links.""", Hero).svg
+        h = _clean(h)
+        if "<g" not in h:
+            raise DrawError("Claude didn't draw the character.")
+        _HEROES[key] = h
+        return h
+
+
+def scene(visual: str, character: str, style: str) -> Image.Image:
+    """Draws one scene and returns it as a picture."""
+    hero_svg = hero(character, style) if character else ""
+    hero_note = (f"""- The main character ({character}) is already drawn and will be added for you as <g id="hero">
+  (feet at 0,0, about 300 units tall, facing the viewer). Place it with
+  <use href="#hero" transform="translate(X,Y) scale(S)"/> (S between 0.8 and 2.2; a negative x scale mirrors it).
+  Put it where the scene needs it, standing on the ground or a surface, large enough to be the star.
+  Do not draw the character yourself and do not define anything with id="hero"."""
+                 if hero_svg else "- Draw the main subject large and clear in the middle.")
+    art = _ask(f"""Draw this scene of a YouTube Shorts cartoon as one SVG picture:
+
+{visual}
+
+Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.
+Rules:
+- A complete <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}"> document (portrait 9:16).
+- Fill the WHOLE canvas with a detailed background that shows the place (sky, room, landscape, inside the
+  body...), with depth: a far layer, a middle layer and a near layer. Never a plain or empty background.
+- Show what happens in the scene with clear props and objects. Keep the important things in the middle 80%,
+  because the edges may be cropped.
+{hero_note}
+- Bold shapes, outlines, gradients, highlights and soft shadows, so it looks like a finished cartoon frame.
+- No text or letters (numbers only if the scene is about a number), no <image>, no <script>, no external links.
+- Keep it under about 14,000 characters.""", SceneArt).svg
+    svg = _clean(art)
+    if hero_svg:
+        if "#hero" not in svg:
+            raise DrawError("Claude left the main character out of the scene.")
+        m = re.search(r"<svg\b[^>]*>", svg)
+        if not m:
+            raise DrawError("Claude's drawing isn't an SVG picture.")
+        svg = svg[:m.end()] + "<defs>" + hero_svg + "</defs>" + svg[m.end():]
+    return render(svg)
+
+
+def render(svg: str, size=RENDER) -> Image.Image:
+    """Turns SVG code into a picture."""
+    w, h = size
+    errors = []
+    try:
+        import resvg_py
+
+        data = resvg_py.svg_to_bytes(svg_string=svg, width=w, height=h)
+        img = Image.open(io.BytesIO(bytes(data))).convert("RGB")
+        if img.size != size:
+            img = img.resize(size, Image.LANCZOS)
+        return img
+    except Exception as e:
+        errors.append(f"resvg: {e}")
+    try:
+        import cairosvg
+
+        data = cairosvg.svg2png(bytestring=svg.encode(), output_width=w, output_height=h)
+        return Image.open(io.BytesIO(data)).convert("RGB")
+    except Exception as e:
+        errors.append(f"cairosvg: {e}")
+    raise DrawError("Couldn't turn the drawing into a picture (" + "; ".join(errors)[:300] + ")")
+
+
+def available() -> bool:
+    from .claude_cli import available as claude_ready
+    return config.CLAUDE_PICTURES and claude_ready()
+
+
+def split_character(prompt_visual: str) -> tuple[str, str]:
+    """The bot adds "The main character is ..." to each picture description; split it back out."""
+    m = re.search(r"\.?\s*The main character is (.+)$", prompt_visual, flags=re.S)
+    if m:
+        return prompt_visual[:m.start()].strip(), m.group(1).strip().rstrip(".")
+    return prompt_visual.strip(), ""

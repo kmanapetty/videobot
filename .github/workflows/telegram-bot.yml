@@ -78,6 +78,7 @@ jobs:
               # Cloudflare doesn't reliably reset its free pictures at midnight UTC, so when they ran out,
               # ask it with one tiny picture before starting a run that needs them.
               pictures_back() {
+                [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && return 0  # Claude draws the pictures: no daily limit
                 [ -n "$(unzip -p /tmp/state.zip pictures_out.txt 2>/dev/null)" ] || return 0
                 cf="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/black-forest-labs"
                 probe=$(curl -s --max-time 60 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
