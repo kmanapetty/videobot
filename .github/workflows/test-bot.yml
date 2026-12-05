@@ -58,7 +58,14 @@ jobs:
                   images._cloudflare("a curious red fox cub with a blue scarf waves hello", 1).save(path)
                   print("Cloudflare picture:", path, path.stat().st_size, "bytes")
                   assert path.stat().st_size > 10_000
-              except images.QuotaUsedUp:
+              except images.QuotaUsedUp as e:
+                  print("Cloudflare said:", e)
+                  for model in images.CF_MODELS:
+                      try:
+                          images._cloudflare_model(model, "a red fox cub waves hello")
+                          print(model, "works")
+                      except Exception as e2:
+                          print(model, "->", e2)
                   print("::warning::Cloudflare's free pictures for today are used up; picture check skipped.")
                   path = tmp / "x.png"; path.write_bytes(b"png")
           else:

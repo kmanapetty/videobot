@@ -97,7 +97,7 @@ def _cloudflare_model(model: str, prompt: str) -> Image.Image:
             return Image.open(io.BytesIO(base64.b64decode(image))).convert("RGB")
         last = "; ".join(e.get("message", "") for e in data.get("errors", [])) or f"HTTP {r.status_code}"
         if "daily free allocation" in last:
-            raise QuotaUsedUp("Today's free Cloudflare pictures are used up.")
+            raise QuotaUsedUp(f"Today's free Cloudflare pictures are used up ({model.split('/')[-1]}: {last[:200]})")
         # Cloudflare sometimes stops accepting a setting for a model. Drop it and try again.
         rejected = [k for k in ("seed", "steps", "width", "height") if k in payload and f"/{k}" in last]
         if rejected:
