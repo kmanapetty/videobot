@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch: {}
 
+# Test runs share one saved test video, so they take turns instead of tripping over each other.
+concurrency:
+  group: test-bot
+  cancel-in-progress: false
+
 permissions:
   contents: write  # for the check that saving a video for "Make changes" works
 
