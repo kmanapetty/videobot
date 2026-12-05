@@ -65,10 +65,12 @@ def _release(repo: str, headers: dict) -> dict:
     return r.json()
 
 
-def save(vid: str, data: dict, images: list[Path]) -> None:
-    """Saves the project. `data` must be JSON; images are stored by file name."""
-    named = {p.name: p for p in images if p and Path(p).exists()}
-    data = dict(data, id=vid, images=[Path(p).name for p in images])
+def save(vid: str, data: dict, images: list[Path], frames: list[Path] | None = None) -> None:
+    """Saves the project. `data` must be JSON; images are stored by file name.
+    `frames` are a few stills from the finished video, kept so the result can be checked later."""
+    frames = [Path(f) for f in frames or [] if f and Path(f).exists()]
+    named = {p.name: p for p in list(images) + frames if p and Path(p).exists()}
+    data = dict(data, id=vid, images=[Path(p).name for p in images], frames=[f.name for f in frames])
     blob = _zip(data, named)
     gh = _github()
     if not gh:

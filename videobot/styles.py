@@ -25,10 +25,12 @@ STYLES = {
 
 STYLE_NAMES = list(STYLES)
 
-NEGATIVE = "text, letters, words, watermark, caption, blurry, deformed, extra fingers"
+NEGATIVE = ("text, letters, words, watermark, caption, blurry, deformed, extra fingers, missing arms, "
+            "missing legs, cut-off limbs, cropped body, extra limbs")
 
 
 def build_prompt(visual: str, style: str) -> str:
     preset = STYLES.get(style, STYLES["Cartoon"])["prompt"]
     return (f"{visual.strip()}. {preset}. vertical portrait composition, one clear main subject "
-            f"in the centre, full body in frame, uncluttered background, no text")
+            f"in the centre, whole body visible with all arms and legs, nothing cut off at the edges, "
+            f"uncluttered background, no text")

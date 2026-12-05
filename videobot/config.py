@@ -30,7 +30,9 @@ CLOUDFLARE_ACCOUNT_ID = get("CLOUDFLARE_ACCOUNT_ID")
 CLOUDFLARE_API_TOKEN = get("CLOUDFLARE_API_TOKEN")
 CLOUDFLARE_IMAGE_MODEL = get("CLOUDFLARE_IMAGE_MODEL")  # empty: FLUX.2 klein, then FLUX.1 schnell
 # Moving layers: the main subject is cut out and animated in front of the background.
-LAYERS = get("VIDEOBOT_LAYERS", "1") not in ("0", "false", "no", "off")
+# Cut the main subject out and move it in front of the background. Off by default: the cut-out often loses
+# arms, legs or tails (the background copy is painted over), which looks like moving stickers.
+LAYERS = get("VIDEOBOT_LAYERS", "0") not in ("0", "false", "no", "off")
 # Longer scenes get a second camera shot (close-up or wide), like a real cartoon cuts between angles.
 SECOND_SHOTS = get("VIDEOBOT_SECOND_SHOTS", "1") not in ("0", "false", "no", "off")
 # "classic": the calm style of the sticky-tape video (gentle camera moves, characters slide in, soft fades).
