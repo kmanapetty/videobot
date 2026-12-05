@@ -43,6 +43,7 @@ MAX_UPLOAD_BYTES = 49 * 1024 * 1024  # Telegram bots can send files up to 50 MB
 LINGER_SECONDS = int(config.get("BOT_LINGER_SECONDS", "300"))  # after a video, keep listening this long
 YT_TOKEN_FILE = STATE_DIR / "youtube.token"
 HISTORY_FILE = STATE_DIR / "history.json"
+LAST_FILE = STATE_DIR / "last_request.json"  # the last video request, so "try again" knows what to redo
 QUEUE_FILE = STATE_DIR / "queue.json"  # requests waiting for tomorrow's free pictures
 PICTURES_OUT_FILE = STATE_DIR / "pictures_out.txt"  # when (seconds since 1970) the free pictures ran out  # recent videos, so the bot can answer questions about them
 YT_BUTTON = "📤 Post to YouTube"
@@ -323,7 +324,9 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         return
     from videobot.planner import plan_video
 
-    plan = plan_video(text, history_text())
+    plan = plan_video(text, history_text(), last_request_text())
+    if not confirmed and plan.intent == "retry" and retry_last(chat_id):
+        return
     if not confirmed and plan.intent == "schedule":
         apply_schedule(chat_id, plan)
         return
@@ -591,14 +594,52 @@ def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str
     return post_to_youtube(chat_id, sent, publish_at=at), video_id_of(sent)
 
 
+def remember_request(req: dict, done: bool) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    LAST_FILE.write_text(json.dumps(dict(req, done=done, time=time.time()), ensure_ascii=False))
+    persist()
+
+
+def last_request() -> dict | None:
+    try:
+        return json.loads(LAST_FILE.read_text())
+    except Exception:
+        return None
+
+
+def last_request_text() -> str:
+    last = last_request()
+    if not last:
+        return ""
+    what = "a change to a video" if last.get("kind") == "edit" else "a new video"
+    state = "it was made" if last.get("done") else "it did NOT finish (it failed or is waiting)"
+    return f"{what}: \"{last.get('text', '')[:300]}\" ({state})"
+
+
+def retry_last(chat_id: int) -> bool:
+    """Redoes the last request (for "try again"). Returns False if there is none."""
+    last = last_request()
+    if not last:
+        return False
+    if last.get("kind") == "edit" and last.get("vid"):
+        handle_edit(chat_id, last["vid"], last.get("text", ""))
+    else:
+        handle(chat_id, last.get("text", ""), confirmed=True)
+    return True
+
+
 def run_job(chat_id: int, job, later: dict | None = None) -> None:
     """Runs a video job and tells the user plainly if something goes wrong.
     `later` describes the request, so it can be saved for tomorrow if the free pictures run out."""
     from videobot.images import PictureError
     from videobot.script_writer import ScriptError
 
+    if later:
+        remember_request(later, done=False)
     try:
         job()
+        if later:
+            remember_request(later, done=True)
     except PictureError as e:
         print(e)
         if e.quota_used_up:
