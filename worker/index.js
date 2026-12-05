@@ -12,7 +12,9 @@ I pick the language, voice, style and length myself. Write the topic in Hindi (o
 Under every video:
 📤 Post to YouTube (send /youtube once to connect your channel, or add #post)
 📥 Download, to save the full-quality file
-✏️ Make changes, then tell me what to change, like "make scene 3 funnier", "female voice" or "shorter". You can also just reply to a video.`;
+✏️ Make changes, then tell me what to change, like "make scene 3 funnier", "female voice" or "shorter". You can also just reply to a video.
+
+🗓 Daily videos: send a list of ideas and a time, like "daily at 6 pm: 1. Why cats purr 2. How volcanoes work". I make one each day, send it here first, and YouTube posts it at that time. /schedule shows the plan.`;
 
 const CHANGE_QUESTION = (vid) =>
   "✏️ What should I change? Reply to this message, for example:\n" +

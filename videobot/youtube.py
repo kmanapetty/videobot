@@ -99,7 +99,9 @@ def _access_token(refresh_token: str) -> str:
     return data["access_token"]
 
 
-def build_metadata(title: str, description: str, hashtags: list[str]) -> dict:
+def build_metadata(title: str, description: str, hashtags: list[str], publish_at: str | None = None) -> dict:
+    """publish_at: a UTC time like "2026-12-06T12:30:00Z". The video is uploaded private and YouTube makes
+    it public at that time by itself."""
     tags = []
     for h in hashtags:
         h = h.strip().lstrip("#").replace(" ", "")
@@ -108,7 +110,7 @@ def build_metadata(title: str, description: str, hashtags: list[str]) -> dict:
     if "shorts" not in {t.lower() for t in tags}:
         tags.append("Shorts")
     desc = (description.strip() + "\n\n" + " ".join("#" + t for t in tags)).strip()
-    return {
+    meta = {
         "snippet": {
             "title": title.strip()[:100] or "Short",
             "description": desc[:4900],
@@ -121,6 +123,9 @@ def build_metadata(title: str, description: str, hashtags: list[str]) -> dict:
             "containsSyntheticMedia": True,  # AI-made pictures and voice
         },
     }
+    if publish_at:
+        meta["status"].update(privacyStatus="private", publishAt=publish_at)
+    return meta
 
 
 def upload(video: Path, metadata: dict, refresh_token: str) -> str:

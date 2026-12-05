@@ -425,7 +425,7 @@ def test_out_of_pictures_asks_before_queueing(bot, monkeypatch):
     monkeypatch.setattr(bot, "handle", lambda chat_id, text, confirmed=False: started.append(text))
     assert bot.run_queue() == 0 and len(bot.queue()) == 1
     back[0] = True
-    assert bot.run_queue() == 1 and not bot.PICTURES_OUT_FILE.exists() and started == ["why volcanoes erupt"] and bot.queue() == []
+    assert bot.run_queue() == 1 and not bot.pictures_out() and started == ["why volcanoes erupt"] and bot.queue() == []
 
 
 def test_follow_up_changes_last_video(bot, monkeypatch):

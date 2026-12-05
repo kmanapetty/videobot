@@ -25,6 +25,7 @@ import sys
 import time
 import traceback
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -64,6 +65,9 @@ Under every video:
   📥 Download, to save the full-quality file
   ✏️ Make changes, then tell me what to change, like "make scene 3 funnier", "female voice"
      or "shorter". I keep the pictures you didn't ask to change. You can also just reply to a video.
+
+🗓 Daily videos: send a list of ideas and a time, like "daily at 6 pm: 1. Why cats purr 2. ...".
+I make one each day, send it here first, and YouTube posts it at that time. /schedule shows the plan.
 
 You can still choose with #tags if you like:
   Language: #hindi #malayalam #tamil #telugu #english
@@ -306,6 +310,9 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
     if text.startswith("/youtube"):
         connect_youtube(chat_id)
         return
+    if text.startswith("/schedule"):
+        send(chat_id, schedule_text())
+        return
     if text.startswith("/videos"):
         send(chat_id, ("🎞 Your recent videos:\n" + history_text() +
                        "\n\nScroll up to a video and use its buttons, or reply to it to change it.")
@@ -317,6 +324,9 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
     from videobot.planner import plan_video
 
     plan = plan_video(text, history_text())
+    if not confirmed and plan.intent == "schedule":
+        apply_schedule(chat_id, plan)
+        return
     if not confirmed and plan.intent == "change_last" and history():
         handle_edit(chat_id, history()[0]["id"], text)
         return
@@ -373,7 +383,7 @@ def pictures_out() -> bool:
         from videobot.images import cloudflare_has_pictures
         back = cloudflare_has_pictures()
     if back:
-        PICTURES_OUT_FILE.unlink(missing_ok=True)
+        PICTURES_OUT_FILE.write_text("")  # empty, so the saved copy is replaced too
         persist()
     return not back
 
@@ -431,6 +441,152 @@ def run_queue() -> int:
     return len(ready)
 
 
+# ---- Daily videos from an idea list ----
+
+def schedule_text(intro: str = "") -> str:
+    from videobot import schedule as sch
+
+    sched, done = sch.load(STATE_DIR), sch.load_done(STATE_DIR)
+    left = sch.ideas_left(sched, done)
+    if not sched.get("ideas") and not sched.get("times"):
+        return ("🗓 No daily videos planned yet. Send me a list of ideas and a time, for example:\n"
+                "Daily videos at 6 pm:\n1. Why cats purr\n2. How volcanoes work\n3. The story of chess")
+    times = ", ".join(sch.pretty_time(t) for t in sched.get("times", []))
+    lines = [intro] if intro else []
+    if sched.get("paused"):
+        lines.append(f"⏸ Daily videos are paused. {len(left)} idea(s) waiting. Say \"start daily videos\" to continue.")
+    else:
+        lines.append(f"🗓 A video every day at {times} (India time). {len(left)} idea(s) waiting.")
+        nxt = sch.next_slots(sched, done, count=5)
+        if nxt:
+            lines.append("Coming up:\n" + "\n".join(f"• {sch.pretty(k)}: {i}" for k, i in nxt))
+        elif not left:
+            lines.append("The list is empty, so nothing is planned. Send more ideas anytime.")
+    lines.append("Each video comes here about 2 hours before it goes live, so you can watch it first. "
+                 "Send /schedule to see this again.")
+    if not YT_TOKEN_FILE.exists() or not YT_TOKEN_FILE.read_bytes().strip():
+        lines.append("⚠️ YouTube isn't connected, so I can't post them. Send /youtube once to connect.")
+    return "\n\n".join(lines)
+
+
+def apply_schedule(chat_id: int, plan) -> None:
+    from videobot import schedule as sch
+
+    sched = sch.load(STATE_DIR)
+    action = plan.schedule_action
+    ideas = [i.strip() for i in plan.ideas if i and i.strip()]
+    times = sch.clean_times(plan.times)
+    if action == "show":
+        send(chat_id, schedule_text())
+        return
+    if action == "pause":
+        sched["paused"] = True
+    elif action == "resume":
+        sched["paused"] = False
+    elif action == "clear":
+        done = sch.load_done(STATE_DIR)
+        sched["ideas"] = [i for i in sched.get("ideas", []) if i in sch.used_ideas(done)]
+    else:
+        if action == "replace":
+            done = sch.load_done(STATE_DIR)
+            sched["ideas"] = [i for i in sched.get("ideas", []) if i in sch.used_ideas(done)]
+        if action in ("add", "replace"):
+            if not ideas:
+                send(chat_id, "Which ideas should I make? Send them as a list, one per line.")
+                return
+            sched["ideas"] = sched.get("ideas", []) + [i for i in ideas if i not in sched.get("ideas", [])]
+            sched["paused"] = False
+        if times:
+            sched["times"] = times
+            sched["since"] = time.time()
+        elif action == "times":
+            send(chat_id, "What time should they go live? For example: 6 pm, or 9 am and 6 pm.")
+            return
+        if not sched.get("times"):
+            sched["times"] = ["18:00"]
+            sched["since"] = time.time()
+    sched.update(chat_id=chat_id, tz=sch.TZ)
+    sch.save(STATE_DIR, sched)
+    persist()
+    intro = {"pause": "⏸ OK, daily videos are paused.", "resume": "▶️ Daily videos are back on.",
+             "clear": "🗑 OK, I removed the ideas that weren't made yet."}.get(action, "✅ Saved!")
+    if action in ("add", "replace") and not plan.times:
+        intro += " I'll post at 6 PM India time unless you tell me another time."
+    send(chat_id, schedule_text(intro))
+
+
+def run_schedule() -> int:
+    """Makes the next scheduled video when its time is near. Runs only in the regular checks, so it never
+    slows down instant videos. Returns 1 if it made one."""
+    from videobot import schedule as sch
+    from videobot.images import PictureError
+
+    sched, done = sch.load(STATE_DIR), sch.load_done(STATE_DIR)
+    due = sch.due_slot(sched, done)
+    if not due:
+        return 0
+    key, idea = due
+    chat_id = sched["chat_id"]
+    slots = done.setdefault("slots", {})
+    slot = slots.setdefault(key, {"idea": idea, "state": "trying", "tries": 0})
+    at = sch.slot_time(key, sched.get("tz", sch.TZ))
+    print(f"Scheduled video for {key}: {idea}")
+    if pictures_out():
+        if not slot.get("told_out"):
+            slot["told_out"] = True
+            sch.save_done(STATE_DIR, done)
+            persist()
+            send(chat_id, f"🗓 Today's free pictures are used up, so the video for {sch.pretty(key)} "
+                          f"(\"{idea}\") will be made as soon as they're back.")
+        return 0
+    slot["tries"] = slot.get("tries", 0) + 1
+    sch.save_done(STATE_DIR, done)
+    persist()
+    try:
+        link, vid = make_scheduled(chat_id, idea, key, at)
+        slot.update(state="made", link=link or "", vid=vid or "", made=time.time())
+        if not sch.ideas_left(sched, done):
+            send(chat_id, "🗓 That was the last idea on your list. Send more ideas anytime and I'll keep going.")
+    except PictureError as e:
+        print(e)
+        if e.quota_used_up:
+            mark_pictures_out()
+            if not slot.get("told_out"):
+                slot["told_out"] = True
+                send(chat_id, f"🗓 Today's free pictures ran out, so the video for {sch.pretty(key)} "
+                              f"(\"{idea}\") will be made as soon as they're back.")
+        elif slot["tries"] >= sch.MAX_TRIES:
+            slot["state"] = "skipped"
+            send(chat_id, f"⚠️ I couldn't make the pictures for the {sch.pretty(key)} video (\"{idea}\"), "
+                          "so I skipped it. The next idea will be made as planned.")
+    except Exception as e:
+        traceback.print_exc()
+        if slot["tries"] >= sch.MAX_TRIES:
+            slot["state"] = "skipped"
+            send(chat_id, f"⚠️ I couldn't make the {sch.pretty(key)} video (\"{idea}\"): {str(e)[:300]}\n"
+                          "I skipped it. The next idea will be made as planned.")
+    sch.save_done(STATE_DIR, done)
+    persist()
+    return 1
+
+
+def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str | None, str | None]:
+    """Makes the video for one idea, sends it here, and uploads it to go live at its time."""
+    from videobot import schedule as sch
+    from videobot.planner import plan_video
+    from videobot.script_writer import write_script
+
+    plan = plan_video(idea, history_text())
+    req = parse_request(idea, plan)
+    n_scenes = max(6, min(14, round(req.seconds / 4.5)))
+    script = write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style,
+                          req.instructions)
+    sent = make_and_send(chat_id, req, script, intro=f"🗓 Your scheduled video for {sch.pretty(key)}.")
+    if not sent:
+        raise RuntimeError("the video was too big to send")
+    return post_to_youtube(chat_id, sent, publish_at=at), video_id_of(sent)
+
+
 def run_job(chat_id: int, job, later: dict | None = None) -> None:
     """Runs a video job and tells the user plainly if something goes wrong.
     `later` describes the request, so it can be saved for tomorrow if the free pictures run out."""
@@ -474,7 +630,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     if video.stat().st_size > MAX_UPLOAD_BYTES:
         send(chat_id, "⚠️ The video came out bigger than Telegram allows (50 MB). "
                       "Try a shorter length, like #30s.")
-        return
+        return None
     vid = projects.new_id()
     try:
         projects.save(vid, {
@@ -496,6 +652,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     send(chat_id, (intro + "\n\n" if intro else "") + f"📝 Script:\n{narration}")
     if post:
         post_to_youtube(chat_id, sent)
+    return sent
 
 
 def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> None:
@@ -590,22 +747,28 @@ def connect_youtube(chat_id: int) -> bool:
     return False
 
 
-def post_to_youtube(chat_id: int, message: dict) -> None:
+def post_to_youtube(chat_id: int, message: dict, publish_at: datetime | None = None) -> str | None:
+    """Uploads the video in this message. With publish_at (a future time) YouTube makes it public then.
+    Returns the YouTube link, or None if it couldn't post (the person has been told why)."""
     from videobot import youtube
 
     if not youtube.configured():
         send(chat_id, YT_SETUP_NEEDED)
-        return
+        return None
     refresh = youtube.load_refresh_token(YT_TOKEN_FILE, TOKEN)
     if not refresh:
-        send(chat_id, "First connect your YouTube channel: send /youtube")
-        return
+        send(chat_id, "First connect your YouTube channel: send /youtube"
+              + ("\nThen tap \"Post to YouTube\" under this video." if publish_at else ""))
+        return None
+    if publish_at and publish_at.timestamp() < time.time() + 15 * 60:
+        publish_at = None  # too close (or already past): just post it now
     video = VIDEOS.get(message.get("message_id"))
     try:
         if not video or not video.exists():
             video = download_video(message)
         title, description, hashtags = parse_caption(message.get("caption", ""))
-        meta = youtube.build_metadata(title, description, hashtags)
+        when = publish_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if publish_at else None
+        meta = youtube.build_metadata(title, description, hashtags, publish_at=when)
         send(chat_id, "📤 Posting to YouTube...")
         try:
             link = youtube.upload(video, meta, refresh)
@@ -615,20 +778,26 @@ def post_to_youtube(chat_id: int, message: dict) -> None:
             send(chat_id, "🔑 Your YouTube sign-in has expired. Google does this every 7 days while your "
                           "Google app is in \"Testing\". Let's sign in again, then I'll post this video.")
             if not connect_youtube(chat_id):
-                return
+                return None
             refresh = youtube.load_refresh_token(YT_TOKEN_FILE, TOKEN)
             link = youtube.upload(video, meta, refresh)
-        send(chat_id, f"✅ Posted to YouTube: {link}")
+        if publish_at:
+            send(chat_id, f"✅ Uploaded to YouTube. It goes live by itself at "
+                          f"{publish_at.strftime('%-I:%M %p')} India time: {link}")
+        else:
+            send(chat_id, f"✅ Posted to YouTube: {link}")
         try:
             tg("editMessageReplyMarkup", chat_id=chat_id, message_id=message["message_id"],
                reply_markup=video_keyboard(video_id_of(message), youtube_link=link))
         except Exception as e:
             print(f"Could not update the button: {e}")
+        return link
     except youtube.YouTubeError as e:
         send(chat_id, f"⚠️ {e}")
     except Exception as e:
         traceback.print_exc()
         send(chat_id, f"⚠️ Couldn't post to YouTube: {e}")
+    return None
 
 
 def download_video(message: dict) -> Path:
@@ -729,6 +898,7 @@ def main() -> None:
         print("Bot running. Press Ctrl+C to stop.")
         while True:
             run_once(time.time(), wait=50)
+    run_schedule()  # daily videos from the idea list, when one is due
     run_queue()  # videos saved for after the free pictures reset (only ones you said yes to)
     started = time.time()
     total = 0

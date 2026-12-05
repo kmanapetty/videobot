@@ -19,7 +19,7 @@ SCRIPT_LANGS = [
 
 
 class Plan(BaseModel):
-    intent: Literal["video", "change_last", "chat", "unclear"] = Field(default="video", description="video: a new video. change_last: a change to their most recent video. chat: anything else. unclear: not sure.")
+    intent: Literal["video", "change_last", "schedule", "chat", "unclear"] = Field(default="video", description="video: a new video. change_last: a change to their most recent video. schedule: daily videos made and posted automatically. chat: anything else. unclear: not sure.")
     reply: str = Field(default="", description="For chat or unclear: a short, friendly reply to send them. Empty for video.")
     topic: str = Field(description="Just the subject of the video as a short title (under 8 words), with the person's instructions and typos removed.")
     instructions: str = Field(default="", description="Any other wishes about the content, in English (for example: only true facts; ask viewers to like and comment). Empty if none.")
@@ -27,6 +27,10 @@ class Plan(BaseModel):
     gender: Literal["male", "female"] = Field(description="Narrator voice that suits the topic.")
     style: Style = Field(description="Picture style that suits the topic.")
     seconds: int = Field(description="Length in seconds, 30 to 60.")
+    schedule_action: Literal["add", "replace", "times", "show", "pause", "resume", "clear"] = Field(
+        default="add", description="For schedule only: what to do with the daily videos plan.")
+    ideas: list[str] = Field(default_factory=list, description="For schedule only: the video ideas they listed, one per item, in their words (with any per-idea wishes kept).")
+    times: list[str] = Field(default_factory=list, description="For schedule only: posting times they asked for, as 24-hour India times like \"18:00\". Empty if they didn't say.")
 
 
 def _guess_language(text: str) -> str:
@@ -53,6 +57,15 @@ First decide "intent":
   "make a video on the moon landing").
 - change_last: they want their most recent video redone or changed, without naming a new topic. For example
   "create in hindi", "make it shorter", "use a female voice", "redo it with more facts", "funnier ending".
+- schedule: they want videos made and posted automatically on future days. For example a list of ideas
+  "for the coming days" or "one per day", "post every day at 6 pm", "change the posting time to 9 am",
+  "show my schedule", "stop the daily videos", "start them again", "delete the idea list".
+  Fill "schedule_action": add (add ideas to the list; also when they give ideas and a time together),
+  replace (replace the whole list with new ideas), times (only change the posting times), show, pause,
+  resume, clear (delete the ideas not made yet). Fill "ideas" with each idea as its own item, keeping any
+  wishes for that idea (like a language) with it. Fill "times" with 24-hour India times ("6 pm" -> "18:00",
+  "9 and 6" -> "09:00", "18:00"), or leave it empty if they didn't say. A single topic with no mention of
+  later days or a schedule is a "video", not a schedule.
 - chat: anything else, such as hello, thanks, "ok", "tapped", a question about the bot, or a question about
   their earlier videos. Write "reply": a short, friendly, helpful answer in their language (2 or 3 sentences).
   Use the list of recent videos to answer questions about them. If useful, remind them that under each video
