@@ -205,6 +205,7 @@ def recent(limit: int = 5) -> list[str]:
         files = sorted(folder.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True) if folder.exists() else []
         return [f.stem for f in files[:limit]]
     rel, _, _ = _find_asset("")
-    assets = [a for a in rel.get("assets", []) if not a["name"].startswith(("bot-", "selftest"))]
+    assets = [a for a in rel.get("assets", []) if a["name"].endswith(".zip")
+              and not a["name"].startswith(("bot-", "selftest"))]
     assets.sort(key=lambda a: a["created_at"], reverse=True)
     return [a["name"].removesuffix(".zip") for a in assets[:limit]]

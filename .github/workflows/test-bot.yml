@@ -17,7 +17,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     steps:
@@ -121,3 +121,34 @@ jobs:
           assert p.intent == "video", p
           print("A single topic is still an instant video: OK")
           PY
+
+      # When Cloudflare's free pictures are used up, the free backup (Pollinations) makes them.
+      # Makes a real 6-scene video with it, as the bot would, and keeps it for checking (not sent anywhere).
+      # Takes about 10 minutes, so it only runs when started by hand (Actions tab, Run workflow).
+      - name: Real video with the backup pictures
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python - <<'PY'
+          import time
+          from videobot import images
+          from videobot.pipeline import make_video
+          images.use_backup()
+          rows = [["Your brain hides a blind spot in your vision right now.", "a giant cartoon eye looking at the viewer"],
+                  ["Each eye has a spot with no light sensors at all.", "close-up of a cartoon eye with a dark spot on the retina"],
+                  ["So why don't you see a hole? Your brain paints it in.", "a cartoon brain holding a paintbrush, painting a picture"],
+                  ["It guesses what should be there from the colours around it.", "a cartoon brain comparing colour swatches"],
+                  ["Close one eye and you can find it with a simple dot test.", "a person covering one eye, looking at a dot on paper"],
+                  ["Follow for more brain tricks!", "a happy cartoon brain waving goodbye"]]
+          t = time.time()
+          out = make_video(rows, "Your blind spot", "Cartoon", "English (US) - Andrew, male",
+                           images.CLOUDFLARE, "720p (faster)", strict=True)
+          print(out, out.stat().st_size, "bytes in", int(time.time() - t), "s")
+          assert out.stat().st_size > 300_000
+          import shutil; shutil.copy(out, "backup-test.mp4")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: backup-test-video
+          path: backup-test.mp4
+          if-no-files-found: ignore

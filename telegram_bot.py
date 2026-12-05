@@ -341,10 +341,11 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
                                          "Send /videos to see your recent videos.")
         return
     req = parse_request(text, plan)
+    backup = backup_pictures()
     send(chat_id, f"🎬 Making your video: {req.topic}\n"
                   f"Voice: {req.voice} · Style: {req.style} · About {req.seconds}s"
                   + (f"\nYour wishes: {req.instructions}" if req.instructions else "")
-                  + "\nIt'll be here in about 5 minutes.")
+                  + (BACKUP_NOTE if backup else "\nIt'll be here in about 5 minutes."))
     from videobot.script_writer import write_script
 
     def job():
@@ -355,14 +356,24 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         print(f"Script written by {LAST_WRITER[0]}: {script.title}")
         make_and_send(chat_id, req, script, post=req.post)
 
-    if pictures_out():  # say so straight away instead of failing after minutes
-        save_for_later(chat_id, {"kind": "video", "text": text})
-        return
     run_job(chat_id, job, later={"kind": "video", "text": text})
 
 
 def today() -> str:
     return time.strftime("%Y-%m-%d", time.gmtime())
+
+
+BACKUP_NOTE = ("\nToday's free Cloudflare pictures are used up, so I'm using a slower free backup for the "
+               "pictures. It'll be here in about 15 minutes.")
+
+
+def backup_pictures() -> bool:
+    """If Cloudflare's free pictures are used up, switch this run to the free backup service."""
+    if pictures_out():
+        from videobot.images import use_backup
+        use_backup()
+        return True
+    return False
 
 
 def mark_pictures_out() -> None:
@@ -395,8 +406,8 @@ def queue() -> list[dict]:
         return []
 
 
-QUEUE_QUESTION = ("📅 Today's free pictures are used up. They usually come back within a day. "
-                  "Should I make this automatically as soon as they're back?\n")
+QUEUE_QUESTION = ("📅 Today's free pictures are used up, and the backup picture service is busy too. "
+                  "Should I make this automatically as soon as pictures are back?\n")
 
 
 def save_for_later(chat_id: int, later: dict) -> None:
@@ -531,14 +542,7 @@ def run_schedule() -> int:
     slot = slots.setdefault(key, {"idea": idea, "state": "trying", "tries": 0})
     at = sch.slot_time(key, sched.get("tz", sch.TZ))
     print(f"Scheduled video for {key}: {idea}")
-    if pictures_out():
-        if not slot.get("told_out"):
-            slot["told_out"] = True
-            sch.save_done(STATE_DIR, done)
-            persist()
-            send(chat_id, f"🗓 Today's free pictures are used up, so the video for {sch.pretty(key)} "
-                          f"(\"{idea}\") will be made as soon as they're back.")
-        return 0
+    backup_pictures()  # if Cloudflare is out, the slower free backup makes the pictures
     slot["tries"] = slot.get("tries", 0) + 1
     sch.save_done(STATE_DIR, done)
     persist()
@@ -553,7 +557,7 @@ def run_schedule() -> int:
             mark_pictures_out()
             if not slot.get("told_out"):
                 slot["told_out"] = True
-                send(chat_id, f"🗓 Today's free pictures ran out, so the video for {sch.pretty(key)} "
+                send(chat_id, f"🗓 Today's free pictures ran out and the backup is busy, so the video for {sch.pretty(key)} "
                               f"(\"{idea}\") will be made as soon as they're back.")
         elif slot["tries"] >= sch.MAX_TRIES:
             slot["state"] = "skipped"
@@ -593,10 +597,6 @@ def run_job(chat_id: int, job, later: dict | None = None) -> None:
     from videobot.images import PictureError
     from videobot.script_writer import ScriptError
 
-    # A new video needs new pictures; a change often reuses them all, so it is simply tried.
-    if later and later.get("kind") == "video" and pictures_out():
-        save_for_later(chat_id, later)
-        return
     try:
         job()
     except PictureError as e:

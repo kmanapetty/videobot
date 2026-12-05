@@ -119,14 +119,24 @@ def test_idea_list_message_then_daily_video(bot, monkeypatch):
     assert bot.run_schedule() == 0  # not made twice
 
 
-def test_scheduled_video_waits_when_pictures_are_used_up(bot, monkeypatch):
+def test_scheduled_video_uses_backup_then_waits_if_backup_fails(bot, monkeypatch):
+    from videobot import images
     sch.save(bot.STATE_DIR, {"ideas": ["cats"], "times": ["18:00"], "since": 0, "chat_id": 1})
     now = ts("2026-12-06 16:00")
     real_due = sch.due_slot
     monkeypatch.setattr(sch, "due_slot", lambda s, d, n=None: real_due(s, d, now))
     monkeypatch.setattr(bot, "pictures_out", lambda: True)
-    assert bot.run_schedule() == 0 and bot.run_schedule() == 0
-    assert sum("used up" in m for m in bot.SENT) == 1  # told once, not every half hour
+    monkeypatch.setattr(images, "CF_OUT", [False])
+
+    def busy(*a):
+        assert images.cloudflare_out()  # switched to the backup
+        e = images.PictureError("busy")
+        e.quota_used_up = True
+        raise e
+    monkeypatch.setattr(bot, "make_scheduled", busy)
+    assert bot.run_schedule() == 1 and bot.run_schedule() == 1
+    assert sum("used up" in m or "ran out" in m for m in bot.SENT) == 1  # told once, not every half hour
+    assert sch.load_done(bot.STATE_DIR)["slots"]["2026-12-06 18:00"]["state"] == "trying"
 
 
 def test_make_scheduled_uploads_for_its_time(bot, monkeypatch):

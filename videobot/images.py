@@ -51,6 +51,18 @@ CF_MODELS = [
 ]
 
 
+CF_OUT = [False]  # set once Cloudflare says today's free pictures are used up, so it isn't asked again
+
+
+def use_backup(on: bool = True) -> None:
+    """Skip Cloudflare for the rest of this run and use the free backup service instead."""
+    CF_OUT[0] = on
+
+
+def cloudflare_out() -> bool:
+    return CF_OUT[0]
+
+
 class QuotaUsedUp(RuntimeError):
     """Cloudflare's free daily allowance is used up. Cloudflare says it resets at midnight UTC, but in
     practice it often comes back only about a day after it ran out, so the bot checks instead of guessing."""
@@ -90,6 +102,7 @@ def _cloudflare(prompt: str, seed: int) -> Image.Image:
         try:
             return _cloudflare_model(model, prompt)
         except QuotaUsedUp:
+            CF_OUT[0] = True
             raise
         except RuntimeError as e:
             errors.append(str(e))
@@ -158,22 +171,37 @@ def _pollinations(prompt: str, seed: int, log=print) -> Image.Image:
         + urllib.parse.quote(prompt[:900])
         + f"?width={w}&height={h}&seed={seed}"
     )
-    for attempt in range(6):
+    last = ""
+    for attempt in range(8):
         wait = 46 - (time.time() - _last_pollinations_call)
         if wait > 0:
             log(f"Waiting {int(wait)}s for the next free Pollinations picture...")
             time.sleep(wait)
         _last_pollinations_call = time.time()
-        r = requests.get(url, timeout=180)
+        try:
+            r = requests.get(url, timeout=180)
+        except requests.RequestException as e:
+            last = str(e)[:100]
+            continue
         ctype = r.headers.get("content-type", "")
         if r.status_code == 200 and ctype.startswith("image/"):
-            return Image.open(io.BytesIO(r.content)).convert("RGB")
+            return _without_logo(Image.open(io.BytesIO(r.content)).convert("RGB"))
+        last = f"Pollinations answered {r.status_code}"
         if r.status_code in (402, 429):
             retry = int(float(r.headers.get("Retry-After", "46") or 46))
             _last_pollinations_call = time.time() + max(0, retry - 46)
             continue
-        raise RuntimeError(f"Pollinations answered {r.status_code}")
-    raise RuntimeError("Pollinations is busy. Try again later or use another picture source.")
+        if r.status_code >= 500:  # busy for a moment: wait and try again
+            continue
+        raise RuntimeError(last)
+    raise RuntimeError(f"Pollinations is busy ({last}). Try again later.")
+
+
+def _without_logo(img: Image.Image) -> Image.Image:
+    """Free Pollinations pictures have a small logo in the bottom corner. Trim the bottom strip and
+    scale back up, so the logo is gone and the picture keeps its size."""
+    w, h = img.size
+    return img.crop((0, 0, w, int(h * 0.92))).resize((w, h), Image.LANCZOS)
 
 
 def placeholder(style: str, index: int, size=(720, 1280)) -> Image.Image:
@@ -204,7 +232,7 @@ class PictureError(RuntimeError):
 def available_providers() -> list[str]:
     """AI picture services that can be used right now, best first."""
     out = []
-    if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN:
+    if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN and not CF_OUT[0]:
         out.append(CLOUDFLARE)
     if config.HF_TOKEN:
         out.append(HF)
@@ -239,7 +267,7 @@ def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Pa
         errors = []
         quota = False
         for p in order:
-            if p == PLACEHOLDER:
+            if p == PLACEHOLDER or (p == CLOUDFLARE and CF_OUT[0]):
                 continue
             try:
                 img = _generate(p, prompt, style, seed + index, index, log=log)
@@ -252,7 +280,7 @@ def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Pa
                 quota = quota or isinstance(e, QuotaUsedUp)
                 log(f"Scene {index + 1}: {p} failed ({e}).")
         err = PictureError("Couldn't make the pictures. " + " | ".join(errors[-3:]))
-        err.quota_used_up = quota
+        err.quota_used_up = quota or CF_OUT[0]
         raise err
     note = "ok"
     try:
