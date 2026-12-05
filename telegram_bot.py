@@ -243,12 +243,13 @@ CONFIRM_PREFIX = "🤔 Should I make a video about this?\n"
 
 
 def with_character(visual: str, character: str) -> str:
-    """Makes sure every picture prompt describes the main character the same way."""
+    """Makes sure every picture prompt describes the main character the same way. The scene comes first,
+    because picture makers draw what comes first most faithfully; the character's look follows briefly."""
     character = (character or "").strip().rstrip(".")
     if not character:
         return visual
     key = " ".join(character.lower().split()[:4])
-    return visual if key in visual.lower() else f"{character}: {visual}"
+    return visual if key in visual.lower() else f"{visual.rstrip('.')}. The main character is {character}"
 
 
 def caption_for(script) -> str:
@@ -664,6 +665,26 @@ def run_job(chat_id: int, job, later: dict | None = None) -> None:
         send(chat_id, f"⚠️ Sorry, something went wrong making the video: {e}\nPlease try again.")
 
 
+def video_frames(video: Path, count: int = 4) -> list[Path]:
+    """A few small stills from the finished video, saved with it so the result can be checked later."""
+    try:
+        from moviepy import VideoFileClip
+        from PIL import Image
+
+        clip = VideoFileClip(str(video))
+        out = []
+        for k in range(count):
+            t = clip.duration * (k + 0.5) / count
+            path = video.with_name(f"frame_{video.stem[-12:]}_{k}.jpg")
+            Image.fromarray(clip.get_frame(t)).resize((360, 640)).save(path, quality=80)
+            out.append(path)
+        clip.close()
+        return out
+    except Exception as e:
+        print(f"Could not keep stills from the video: {e}")
+        return []
+
+
 def make_and_send(chat_id: int, req: Request, script, post: bool = False,
                   reuse: dict | None = None, intro: str = "") -> None:
     """Turns a script into a video, saves it so it can be changed later, and sends it with its buttons."""
@@ -691,7 +712,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
             "topic": req.topic, "instructions": req.instructions, "voice": req.voice, "style": req.style, "seconds": req.seconds,
             "script": script.model_dump(),
             "pictures": [[reuse_key(req.style, row[1]), path.name] for row, path in zip(rows, used)],
-        }, used)
+        }, used, frames=video_frames(video))
     except Exception as e:
         print(f"Could not save the video for later changes: {e}")
         vid = None

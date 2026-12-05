@@ -105,6 +105,8 @@ def build_metadata(title: str, description: str, hashtags: list[str], publish_at
     tags = []
     for h in hashtags:
         h = h.strip().lstrip("#").replace(" ", "")
+        if any(app in h.lower() for app in ("tiktok", "instagram", "reels", "fyp")):
+            continue  # hashtags about other apps don't belong on YouTube
         if h and h.lower() not in {t.lower() for t in tags}:
             tags.append(h)
     if "shorts" not in {t.lower() for t in tags}:

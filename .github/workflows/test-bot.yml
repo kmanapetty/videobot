@@ -45,6 +45,10 @@ jobs:
           size = out.stat().st_size
           print(out, size, "bytes")
           assert size > 50_000
+          import telegram_bot
+          frames = telegram_bot.video_frames(out)
+          assert len(frames) == 4 and all(f.stat().st_size > 2000 for f in frames)
+          print("Kept 4 stills from the video: OK")
           PY
 
       - name: Every voice mood can be spoken (free Microsoft voices, with speed and pitch)
@@ -138,6 +142,11 @@ jobs:
           from videobot.script_writer import write_script
           sc = write_script("Your brain hides a blind spot", 30, 6, "English", "Minimal")
           print("Script mood:", sc.mood)
+          print("Character:", sc.character)
+          for scene in sc.scenes[:3]:
+              print("Visual:", scene.visual)
+          assert not any(w in sc.character.lower() for w in ("sneaker", "shoe", "hat", "scarf")), sc.character
+          assert "brain" in sc.character.lower(), "the topic itself should be the character"
           assert sc.mood in ("warm", "energetic", "playful", "calm", "mysterious", "dramatic")
           p = planner.plan_video("why octopuses are so smart")
           assert p.gender == "female" or p.voice_asked is False, p

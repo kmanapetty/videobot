@@ -152,7 +152,7 @@ def test_youtube_button_press_without_setup(bot, monkeypatch):
 
 
 def test_character_added_to_pictures(bot):
-    assert bot.with_character("sitting on a roof", "a sleepy orange cat") == "a sleepy orange cat: sitting on a roof"
+    assert bot.with_character("sitting on a roof", "a sleepy orange cat") == "sitting on a roof. The main character is a sleepy orange cat"
     assert bot.with_character("A sleepy orange cat jumps", "a sleepy orange cat") == "A sleepy orange cat jumps"
     assert bot.with_character("x", "") == "x"
 
@@ -491,3 +491,14 @@ def test_female_by_default_and_mood_sets_the_voice(bot):
     assert delivery("energetic", "Hindi - Swara, female", False) == ("Hindi - Swara, female", "+8%", "+2Hz")
     assert delivery("energetic", "English (US) - Andrew, male", True)[0] == "English (US) - Andrew, male"
     assert bot.parse_request("Why cats purr #male").voice_fixed
+
+
+def test_picture_prompt_puts_the_scene_first(bot):
+    p = bot.with_character("A brain lifts a heavy dumbbell in a gym", "a cute pink cartoon brain with big eyes")
+    assert p.startswith("A brain lifts") and p.endswith("a cute pink cartoon brain with big eyes")
+
+
+def test_no_other_app_hashtags_on_youtube():
+    from videobot import youtube
+    tags = youtube.build_metadata("T", "D", ["brain", "learnontiktok", "InstagramReels", "science"])["snippet"]["tags"]
+    assert tags == ["brain", "science", "Shorts"]

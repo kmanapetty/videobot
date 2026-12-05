@@ -54,9 +54,12 @@ Write a voiceover of about {words} words in total (about {seconds} seconds read 
 {n_scenes} scenes. Short scenes keep the video moving, so each scene is only 1 or 2 short spoken sentences.
 
 Story rules:
-- Pick ONE main character who lives the story: a person, an animal, or a thing brought to life
-  (for example, a water drop on its journey, a curious kid, a brave ant). Give them a fixed look and put it in
-  "character" (English, one line, for example "a curious red fox cub with a blue scarf").
+- Pick ONE main character who lives the story. If the topic is a thing (the brain, a volcano, sticky tape,
+  the moon), that thing itself, brought to life, is the character, so the topic is on screen in every scene.
+  Otherwise a person or an animal that the topic is about. Do not invent a separate mascot.
+  Put its fixed look in "character": English, 6 to 12 words, simple shape and colours only, for example
+  "a cute pink cartoon brain with big round eyes". No shoes, clothes, hats or other accessories unless the
+  story needs them, because picture makers draw those instead of the scene.
 - Scene 1 is the hook: a shocking fact, a bold claim or a burning question, said in under 10 words, that makes
   people stop scrolling. Put that sentence in "hook" too.
 - Then a story arc: the character faces a problem or a mystery, things escalate with concrete, surprising
@@ -68,14 +71,16 @@ Story rules:
   no stage directions, no speaker labels.
 
 Picture rules ("visual", ALWAYS in English, one sentence):
-- Every visual shows the main character, described with the SAME look each time, DOING something specific
-  (running, gasping, pointing, climbing, holding something), with a clear emotion on their face.
+- Start each visual with what happens and where (the action and the setting), then the main character with
+  the SAME short look each time, DOING one specific thing (running, gasping, pointing, climbing, holding
+  something) with a clear emotion. Keep it to one simple idea a picture can show; no small details.
 - Change the place and camera shot from scene to scene (close-up, wide shot, low angle, from above) so the
   video feels like a moving story.
 - The art style will be "{style}", so do not describe a different art style. No text, letters or logos.
 
 Also write a catchy "title" (under 70 characters), a YouTube "description" (2 or 3 short sentences, same
-language as the narration) and 5 to 8 "hashtags" people really search for (without the # sign).
+language as the narration) and 5 to 8 YouTube "hashtags" people really search for (without the # sign;
+never name other apps such as TikTok, Instagram or Reels).
 """
 
 
