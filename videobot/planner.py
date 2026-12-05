@@ -24,7 +24,8 @@ class Plan(BaseModel):
     topic: str = Field(description="Just the subject of the video as a short title (under 8 words), with the person's instructions and typos removed.")
     instructions: str = Field(default="", description="Any other wishes about the content, in English (for example: only true facts; ask viewers to like and comment). Empty if none.")
     language: Language = Field(description="Language of the video.")
-    gender: Literal["male", "female"] = Field(description="Narrator voice that suits the topic.")
+    gender: Literal["male", "female"] = Field(description="Narrator voice: female unless they asked for a male voice.")
+    voice_asked: bool = Field(default=False, description="True only if they asked for a particular voice (male, female, a named voice).")
     style: Style = Field(description="Picture style that suits the topic.")
     seconds: int = Field(description="Length in seconds, 30 to 60.")
     schedule_action: Literal["add", "replace", "times", "show", "pause", "resume", "clear"] = Field(
@@ -88,8 +89,8 @@ For chat and unclear, still fill the other fields with simple defaults.
 If it is a video, decide the settings:
 - language: the language the person asked for. If they didn't ask, use the language the message is
   written in (Hinglish or romanised Hindi counts as Hindi). Only English, Hindi, Malayalam, Tamil, Telugu.
-- gender: the narrator voice that fits best (for example, calm female for wellness, energetic male for sports).
-  Use what they asked for if they said.
+- gender: female, unless they asked for a male voice. Set "voice_asked" to true only if they asked for a
+  particular voice.
 - style: Cartoon (fun facts, kids, animals, everyday topics), Anime-like (stories, drama, action, myths),
   Minimal (tips, money, productivity, psychology), Whiteboard (how things work, science, explainers),
   3D (technology, space, products, futuristic). Use what they asked for if they said.

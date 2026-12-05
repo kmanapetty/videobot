@@ -26,8 +26,8 @@ def bot(tmp_path, monkeypatch):
 def test_parse_defaults(bot):
     r = bot.parse_request("Why octopuses are so smart")
     assert r.topic == "Why octopuses are so smart"
-    assert r.voice == "English (US) - Andrew, male"
-    assert r.style == "Cartoon" and r.seconds == 45
+    assert r.voice == "English (US) - Emma, female"  # female unless they ask otherwise
+    assert r.style == "Cartoon" and r.seconds == 45 and not r.voice_fixed
 
 
 def test_parse_tags(bot):
@@ -486,3 +486,17 @@ def test_try_again_redoes_the_last_request_not_the_last_video(bot, monkeypatch):
     bot.handle(111, "try again")
     assert edits == [] and made == ["Your brain is tricking you", "Your brain is tricking you"]
     assert bot.last_request()["done"] is True
+
+
+def test_female_by_default_and_mood_sets_the_voice(bot):
+    from videobot.planner import Plan
+    from videobot.voices import delivery
+    plan = Plan(topic="Football", language="English", gender="male", style="3D", seconds=40)
+    assert bot.parse_request("football facts", plan).voice.endswith("female")  # model guessed male, not asked
+    asked = Plan(topic="Football", language="English", gender="male", voice_asked=True, style="3D", seconds=40)
+    r = bot.parse_request("football facts with a male voice", asked)
+    assert r.voice.endswith("male") and not r.voice.endswith("female") and r.voice_fixed
+    assert delivery("mysterious", "English (US) - Emma, female", False) == ("English (US) - Aria, female", "-8%", "-3Hz")
+    assert delivery("energetic", "Hindi - Swara, female", False) == ("Hindi - Swara, female", "+8%", "+2Hz")
+    assert delivery("energetic", "English (US) - Andrew, male", True)[0] == "English (US) - Andrew, male"
+    assert bot.parse_request("Why cats purr #male").voice_fixed

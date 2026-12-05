@@ -47,6 +47,20 @@ jobs:
           assert size > 50_000
           PY
 
+      - name: Every voice mood can be spoken (free Microsoft voices, with speed and pitch)
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from videobot.voice import speak_scene
+          from videobot.voices import MOODS, voice_id
+          for mood, (rate, pitch, female, male) in MOODS.items():
+              for label in (female, male):
+                  s = speak_scene("Did you know your brain fills in a hole in your vision?", voice_id(label),
+                                  Path(f"/tmp/{mood}_{label[-6:].strip()}.mp3"), rate=rate, pitch=pitch)
+                  print(f"{mood:10} {label:32} {rate:>4} {pitch:>5} {s.duration:.2f}s {len(s.words)} words")
+                  assert s.duration > 1 and s.words
+          PY
+
       # Live checks with the real services (skipped when the secrets aren't available).
       - name: Real picture from Cloudflare, and saving a video for "Make changes"
         env:
@@ -121,7 +135,12 @@ jobs:
                                  'a new video: "your brain is tricking you" (it did NOT finish)')
           assert p.intent == "retry", p
           print("'Try that again' redoes the last request: OK")
+          from videobot.script_writer import write_script
+          sc = write_script("Your brain hides a blind spot", 30, 6, "English", "Minimal")
+          print("Script mood:", sc.mood)
+          assert sc.mood in ("warm", "energetic", "playful", "calm", "mysterious", "dramatic")
           p = planner.plan_video("why octopuses are so smart")
+          assert p.gender == "female" or p.voice_asked is False, p
           assert p.intent == "video", p
           print("A single topic is still an instant video: OK")
           PY

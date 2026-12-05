@@ -100,6 +100,7 @@ class Request:
     seconds: int = 45
     post: bool = False
     instructions: str = ""
+    voice_fixed: bool = False  # they chose the voice, so the script's mood doesn't change it
 
 
 def pick_voice(language: str, gender: str | None, avoid: str | None = None) -> str:
@@ -130,9 +131,11 @@ def parse_request(text: str, plan=None) -> Request:
     if not language:
         language = next((lang for pattern, lang in SCRIPT_LANGS if re.search(pattern, topic)), "english")
     gender = "female" if "female" in tags else ("male" if "male" in tags else None)
-    if not gender and plan is not None:
+    req.voice_fixed = bool(gender)
+    if not gender and plan is not None and getattr(plan, "voice_asked", False):
         gender = plan.gender
-    req.voice = pick_voice(language, gender)
+        req.voice_fixed = True
+    req.voice = pick_voice(language, gender or "female")  # a female voice unless they ask otherwise
     if plan is not None:
         req.style, req.seconds = plan.style, plan.seconds
     for t in tags:
@@ -664,10 +667,16 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     from videobot.images import default_provider
     from videobot.pipeline import make_video, reuse_key
 
+    from videobot.voices import delivery
+
     rows = [[s.narration, with_character(s.visual, script.character)] for s in script.scenes]
     used: list[Path] = []
+    # The voice's speed and pitch (and, for English, which voice) follow the script's mood.
+    req.voice, rate, pitch = delivery(getattr(script, "mood", ""), req.voice, req.voice_fixed)
+    print(f"Voice: {req.voice}, mood {getattr(script, 'mood', '?')}, speed {rate}, pitch {pitch}")
     video = make_video(rows, script.title, req.style, req.voice, default_provider(),
-                       "720p (faster)", log=print, strict=True, reuse=reuse, used=used)
+                       "720p (faster)", speed=rate, pitch=pitch, log=print, strict=True, reuse=reuse,
+                       used=used)
     if video.stat().st_size > MAX_UPLOAD_BYTES:
         send(chat_id, "⚠️ The video came out bigger than Telegram allows (50 MB). "
                       "Try a shorter length, like #30s.")
@@ -733,7 +742,7 @@ def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> 
         edited = edit_video(current, request)
         print(f"Changes made by {LAST_EDITOR[0]}: {edited.summary}")
         new_voice = pick_voice(edited.language, edited.gender, avoid=voice if edited.other_voice else None)
-        req = Request(topic=data.get("topic", script.title), voice=new_voice,
+        req = Request(topic=data.get("topic", script.title), voice=new_voice, voice_fixed=True,
                       style=edited.style, seconds=edited.seconds, instructions=data.get("instructions", ""))
         reuse = {key: Path(path) for (key, _), path in zip(data.get("pictures", []), data["image_paths"])}
         keys = [reuse_key(req.style, with_character(s.visual, edited.script.character))
