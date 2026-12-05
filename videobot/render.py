@@ -290,6 +290,8 @@ def transition(kind: str, old: Image.Image, new: Image.Image, p: float) -> Image
 
 
 def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), progress=None) -> Path:
+    from . import config
+    lively = config.MOTION == "lively"
     from moviepy import AudioFileClip, CompositeAudioClip, VideoClip
 
     w, h = size
@@ -313,8 +315,8 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
     layers2 = [Layers(b2, sc.cutout2, "pop") if b2 is not None and sc.cutout2 is not None else None
                for b2, sc in zip(bases2, scenes)]
     sparkles = Sparkles(w, h) if any(layers) else None
-    louds = [loudness(sc.spoken.audio_path) for sc in scenes]
-    hops = [emphasis_times(sc.spoken.words) for sc in scenes]
+    louds = [loudness(sc.spoken.audio_path) if lively else np.zeros(1) for sc in scenes]
+    hops = [emphasis_times(sc.spoken.words) if lively else [] for sc in scenes]
     captions = CaptionTrack(all_words, w)
     caption_y = int(h * 0.62)
 
@@ -329,7 +331,11 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
         elif bases2[i] is not None:
             length = sc.cut
         p = shot_since / (length + FADE)
-        box = _handheld(_crop_box(motion, p, bw, bh, w, h), t, shot_since, bw, bh)
+        box = _crop_box(motion, p, bw, bh, w, h)
+        if not lively:
+            return layer.frame(box, shot_since, w, h) if layer is not None else \
+                base.resize((w, h), Image.BILINEAR, box=box)
+        box = _handheld(box, t, shot_since, bw, bh)
         if layer is not None:
             env = louds[i]
             k = int(since * 50)
@@ -349,7 +355,8 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
         frame = scene_frame(i, t)
         since = t - scenes[i].start
         if i > 0 and since < FADE:
-            frame = transition(TRANSITIONS[i % len(TRANSITIONS)], scene_frame(i - 1, t), frame, since / FADE)
+            kind = TRANSITIONS[i % len(TRANSITIONS)] if lively else "fade"
+            frame = transition(kind, scene_frame(i - 1, t), frame, since / FADE)
         if sparkles is not None:
             frame = sparkles.draw(frame, t)
         cap = captions.image_at(t)

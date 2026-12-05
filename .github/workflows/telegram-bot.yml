@@ -37,6 +37,7 @@ jobs:
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
       YOUTUBE_PRIVACY: ${{ secrets.YOUTUBE_PRIVACY }}
       VIDEOBOT_LAYERS: ${{ secrets.VIDEOBOT_LAYERS }}
+      VIDEOBOT_MOTION: ${{ secrets.VIDEOBOT_MOTION }}
       BOT_STATE_DIR: .bot
       BOT_UPDATE: ${{ inputs.update }}
       BOT_STORE_TOKEN: ${{ github.token }}

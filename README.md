@@ -83,7 +83,7 @@ Every day, about 2 hours before that time, the bot makes the next idea, sends it
 If Google signs you out (every 7 days unless you did **Publish app** above), the bot still sends you the video and asks you to send `/youtube`; then tap **Post to YouTube** under it.
 
 **Good to know**
-- Pictures move: the main subject is cut out and gently moves in front of the background, with a pop-in at each scene. To turn this off, add a secret `VIDEOBOT_LAYERS` set to `0`.
+- Pictures move: the main subject is cut out and gently moves in front of the background, with a pop-in at each scene. To turn this off, add a secret `VIDEOBOT_LAYERS` set to `0`. For a bouncier style (characters bounce and hop, shaky camera, whip and flash cuts), add a secret `VIDEOBOT_MOTION` set to `lively`.
 - After a video, the bot keeps listening for 5 minutes, so tapping **Post to YouTube** right away is handled straight away.
 - Without instant replies, it's not instant: GitHub checks for new messages on a schedule (every 30 minutes, sometimes a bit later), then the video takes a few minutes. To check right away, open the **Actions** tab, choose **Telegram bot**, and click **Run workflow**.
 - The schedule lives in `.github/workflows/telegram-bot.yml`.
