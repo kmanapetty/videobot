@@ -8,11 +8,14 @@ pytest.importorskip("moviepy")
 pytest.importorskip("rembg")
 
 
-def test_moving_layers_video(tmp_path: Path):
+@pytest.mark.parametrize("motion", ["classic", "lively"])
+def test_moving_layers_video(tmp_path: Path, monkeypatch, motion):
     import imageio_ffmpeg
     from PIL import Image, ImageDraw
 
+    from videobot import config
     from videobot.layers import cut_subject
+    monkeypatch.setattr(config, "MOTION", motion)
     from videobot.render import SceneClip, render_video
     from videobot.voice import SpokenScene, Word
 
@@ -30,7 +33,8 @@ def test_moving_layers_video(tmp_path: Path):
     cut = cut_subject(pic)
     assert cut is not None, "the main subject should be found"
     clip = SceneClip(image=pic, spoken=SpokenScene(audio, 2.0, [Word("Hello", 0.1, 0.6)]), cutout=cut)
-    out = render_video([clip], tmp_path / "v.mp4")
+    clip2 = SceneClip(image=pic, spoken=SpokenScene(audio, 2.0, [Word("Wonderful!", 0.1, 0.6)]), cutout=cut)
+    out = render_video([clip, clip2], tmp_path / "v.mp4")
     assert out.stat().st_size > 20_000
 
 

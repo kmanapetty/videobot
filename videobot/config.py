@@ -33,3 +33,6 @@ CLOUDFLARE_IMAGE_MODEL = get("CLOUDFLARE_IMAGE_MODEL")  # empty: FLUX.2 klein, t
 LAYERS = get("VIDEOBOT_LAYERS", "1") not in ("0", "false", "no", "off")
 # Longer scenes get a second camera shot (close-up or wide), like a real cartoon cuts between angles.
 SECOND_SHOTS = get("VIDEOBOT_SECOND_SHOTS", "1") not in ("0", "false", "no", "off")
+# "classic": the calm style of the sticky-tape video (gentle camera moves, characters slide in, soft fades).
+# "lively": the bouncier style (talking/hopping characters, handheld camera, whip and flash cuts, second shots).
+MOTION = get("VIDEOBOT_MOTION", "classic").strip().lower()

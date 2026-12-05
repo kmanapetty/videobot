@@ -150,7 +150,7 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
     clips = [SceneClip(image=images[i], spoken=spoken[i]) for i in keep]
 
     from .images import cloudflare_out
-    if config.SECOND_SHOTS and provider != PLACEHOLDER and not cloudflare_out():  # backup pictures are slow
+    if config.SECOND_SHOTS and config.MOTION == "lively" and provider != PLACEHOLDER and not cloudflare_out():  # backup pictures are slow
         add_second_shots(clips, [scenes[i][1] for i in keep], style, provider, seed, log)
 
     if config.LAYERS:
