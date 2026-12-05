@@ -19,7 +19,7 @@ SCRIPT_LANGS = [
 
 
 class Plan(BaseModel):
-    intent: Literal["video", "change_last", "schedule", "chat", "unclear"] = Field(default="video", description="video: a new video. change_last: a change to their most recent video. schedule: daily videos made and posted automatically. chat: anything else. unclear: not sure.")
+    intent: Literal["video", "change_last", "retry", "schedule", "chat", "unclear"] = Field(default="video", description="video: a new video. change_last: a change to their most recent video. retry: do their last request again. schedule: daily videos made and posted automatically. chat: anything else. unclear: not sure.")
     reply: str = Field(default="", description="For chat or unclear: a short, friendly reply to send them. Empty for video.")
     topic: str = Field(description="Just the subject of the video as a short title (under 8 words), with the person's instructions and typos removed.")
     instructions: str = Field(default="", description="Any other wishes about the content, in English (for example: only true facts; ask viewers to like and comment). Empty if none.")
@@ -37,14 +37,20 @@ def _guess_language(text: str) -> str:
     return next((lang for pattern, lang in SCRIPT_LANGS if re.search(pattern, text)), "English")
 
 
+RETRY = re.compile(r"^\s*(please\s+)?(try( it)? again|retry|again|do it again|one more time|redo)\b", re.I)
+
+
 def fallback_plan(topic: str) -> Plan:
+    if RETRY.match(topic):
+        return Plan(intent="retry", topic=topic, language=_guess_language(topic), gender="male",
+                    style="Cartoon", seconds=45)
     if len(topic.split()) <= 2:
         return Plan(intent="unclear", topic=topic, language=_guess_language(topic), gender="male",
                     style="Cartoon", seconds=45)
     return Plan(topic=topic, language=_guess_language(topic), gender="male", style="Cartoon", seconds=45)
 
 
-def _prompt(text: str, history: str = "") -> str:
+def _prompt(text: str, history: str = "", last: str = "") -> str:
     return f"""Someone sent this message to their own Telegram bot that makes YouTube Shorts videos:
 
 \"\"\"{text}\"\"\"
@@ -52,9 +58,14 @@ def _prompt(text: str, history: str = "") -> str:
 Their recent videos (newest first):
 {history or "(none yet)"}
 
+Their last request to the bot: {last or "(none)"}
+
 First decide "intent":
 - video: they ask for a video, or the message is a topic for one (for example "why octopuses are smart",
   "make a video on the moon landing").
+- retry: they ask to try again, retry or redo without saying anything new ("try again", "retry", "again
+  please"). This redoes their last request (above), which may be a video that was never made. Use this
+  instead of change_last for these messages.
 - change_last: they want their most recent video redone or changed, without naming a new topic. For example
   "create in hindi", "make it shorter", "use a female voice", "redo it with more facts", "funnier ending".
 - schedule: they want videos made and posted automatically on future days. For example a list of ideas
@@ -96,13 +107,16 @@ def _clean(plan: Plan, text: str) -> Plan:
     return plan
 
 
-def plan_video(text: str, history: str = "") -> Plan:
+def plan_video(text: str, history: str = "", last: str = "") -> Plan:
     """Uses Claude or Gemini to choose good settings. Falls back to simple rules."""
     from .claude_cli import ask, available
 
+    if RETRY.match(text) and len(text.split()) <= 4:  # "try again": no need to ask a model
+        return fallback_plan(text)
+
     if available():
         try:
-            return _clean(ask(_prompt(text, history), Plan, timeout=180), text)
+            return _clean(ask(_prompt(text, history, last), Plan, timeout=180), text)
         except Exception as e:
             print(f"Planner with Claude failed: {e}")
     if not config.GEMINI_API_KEY:
@@ -116,7 +130,7 @@ def plan_video(text: str, history: str = "") -> Plan:
                                           temperature=0.2)
         for model in dict.fromkeys([config.GEMINI_FALLBACK_MODEL, config.GEMINI_MODEL]):
             try:
-                resp = client.models.generate_content(model=model, contents=_prompt(text, history), config=cfg)
+                resp = client.models.generate_content(model=model, contents=_prompt(text, history, last), config=cfg)
                 plan = resp.parsed if isinstance(resp.parsed, Plan) else Plan(**json.loads(resp.text))
                 return _clean(plan, text)
             except Exception as e:

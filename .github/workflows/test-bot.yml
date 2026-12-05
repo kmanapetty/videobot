@@ -117,6 +117,10 @@ jobs:
               assert p.schedule_action == action, p
               assert len(p.ideas) == n_ideas, p
               assert sch.clean_times(p.times) == times, p
+          p = planner.plan_video("can you try that one more time please", "1. 20 Boys, 1 Island",
+                                 'a new video: "your brain is tricking you" (it did NOT finish)')
+          assert p.intent == "retry", p
+          print("'Try that again' redoes the last request: OK")
           p = planner.plan_video("why octopuses are so smart")
           assert p.intent == "video", p
           print("A single topic is still an instant video: OK")

@@ -368,7 +368,7 @@ def test_chat_and_unclear_messages_dont_make_videos(bot, monkeypatch):
         "volcanoes": planner.Plan(intent="unclear", reply="", topic="Volcanoes", language="English",
                                   gender="male", style="Cartoon", seconds=45),
     }
-    monkeypatch.setattr(planner, "plan_video", lambda text, history="": plans[text])
+    monkeypatch.setattr(planner, "plan_video", lambda text, history="", last="": plans[text])
     made = []
     monkeypatch.setattr(bot, "run_job", lambda chat_id, job, **k: made.append(chat_id))
     fake = FakeTelegram([])
@@ -403,7 +403,7 @@ def test_memory_is_saved_and_history_listed(bot, monkeypatch):
 def test_out_of_pictures_asks_before_queueing(bot, monkeypatch):
     from videobot import planner, projects
     monkeypatch.setattr(projects, "save_state", lambda folder: None)
-    monkeypatch.setattr(planner, "plan_video", lambda text, history="": planner.Plan(
+    monkeypatch.setattr(planner, "plan_video", lambda text, history="", last="": planner.Plan(
         topic="Volcanoes", language="English", gender="male", style="Cartoon", seconds=45))
     fake = FakeTelegram([])
     monkeypatch.setattr(bot, "tg", fake)
@@ -444,10 +444,45 @@ def test_out_of_pictures_asks_before_queueing(bot, monkeypatch):
 def test_follow_up_changes_last_video(bot, monkeypatch):
     from videobot import planner, projects
     monkeypatch.setattr(projects, "save_state", lambda folder: None)
-    monkeypatch.setattr(planner, "plan_video", lambda text, history="": planner.Plan(
+    monkeypatch.setattr(planner, "plan_video", lambda text, history="", last="": planner.Plan(
         intent="change_last", topic="x", language="Hindi", gender="male", style="Cartoon", seconds=45))
     bot.remember_video("vid1", bot.Request(topic="Scouts"), "20 Boys, 1 Island")
     edits = []
     monkeypatch.setattr(bot, "handle_edit", lambda chat_id, vid, text, **k: edits.append((vid, text)))
     bot.handle(111, "create in hindi")
     assert edits == [("vid1", "create in hindi")]
+
+
+def test_try_again_redoes_the_last_request_not_the_last_video(bot, monkeypatch):
+    from videobot import images, planner, projects
+    monkeypatch.setattr(projects, "save_state", lambda folder: None)
+    monkeypatch.setattr(planner, "plan_video", lambda text, history="", last="": planner.Plan(
+        topic="Your brain is tricking you", language="English", gender="male", style="Minimal", seconds=40))
+    bot.remember_video("scout1", bot.Request(topic="Scouts"), "20 Boys, 1 Island")
+    fake = FakeTelegram([])
+    monkeypatch.setattr(bot, "tg", fake)
+    monkeypatch.setattr(bot, "tg_quiet", lambda method, **kw: fake.sent.append((kw.get("chat_id"), kw.get("text"))))
+    bot.STATE_DIR.mkdir(parents=True, exist_ok=True)
+    bot.OWNER_FILE.write_text("111")
+    made = []
+
+    def fail_then_work(chat_id, req, script, **k):
+        made.append(req.topic)
+        if len(made) == 1:
+            e = images.PictureError("busy")
+            e.quota_used_up = True
+            raise e
+    monkeypatch.setattr(bot, "make_and_send", fail_then_work)
+    from videobot import script_writer
+    monkeypatch.setattr(script_writer, "write_script", lambda *a, **k: types.SimpleNamespace(title="t"))
+    edits = []
+    monkeypatch.setattr(bot, "handle_edit", lambda *a, **k: edits.append(a))
+    bot.handle(111, "more videos like your brain is deleting this video")
+    assert bot.last_request()["done"] is False
+    brain = planner.Plan(topic="Your brain is tricking you", language="English", gender="male",
+                         style="Minimal", seconds=40)
+    monkeypatch.setattr(planner, "plan_video", lambda text, history="", last="":
+                        planner.fallback_plan(text) if planner.RETRY.match(text) else brain)
+    bot.handle(111, "try again")
+    assert edits == [] and made == ["Your brain is tricking you", "Your brain is tricking you"]
+    assert bot.last_request()["done"] is True
