@@ -409,7 +409,10 @@ def test_out_of_pictures_asks_before_queueing(bot, monkeypatch):
     monkeypatch.setattr(bot, "tg", fake)
     monkeypatch.setattr(bot, "tg_quiet", lambda method, **kw: fake.sent.append((kw.get("chat_id"), kw.get("text"))))
     bot.STATE_DIR.mkdir(parents=True, exist_ok=True)
-    bot.PICTURES_OUT_FILE.write_text(bot.today())
+    from videobot import images
+    back = [False]
+    monkeypatch.setattr(images, "cloudflare_has_pictures", lambda: back[0])
+    bot.mark_pictures_out()
     bot.OWNER_FILE.write_text("111")
     bot.handle(111, "why volcanoes erupt")
     question = fake.sent[-1][1]
@@ -417,14 +420,12 @@ def test_out_of_pictures_asks_before_queueing(bot, monkeypatch):
     bot.handle_update({"update_id": 1, "callback_query": {"id": "c", "data": "q", "from": {"id": 111},
                        "message": {"message_id": 5, "chat": {"id": 111}, "text": question}}}, 0)
     assert bot.queue()[0]["text"] == "why volcanoes erupt"
-    # The next day it is made automatically.
+    # While Cloudflare still says "used up", nothing is made; once it's back, it is made automatically.
     started = []
     monkeypatch.setattr(bot, "handle", lambda chat_id, text, confirmed=False: started.append(text))
-    bot.PICTURES_OUT_FILE.unlink()
-    items = bot.queue()
-    items[0]["date"] = "2000-01-01"
-    bot.QUEUE_FILE.write_text(json.dumps(items))
-    assert bot.run_queue() == 1 and started == ["why volcanoes erupt"] and bot.queue() == []
+    assert bot.run_queue() == 0 and len(bot.queue()) == 1
+    back[0] = True
+    assert bot.run_queue() == 1 and not bot.pictures_out() and started == ["why volcanoes erupt"] and bot.queue() == []
 
 
 def test_follow_up_changes_last_video(bot, monkeypatch):

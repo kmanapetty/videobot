@@ -41,6 +41,8 @@ jobs:
       BOT_UPDATE: ${{ inputs.update }}
       BOT_STORE_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Check Telegram for new messages
         id: check
         run: |
@@ -63,7 +65,7 @@ jobs:
           count=$(echo "$reply" | jq '.result | length // 0' 2>/dev/null)
           echo "Bot: @$(curl -s --max-time 30 "${api}/getMe" | jq -r '.result.username // "unknown"')"
           echo "New messages: ${count:-0}"
-          # Videos saved for after the free pictures reset (only if you said yes) also need a run.
+          # Daily videos and requests saved for later also need a run.
           if [ "${count:-0}" = "0" ]; then
             api_gh="https://api.github.com/repos/${GITHUB_REPOSITORY}"
             asset=$(curl -s -H "Authorization: Bearer $BOT_STORE_TOKEN" "$api_gh/releases/tags/video-projects" \
@@ -71,17 +73,35 @@ jobs:
             if [ -n "$asset" ]; then
               curl -sL -H "Authorization: Bearer $BOT_STORE_TOKEN" -H "Accept: application/octet-stream" \
                 "$api_gh/releases/assets/$asset" -o /tmp/state.zip
-              today=$(date -u +%F)
-              waiting=$(unzip -p /tmp/state.zip queue.json 2>/dev/null | jq --arg d "$today" '[.[] | select(.date < $d)] | length' 2>/dev/null)
-              if [ "${waiting:-0}" != "0" ]; then
-                echo "Saved requests ready to make: $waiting"
-                count=$waiting
+              # Cloudflare doesn't reliably reset its free pictures at midnight UTC, so when they ran out,
+              # ask it with one tiny picture before starting a run that needs them.
+              pictures_back() {
+                [ -n "$(unzip -p /tmp/state.zip pictures_out.txt 2>/dev/null)" ] || return 0
+                cf="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/black-forest-labs"
+                probe=$(curl -s --max-time 60 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+                  --form-string "prompt=a red apple" --form-string width=256 --form-string height=256 \
+                  "$cf/flux-2-klein-4b")
+                if ! echo "$probe" | grep -q '"success": *true'; then
+                  probe=$(curl -s --max-time 60 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+                    -H "Content-Type: application/json" -d '{"prompt":"a red apple","steps":1}' "$cf/flux-1-schnell")
+                fi
+                ! echo "$probe" | grep -q "daily free allocation"
+              }
+              # A daily video from the idea list that's due soon.
+              due=$(python3 scripts/schedule_due.py /tmp/state.zip || echo 0)
+              # Videos saved for after the free pictures reset (only if you said yes).
+              waiting=$(unzip -p /tmp/state.zip queue.json 2>/dev/null | jq 'length' 2>/dev/null)
+              if [ "${due:-0}" != "0" ] || [ "${waiting:-0}" != "0" ]; then
+                if pictures_back; then
+                  echo "Daily video due: ${due:-0}. Saved requests ready to make: ${waiting:-0}"
+                  count=$(( ${due:-0} + ${waiting:-0} ))
+                else
+                  echo "Daily video due: ${due:-0}, saved requests: ${waiting:-0}, but the free pictures are still used up."
+                fi
               fi
             fi
           fi
           echo "count=${count:-0}" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v4
 
       # Remembers who owns the bot and the (encrypted) YouTube sign-in.
       # Loaded on every run so GitHub never clears it for being unused.

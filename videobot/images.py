@@ -52,7 +52,33 @@ CF_MODELS = [
 
 
 class QuotaUsedUp(RuntimeError):
-    """Cloudflare's free daily allowance is used up (it resets at midnight UTC, 5:30 AM in India)."""
+    """Cloudflare's free daily allowance is used up. Cloudflare says it resets at midnight UTC, but in
+    practice it often comes back only about a day after it ran out, so the bot checks instead of guessing."""
+
+
+def cloudflare_has_pictures() -> bool:
+    """Asks Cloudflare for one tiny picture (a few of the 10,000 free daily units) to see whether the
+    free allowance is back. Any answer other than "used up" counts as yes, so the real job can decide."""
+    import requests
+
+    if not (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN):
+        return True
+    base = f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}/ai/run/"
+    headers = {"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"}
+    tries = [("@cf/black-forest-labs/flux-2-klein-4b", {"files": {"prompt": (None, "a red apple"),
+                                                                 "width": (None, "256"), "height": (None, "256")}}),
+             ("@cf/black-forest-labs/flux-1-schnell", {"json": {"prompt": "a red apple", "steps": 1}})]
+    for model, body in tries:
+        try:
+            r = requests.post(base + model, headers=headers, timeout=60, **body)
+            text = r.text
+        except Exception:
+            continue
+        if "daily free allocation" in text:
+            return False
+        if r.status_code == 200:
+            return True
+    return True
 
 
 def _cloudflare(prompt: str, seed: int) -> Image.Image:
@@ -97,7 +123,7 @@ def _cloudflare_model(model: str, prompt: str) -> Image.Image:
             return Image.open(io.BytesIO(base64.b64decode(image))).convert("RGB")
         last = "; ".join(e.get("message", "") for e in data.get("errors", [])) or f"HTTP {r.status_code}"
         if "daily free allocation" in last:
-            raise QuotaUsedUp("Today's free Cloudflare pictures are used up.")
+            raise QuotaUsedUp(f"Today's free Cloudflare pictures are used up ({model.split('/')[-1]}: {last[:200]})")
         # Cloudflare sometimes stops accepting a setting for a model. Drop it and try again.
         rejected = [k for k in ("seed", "steps", "width", "height") if k in payload and f"/{k}" in last]
         if rejected:

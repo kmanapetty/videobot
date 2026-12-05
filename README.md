@@ -48,7 +48,7 @@ Without this, pictures come from a free backup service and look blurry.
 2. Open <https://dash.cloudflare.com/?to=/:account/ai/workers-ai>, click **Use REST API**, then **Create a Workers AI API Token**. Copy the token and the **Account ID** shown on that page.
 3. Add two GitHub secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
-The free allowance is about 100 pictures a day (roughly 14 videos). It resets every day.
+The free allowance is about 150 pictures a day (roughly 8 videos). It comes back about a day after it runs out; videos you ask for in the meantime can be saved and made automatically as soon as it's back.
 
 **Instant replies (free, recommended, about 5 minutes)**
 Without this, the bot only checks for messages every 30 minutes. With it, it answers straight away and the video follows in about 5 minutes.
@@ -69,6 +69,18 @@ This puts a tiny free helper on your Cloudflare account. It answers you instantl
 
 Videos are posted as public Shorts and marked as AI-made. YouTube allows about 100 uploads a day this way.
 To post them as unlisted or private, add a secret `YOUTUBE_PRIVACY` set to `unlisted` or `private`.
+
+**Daily videos from an idea list**
+Send the bot a list of ideas and a time, for example:
+
+    Daily videos at 6 pm:
+    1. Why cats purr
+    2. How volcanoes work
+    3. The story of chess
+
+Every day, about 2 hours before that time, the bot makes the next idea, sends it to you so you can watch it, and uploads it to YouTube set to go live at your time (India time). You can ask for up to 3 a day ("at 9 am and 6 pm"). Send more ideas anytime and they're added to the list. You can also say "change the time to 8 pm", "pause daily videos", "start daily videos again" or "delete the idea list". `/schedule` shows what's coming. Instant videos keep working as usual alongside.
+
+If Google signs you out (every 7 days unless you did **Publish app** above), the bot still sends you the video and asks you to send `/youtube`; then tap **Post to YouTube** under it.
 
 **Good to know**
 - Pictures move: the main subject is cut out and gently moves in front of the background, with a pop-in at each scene. To turn this off, add a secret `VIDEOBOT_LAYERS` set to `0`.

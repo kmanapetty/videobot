@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch: {}
 
+# Test runs share one saved test video, so they take turns instead of tripping over each other.
+concurrency:
+  group: test-bot
+  cancel-in-progress: false
+
 permissions:
   contents: write  # for the check that saving a video for "Make changes" works
 
@@ -13,6 +18,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -58,7 +65,11 @@ jobs:
                   images._cloudflare("a curious red fox cub with a blue scarf waves hello", 1).save(path)
                   print("Cloudflare picture:", path, path.stat().st_size, "bytes")
                   assert path.stat().st_size > 10_000
-              except images.QuotaUsedUp:
+                  assert images.cloudflare_has_pictures()
+              except images.QuotaUsedUp as e:
+                  print("Cloudflare said:", e)
+                  assert not images.cloudflare_has_pictures(), "the check for 'pictures back' disagrees"
+                  print("The 'are the free pictures back?' check correctly says no.")
                   print("::warning::Cloudflare's free pictures for today are used up; picture check skipped.")
                   path = tmp / "x.png"; path.write_bytes(b"png")
           else:
@@ -75,3 +86,38 @@ jobs:
         env:
           BOT_STORE_TOKEN: ${{ github.token }}
         run: python scripts/check_memory.py
+
+      # Checks that real messages about daily videos are understood (uses your Claude subscription a little).
+      - name: Install Claude Code
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Daily-video messages are understood
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python - <<'PY'
+          from videobot import planner, schedule as sch
+          from videobot.claude_cli import available
+          if not available():
+              print("No Claude here; skipped.")
+              raise SystemExit
+          checks = [
+              ("Daily videos at 6 pm:\n1. Why cats purr\n2. How volcanoes work\n3. The story of chess",
+               "add", 3, ["18:00"]),
+              ("post one every day at 9 am and 7:30 pm from these ideas - ganesh chaturthi story, "
+               "why the sea is salty", "add", 2, ["09:00", "19:30"]),
+              ("change the daily posting time to 8 pm", "times", 0, ["20:00"]),
+              ("show my schedule", "show", 0, []),
+              ("stop the daily videos for now", "pause", 0, []),
+          ]
+          for text, action, n_ideas, times in checks:
+              p = planner.plan_video(text)
+              print(repr(text[:50]), "->", p.intent, p.schedule_action, p.ideas, p.times)
+              assert p.intent == "schedule", p
+              assert p.schedule_action == action, p
+              assert len(p.ideas) == n_ideas, p
+              assert sch.clean_times(p.times) == times, p
+          p = planner.plan_video("why octopuses are so smart")
+          assert p.intent == "video", p
+          print("A single topic is still an instant video: OK")
+          PY
