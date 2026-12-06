@@ -27,8 +27,12 @@ VOICES = [
     ("10-Clara-Canada", "en-CA-ClaraNeural", "Clara", "en", "+0%"),
     ("11-Neerja-India", "en-IN-NeerjaNeural", "Neerja", "en", "+0%"),
     ("12-Neerja-India-expressive", "en-IN-NeerjaExpressiveNeural", "Neerja", "en", "+0%"),
-    ("13-Swara-Hindi", "hi-IN-SwaraNeural", "स्वरा", "hi", "+0%"),
-    ("14-Ava-speaking-Hindi", "en-US-AvaMultilingualNeural", "Ava", "hi", "+0%"),
+    ("13-Aashi-India", "en-IN-AashiNeural", "Aashi", "en", "+0%"),
+    ("14-Ananya-India", "en-IN-AnanyaNeural", "Ananya", "en", "+0%"),
+    ("15-Kavya-India", "en-IN-KavyaNeural", "Kavya", "en", "+0%"),
+    ("16-Cora-US", "en-US-CoraMultilingualNeural", "Cora", "en", "+0%"),
+    ("17-Nancy-US", "en-US-NancyMultilingualNeural", "Nancy", "en", "+0%"),
+    ("18-Serena-US", "en-US-SerenaMultilingualNeural", "Serena", "en", "+0%"),
 ]
 
 async def one(name, vid, who, lang, rate):
