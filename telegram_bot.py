@@ -136,6 +136,11 @@ def parse_request(text: str, plan=None) -> Request:
         gender = plan.gender
         req.voice_fixed = True
     req.voice = pick_voice(language, gender or "female")  # a female voice unless they ask otherwise
+    if not req.voice_fixed and voice_language(req.voice) == "English":
+        from videobot.knowledge import voice_for
+        topic_voice = voice_for(topic, req.instructions)  # K's choice for this topic (Scouts and Guides: Ava)
+        if topic_voice:
+            req.voice, req.voice_fixed = topic_voice, True
     if plan is not None:
         req.style, req.seconds = plan.style, plan.seconds
     # The planner only picks a style other than Minimal when they named one.

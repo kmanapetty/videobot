@@ -26,3 +26,13 @@ def test_bot_uses_topic_style_unless_one_is_named():
     assert bot.parse_request("Brain facts", plan("Brain facts")).style == "Minimal"
     assert bot.parse_request("Scouts", plan("Scouts", True, "Realistic")).style == "Realistic"
     assert bot.parse_request("History of the Scouts #realistic").style == "Realistic"
+
+
+def test_scout_videos_use_ava():
+    import telegram_bot as bot
+    from videobot.voices import delivery
+    r = bot.parse_request("History of the Scouts")
+    assert r.voice == "English (US) - Ava, female" and r.voice_fixed
+    assert delivery("dramatic", r.voice, r.voice_fixed)[0] == "English (US) - Ava (lively), female"
+    assert bot.parse_request("Brain facts").voice == "English (US) - Emma, female"
+    assert bot.parse_request("History of the Scouts #male").voice != "English (US) - Ava, female"

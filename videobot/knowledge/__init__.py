@@ -4,6 +4,7 @@ picture style to use). Each topic is a Markdown file in this folder with a small
     ---
     keywords: scout, guide, baden-powell
     style: Anime-like
+    voice: English (US) - Ava, female
     ---
     ...notes...
 
@@ -25,6 +26,7 @@ class Pack:
     keywords: list[str]
     style: str
     notes: str
+    voice: str = ""
 
 
 @lru_cache(maxsize=1)
@@ -41,6 +43,7 @@ def packs() -> list[Pack]:
             keywords=[k.strip().lower() for k in head.get("keywords", "").split(",") if k.strip()],
             style=head.get("style", "").strip(),
             notes=m.group(2).strip(),
+            voice=head.get("voice", "").strip(),
         ))
     return out
 
@@ -64,3 +67,8 @@ def notes_for(*texts: str) -> str:
 def style_for(*texts: str) -> str | None:
     """The picture style this topic should use when the creator didn't name one."""
     return next((p.style for p in find(*texts) if p.style), None)
+
+
+def voice_for(*texts: str) -> str | None:
+    """The narrator this topic should use (for English videos) when the creator didn't pick one."""
+    return next((p.voice for p in find(*texts) if p.voice), None)
