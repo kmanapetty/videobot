@@ -1,0 +1,16 @@
+name: Voice samples
+on:
+  push:
+    branches: [claude/project-thread-n5f2t0]
+    paths: [scripts/voice_samples.py, .github/workflows/voice-samples.yml]
+jobs:
+  samples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q edge-tts
+      - run: python scripts/voice_samples.py voice-samples
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-samples
+          path: voice-samples/
