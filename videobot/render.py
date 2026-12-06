@@ -319,7 +319,7 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
     louds = [loudness(sc.spoken.audio_path) if lively else np.zeros(1) for sc in scenes]
     hops = [emphasis_times(sc.spoken.words) if lively else [] for sc in scenes]
     captions = CaptionTrack(all_words, w)
-    caption_y = int(h * 0.62)
+    caption_y = int(h * 0.74)  # under the character, above YouTube's buttons and title
 
     def scene_frame(i: int, t: float) -> Image.Image:
         sc = scenes[i]

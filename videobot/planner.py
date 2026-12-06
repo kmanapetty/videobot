@@ -26,7 +26,7 @@ class Plan(BaseModel):
     language: Language = Field(description="Language of the video.")
     gender: Literal["male", "female"] = Field(description="Narrator voice: female unless they asked for a male voice.")
     voice_asked: bool = Field(default=False, description="True only if they asked for a particular voice (male, female, a named voice).")
-    style: Style = Field(description="Picture style that suits the topic.")
+    style: Style = Field(default="Minimal", description="Picture style: Minimal unless they named another style.")
     seconds: int = Field(description="Length in seconds, 30 to 60.")
     schedule_action: Literal["add", "replace", "times", "show", "pause", "resume", "clear"] = Field(
         default="add", description="For schedule only: what to do with the daily videos plan.")
@@ -44,11 +44,11 @@ RETRY = re.compile(r"^\s*(please\s+)?(try( it)? again|retry|again|do it again|on
 def fallback_plan(topic: str) -> Plan:
     if RETRY.match(topic):
         return Plan(intent="retry", topic=topic, language=_guess_language(topic), gender="male",
-                    style="Cartoon", seconds=45)
+                    style="Minimal", seconds=45)
     if len(topic.split()) <= 2:
         return Plan(intent="unclear", topic=topic, language=_guess_language(topic), gender="male",
-                    style="Cartoon", seconds=45)
-    return Plan(topic=topic, language=_guess_language(topic), gender="male", style="Cartoon", seconds=45)
+                    style="Minimal", seconds=45)
+    return Plan(topic=topic, language=_guess_language(topic), gender="male", style="Minimal", seconds=45)
 
 
 def _prompt(text: str, history: str = "", last: str = "") -> str:
@@ -91,9 +91,8 @@ If it is a video, decide the settings:
   written in (Hinglish or romanised Hindi counts as Hindi). Only English, Hindi, Malayalam, Tamil, Telugu.
 - gender: female, unless they asked for a male voice. Set "voice_asked" to true only if they asked for a
   particular voice.
-- style: Cartoon (fun facts, kids, animals, everyday topics), Anime-like (stories, drama, action, myths),
-  Minimal (tips, money, productivity, psychology), Whiteboard (how things work, science, explainers),
-  3D (technology, space, products, futuristic). Use what they asked for if they said.
+- style: always Minimal, unless they named another style (Cartoon, Anime-like, Whiteboard or 3D). This is
+  the creator's standing choice, so never pick another style just because it suits the topic.
 - seconds: 30 to 60. Simple facts 30 to 40, explainers and stories 45 to 60. Use what they asked for if they said.
 - topic: the subject of the video only, as a short title (under 8 words), spelling fixed, without any
   instructions. For example "create a video on the fisrt moon landing only facts" -> "The first moon landing".

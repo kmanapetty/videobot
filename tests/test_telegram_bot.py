@@ -27,7 +27,7 @@ def test_parse_defaults(bot):
     r = bot.parse_request("Why octopuses are so smart")
     assert r.topic == "Why octopuses are so smart"
     assert r.voice == "English (US) - Emma, female"  # female unless they ask otherwise
-    assert r.style == "Cartoon" and r.seconds == 45 and not r.voice_fixed
+    assert r.style == "Minimal" and r.seconds == 45 and not r.voice_fixed  # K's default style
 
 
 def test_parse_tags(bot):
@@ -215,7 +215,7 @@ def test_make_changes_keeps_unchanged_pictures(bot, monkeypatch, tmp_path):
     monkeypatch.setattr(bot, "tg", fake)
     bot.OWNER_FILE.parent.mkdir(parents=True, exist_ok=True)
     bot.OWNER_FILE.write_text("111")
-    req = bot.Request(topic="Cats", voice="English (US) - Andrew, male")
+    req = bot.Request(topic="Cats", voice="English (US) - Andrew, male", style="Cartoon")
     bot.make_and_send(111, req, script)
     markup = json.loads(fake.markup)
     buttons = [b["callback_data"] for row in markup["inline_keyboard"] for b in row]
@@ -490,7 +490,8 @@ def test_female_by_default_and_mood_sets_the_voice(bot):
     assert delivery("mysterious", "English (US) - Emma, female", False) == ("English (US) - Aria, female", "+0%", "-2Hz")
     assert delivery("energetic", "Hindi - Swara, female", False) == ("Hindi - Swara, female", "+15%", "+4Hz")
     assert delivery("", "English (US) - Emma, female", False)[0] == "English (US) - Ava (lively), female"  # lively by default
-    assert delivery("energetic", "English (US) - Andrew, male", True)[0] == "English (US) - Andrew, male"
+    assert delivery("energetic", "English (US) - Andrew, male", True)[0] == "English (US) - Andrew (lively), male"
+    assert delivery("calm", "English (UK) - Sonia, female", True)[0] == "English (UK) - Sonia, female"
     assert bot.parse_request("Why cats purr #male").voice_fixed
 
 

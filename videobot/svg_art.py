@@ -89,6 +89,9 @@ def scene(visual: str, character: str, style: str) -> Image.Image:
   (feet at 0,0, about 300 units tall, facing the viewer). Place it with
   <use href="#hero" transform="translate(X,Y) scale(S)"/> (S between 0.8 and 2.2; a negative x scale mirrors it).
   Put it where the scene needs it, standing on the ground or a surface, large enough to be the star.
+  Keep its face in the upper-middle of the picture (between 25% and 60% of the height), because captions
+  appear at about 74% of the height. Furniture and props go beside or behind it, never through its body
+  (it sits ON a bench, it doesn't overlap the bench's legs).
   Do not draw the character yourself and do not define anything with id="hero"."""
                  if hero_svg else "- Draw the main subject large and clear in the middle.")
     art = _ask(f"""Draw this scene of a YouTube Shorts cartoon as one SVG picture:
