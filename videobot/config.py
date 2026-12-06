@@ -21,6 +21,9 @@ def get(name: str, default: str = "") -> str:
 # Claude writes the scripts using your Claude subscription (token from `claude setup-token`).
 CLAUDE_CODE_OAUTH_TOKEN = get("CLAUDE_CODE_OAUTH_TOKEN")
 CLAUDE_MODEL = get("CLAUDE_MODEL", "claude-opus-5-5")
+# If a model hits its usage limit (or is busy), the next one is tried. Comma-separated.
+CLAUDE_FALLBACK_MODELS = [m.strip() for m in get("CLAUDE_FALLBACK_MODELS", "claude-sonnet-5-5,claude-haiku-5-5").split(",")
+                          if m.strip()]
 GEMINI_API_KEY = get("GEMINI_API_KEY") or get("GOOGLE_API_KEY")
 GEMINI_MODEL = get("GEMINI_MODEL", "gemini-3.8-flash")
 GEMINI_FALLBACK_MODEL = get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
@@ -37,6 +40,11 @@ LAYERS = get("VIDEOBOT_LAYERS", "0") not in ("0", "false", "no", "off")
 SECOND_SHOTS = get("VIDEOBOT_SECOND_SHOTS", "1") not in ("0", "false", "no", "off")
 # "classic": the calm style of the sticky-tape video (gentle camera moves, characters slide in, soft fades).
 # "lively": the bouncier style (talking/hopping characters, handheld camera, whip and flash cuts, second shots).
+# Background music under the voice (made by code, so it is free and copyright-safe). VIDEOBOT_MUSIC=0 turns it off.
+MUSIC = get("VIDEOBOT_MUSIC", "1") not in ("0", "false", "no", "off")
 MOTION = get("VIDEOBOT_MOTION", "classic").strip().lower()
 # The free Pollinations pictures are much worse than Cloudflare's, so the bot doesn't use them unless this is "1".
+# Claude draws the pictures as cartoon vector art, using your Claude subscription (no daily limit).
+CLAUDE_PICTURES = get("VIDEOBOT_CLAUDE_PICTURES", "1") not in ("0", "false", "no", "off")
+CLAUDE_PICTURE_THREADS = int(get("VIDEOBOT_CLAUDE_PICTURE_THREADS", "4"))
 BACKUP_PICTURES = get("VIDEOBOT_BACKUP_PICTURES", "0") in ("1", "true", "yes", "on")

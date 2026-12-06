@@ -8,6 +8,10 @@ VOICES = {
     "English (US) - Jenny, female": ("en-US-JennyNeural", "English"),
     "English (US) - Ava, female": ("en-US-AvaNeural", "English"),
     "English (US) - Aria, female": ("en-US-AriaNeural", "English"),
+    "English (US) - Ava (lively), female": ("en-US-AvaMultilingualNeural", "English"),
+    "English (US) - Emma (lively), female": ("en-US-EmmaMultilingualNeural", "English"),
+    "English (US) - Andrew (lively), male": ("en-US-AndrewMultilingualNeural", "English"),
+    "English (US) - Brian (lively), male": ("en-US-BrianMultilingualNeural", "English"),
     "English (UK) - Ryan, male": ("en-GB-RyanNeural", "English"),
     "English (UK) - Sonia, female": ("en-GB-SoniaNeural", "English"),
     "English (India) - Prabhat, male": ("en-IN-PrabhatNeural", "English"),
@@ -26,19 +30,25 @@ VOICE_NAMES = list(VOICES)
 DEFAULT_VOICE = "English (US) - Emma, female"
 
 # How the narrator sounds, picked for each script: mood -> (speed, pitch, English female voice, English male voice).
+# Shorts narrators talk fast and bright, so every mood is a little quicker than normal speech. The
+# "(lively)" voices are Microsoft's newer, more expressive ones.
 MOODS = {
-    "warm": ("+0%", "+0Hz", "English (US) - Emma, female", "English (US) - Andrew, male"),
-    "energetic": ("+8%", "+2Hz", "English (US) - Ava, female", "English (US) - Guy, male"),
-    "playful": ("+5%", "+4Hz", "English (US) - Jenny, female", "English (US) - Guy, male"),
-    "calm": ("-6%", "-1Hz", "English (US) - Emma, female", "English (US) - Andrew, male"),
-    "mysterious": ("-8%", "-3Hz", "English (US) - Aria, female", "English (US) - Andrew, male"),
-    "dramatic": ("-3%", "-2Hz", "English (US) - Aria, female", "English (US) - Guy, male"),
+    "energetic": ("+15%", "+4Hz", "English (US) - Ava (lively), female", "English (US) - Brian (lively), male"),
+    "warm": ("+10%", "+2Hz", "English (US) - Ava (lively), female", "English (US) - Andrew (lively), male"),
+    "playful": ("+12%", "+5Hz", "English (US) - Jenny, female", "English (US) - Brian (lively), male"),
+    "calm": ("+2%", "+0Hz", "English (US) - Emma (lively), female", "English (US) - Andrew (lively), male"),
+    "mysterious": ("+0%", "-2Hz", "English (US) - Aria, female", "English (US) - Andrew (lively), male"),
+    "dramatic": ("+5%", "-1Hz", "English (US) - Aria, female", "English (US) - Brian (lively), male"),
 }
+
+# The first scene (the hook) is said with extra punch: this much faster and higher.
+HOOK_SPEED = 6
+HOOK_PITCH = 3
 
 
 def delivery(mood: str, voice_label: str, keep_voice: bool) -> tuple[str, str, str]:
     """(voice, speed, pitch) for a script's mood. The voice only changes for English, when it wasn't chosen."""
-    rate, pitch, female, male = MOODS.get((mood or "").lower(), MOODS["warm"])
+    rate, pitch, female, male = MOODS.get((mood or "").lower(), MOODS["energetic"])
     if not keep_voice and voice_language(voice_label) == "English":
         voice_label = female if voice_label.endswith("female") else male
     return voice_label, rate, pitch
@@ -50,3 +60,15 @@ def voice_id(label: str) -> str:
 
 def voice_language(label: str) -> str:
     return VOICES.get(label, VOICES[DEFAULT_VOICE])[1]
+
+
+def louder(rate: str, pitch: str) -> tuple[str, str]:
+    """The hook's speed and pitch: a bit faster and brighter than the rest."""
+    def num(v: str, unit: str) -> int:
+        try:
+            return int(v.strip().removesuffix(unit))
+        except ValueError:
+            return 0
+    r = num(rate, "%") + HOOK_SPEED
+    p = num(pitch, "Hz") + HOOK_PITCH
+    return f"{r:+d}%", f"{p:+d}Hz"

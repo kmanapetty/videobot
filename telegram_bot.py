@@ -347,7 +347,8 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
             send(chat_id, plan.reply or "Send me a topic and I'll make a video about it. "
                                          "Send /videos to see your recent videos.")
         return
-    if pictures_out() and not config.BACKUP_PICTURES:  # say so straight away, before "Making your video"
+    from videobot import svg_art
+    if not svg_art.available() and pictures_out() and not config.BACKUP_PICTURES:  # say so straight away
         save_for_later(chat_id, {"kind": "video", "text": text})
         return
     req = parse_request(text, plan)
@@ -379,6 +380,9 @@ BACKUP_NOTE = ("\nToday's free Cloudflare pictures are used up, so I'm using a s
 
 def backup_pictures() -> bool:
     """If Cloudflare's free pictures are used up, switch this run to the free backup service."""
+    from videobot import svg_art
+    if svg_art.available():  # Claude draws the pictures, so Cloudflare's allowance doesn't matter
+        return False
     if pictures_out():
         from videobot.images import use_backup
         use_backup()
@@ -701,7 +705,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     print(f"Voice: {req.voice}, mood {getattr(script, 'mood', '?')}, speed {rate}, pitch {pitch}")
     video = make_video(rows, script.title, req.style, req.voice, default_provider(),
                        "720p (faster)", speed=rate, pitch=pitch, log=print, strict=True, reuse=reuse,
-                       used=used)
+                       used=used, mood=getattr(script, "mood", "") or "energetic")
     if video.stat().st_size > MAX_UPLOAD_BYTES:
         send(chat_id, "⚠️ The video came out bigger than Telegram allows (50 MB). "
                       "Try a shorter length, like #30s.")

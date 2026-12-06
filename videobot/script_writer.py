@@ -23,7 +23,7 @@ class Script(BaseModel):
     scenes: list[Scene]
     description: str = Field(default="", description="YouTube description: 2 or 3 short sentences that make people want to watch, in the requested language, no hashtags.")
     hashtags: list[str] = Field(default_factory=list, description="5 to 8 relevant, popular YouTube hashtags without the # sign, no spaces inside a hashtag. Include Shorts.")
-    mood: Literal["warm", "energetic", "playful", "calm", "mysterious", "dramatic"] = Field(default="warm", description="How the narrator should sound for this script: warm (friendly facts), energetic (exciting, fast facts, sports), playful (funny, kids, animals), calm (wellness, gentle explainers), mysterious (secrets, mind tricks, the unknown), dramatic (history, big stories, suspense).")
+    mood: Literal["warm", "energetic", "playful", "calm", "mysterious", "dramatic"] = Field(default="energetic", description="How the narrator should sound for this script. Pick energetic unless the topic clearly needs another: energetic (exciting, surprising facts, the usual choice), warm (friendly, heartfelt), energetic (exciting, fast facts, sports), playful (funny, kids, animals), calm (wellness, gentle explainers), mysterious (secrets, mind tricks, the unknown), dramatic (history, big stories, suspense).")
 
 
 WORDS_PER_SECOND = {"English": 2.5}  # other languages: about 2.0 words a second
@@ -66,6 +66,9 @@ Story rules:
   details (real numbers, vivid comparisons), there is a twist or "aha" moment, and a satisfying payoff.
 - Speak like a great storyteller talking to one friend: present tense, short punchy sentences, emotion,
   no filler ("In this video", "Did you know" only if it truly hooks), no lists.
+- It is read aloud by a computer voice, and punctuation is how it shows excitement: use "!" on surprising
+  lines, "?" on real questions, and a dash or "..." for a short pause right before a reveal. Mix very short
+  lines ("Wait.", "Here's the crazy part!") with normal ones. Never sound like a textbook.
 - Facts must be true. End with a one-line payoff or call to action that makes people comment or follow.
 - Language of the title, hook and narration: {script_lang}. Simple words, no emojis, no hashtags,
   no stage directions, no speaker labels.

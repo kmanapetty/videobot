@@ -10,7 +10,7 @@ from . import config
 from .images import PLACEHOLDER, make_image
 from .render import FADE, GAP, RESOLUTIONS, TAIL, SceneClip, render_video
 from .voice import speak_scene
-from .voices import voice_id
+from .voices import louder, voice_id
 
 
 MAX_SECONDS = 58  # YouTube Shorts must be under 60 seconds
@@ -83,6 +83,36 @@ def add_second_shots(clips, visuals, style, provider, seed, log=print, min_secon
             clip.image2, clip.cut = path, cut
 
 
+def _draw_ahead(scenes, style, provider, cache, seed, log, strict, reuse) -> None:
+    """Makes the pictures that aren't kept from before, a few at a time. Results land in the picture cache,
+    so the normal loop below then just picks them up. Failures are left for that loop to retry or report."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from . import svg_art
+
+    todo = [(i, v) for i, (_, v) in enumerate(scenes)
+            if not ((reuse or {}).get(reuse_key(style, v)) and Path(reuse[reuse_key(style, v)]).exists())]
+    if not todo:
+        return
+    _, character = svg_art.split_character(todo[0][1])
+    if character:
+        try:
+            svg_art.hero(character, style)
+            log("Drew the main character")
+        except Exception as e:
+            log(f"Couldn't draw the main character first ({e})")
+
+    def one(item):
+        i, v = item
+        try:
+            make_image(v, style, provider, i, cache, seed=seed, log=log, strict=strict)
+        except Exception as e:
+            log(f"Picture {i + 1}: {e}")
+
+    with ThreadPoolExecutor(max_workers=max(1, config.CLAUDE_PICTURE_THREADS)) as pool:
+        list(pool.map(one, todo))
+
+
 def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, progress=None,
                   strict: bool = False, reuse: dict[str, Path] | None = None) -> list[Path]:
     """Makes one picture per scene. `reuse` maps reuse_key(style, visual) to a picture made before."""
@@ -90,6 +120,9 @@ def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, pro
     if not scenes:
         raise ValueError("The scene table is empty. Write a script first, or type your scenes in.")
     cache = config.OUTPUT_DIR / "work" / "images"
+    from .images import CLAUDE_ART
+    if provider == CLAUDE_ART:  # Claude draws several scenes at once, so it takes minutes, not a quarter hour
+        _draw_ahead(scenes, style, provider, cache, seed, log, strict, reuse)
     paths = []
     for i, (_, visual) in enumerate(scenes):
         if progress:
@@ -107,7 +140,8 @@ def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, pro
 def make_video(rows, title: str, style: str, voice_label: str, provider: str, resolution: str,
                speed: str = "+0%", seed: int = 1, log=print, progress=None, strict: bool = False,
                reuse: dict[str, Path] | None = None, used: list | None = None,
-               max_seconds: float = MAX_SECONDS, pitch: str = "+0Hz") -> Path:
+               max_seconds: float = MAX_SECONDS, pitch: str = "+0Hz",
+               mood: str | None = None) -> Path:
     """Makes the video. Pictures in `reuse` are kept; the pictures used are added to `used`."""
     scenes = clean_rows(rows)
     if not scenes:
@@ -131,8 +165,10 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
         out = []
         for i, (narration, _) in enumerate(scenes):
             step(0.4 + 0.2 * i / len(scenes), f"Voice for scene {i + 1} of {len(scenes)}")
-            out.append(speak_scene(narration, voice_id(voice_label), run_dir / f"voice_{i:02d}.mp3", rate=rate,
-                                   pitch=pitch))
+            # The hook (scene 1) is said with extra punch to stop people scrolling.
+            r, p = louder(rate, pitch) if i == 0 and len(scenes) > 1 else (rate, pitch)
+            out.append(speak_scene(narration, voice_id(voice_label), run_dir / f"voice_{i:02d}.mp3", rate=r,
+                                   pitch=p))
         return out
 
     spoken = speak_all(speed)
@@ -168,5 +204,6 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
     render_video(
         clips, out, size=RESOLUTIONS.get(resolution, (720, 1280)),
         progress=(lambda f: progress(0.6 + 0.4 * f, desc="Rendering video")) if progress else None,
+        mood=mood,
     )
     return out

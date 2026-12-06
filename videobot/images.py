@@ -20,11 +20,12 @@ from PIL import Image, ImageDraw, ImageFilter
 from . import config
 from .styles import NEGATIVE, STYLES, build_prompt
 
+CLAUDE_ART = "Claude (drawn cartoon)"
 CLOUDFLARE = "Cloudflare (FLUX, free daily)"
 HF = "Hugging Face (FLUX)"
 POLLINATIONS = "Pollinations (no key)"
 PLACEHOLDER = "Placeholder (fast test)"
-PROVIDERS = [CLOUDFLARE, HF, POLLINATIONS, PLACEHOLDER]
+PROVIDERS = [CLAUDE_ART, CLOUDFLARE, HF, POLLINATIONS, PLACEHOLDER]
 
 # Generated pictures are portrait (9:16) and later enlarged for the camera motion.
 HF_SIZE = (576, 1024)
@@ -34,6 +35,9 @@ _last_pollinations_call = 0.0
 
 
 def default_provider() -> str:
+    from . import svg_art
+    if svg_art.available():
+        return CLAUDE_ART
     if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN:
         return CLOUDFLARE
     return HF if config.HF_TOKEN else POLLINATIONS
@@ -231,7 +235,8 @@ class PictureError(RuntimeError):
 
 def available_providers() -> list[str]:
     """AI picture services that can be used right now, best first."""
-    out = []
+    from . import svg_art
+    out = [CLAUDE_ART] if svg_art.available() else []
     if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN and not CF_OUT[0]:
         out.append(CLOUDFLARE)
     if config.HF_TOKEN:
@@ -241,7 +246,16 @@ def available_providers() -> list[str]:
     return out
 
 
-def _generate(provider: str, prompt: str, style: str, seed: int, index: int, log=print) -> Image.Image:
+def _generate(provider: str, prompt: str, style: str, seed: int, index: int, log=print,
+              visual: str = "") -> Image.Image:
+    if provider == CLAUDE_ART:
+        from . import svg_art
+        scene_text, character = svg_art.split_character(visual or prompt)
+        try:
+            return svg_art.scene(scene_text, character, style)
+        except Exception as e:  # one more try before falling back to another picture source
+            log(f"Scene {index + 1}: Claude's drawing failed ({e}), drawing it again")
+            return svg_art.scene(scene_text, character, style)
     if provider == CLOUDFLARE:
         return _cloudflare(prompt + f". Avoid: {NEGATIVE}", seed)
     if provider == HF:
@@ -271,7 +285,7 @@ def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Pa
             if p == PLACEHOLDER or (p == CLOUDFLARE and CF_OUT[0]):
                 continue
             try:
-                img = _generate(p, prompt, style, seed + index, index, log=log)
+                img = _generate(p, prompt, style, seed + index, index, log=log, visual=visual)
                 img.convert("RGB").save(path)
                 if p != provider:
                     log(f"Scene {index + 1}: used {p} because {provider} failed.")
@@ -285,7 +299,7 @@ def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Pa
         raise err
     note = "ok"
     try:
-        img = _generate(provider, prompt, style, seed + index, index, log=log)
+        img = _generate(provider, prompt, style, seed + index, index, log=log, visual=visual)
     except Exception as e:
         log(f"Scene {index + 1}: picture service failed ({e}). Using a plain background instead.")
         img = placeholder(style, index)
