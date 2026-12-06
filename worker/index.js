@@ -137,7 +137,8 @@ export default {
     } else if (text.startsWith("/")) {
       reply = "👀 One moment…";
     } else {
-      const small = /^(ok|okay|k|thanks|thank you|thx|hi|hello|hey|tapped|taped|done|yes|no|cool|nice|great|good|hmm+|lol|test)[\s!.?]*$/i;
+      // "no", "stop", "wait" and "cancel" go to the video maker: they may stop a video that is being made.
+      const small = /^(ok|okay|k|thanks|thank you|thx|hi|hello|hey|tapped|taped|done|yes|cool|nice|great|good|hmm+|lol|test)[\s!.?]*$/i;
       if (small.test(text)) {
         // Small talk, not a video topic: answer here, don't start the video maker.
         await tg(env, "sendMessage", {

@@ -136,6 +136,12 @@ def parse_request(text: str, plan=None) -> Request:
         gender = plan.gender
         req.voice_fixed = True
     req.voice = pick_voice(language, gender or "female")  # a female voice unless they ask otherwise
+    name = (getattr(plan, "voice_name", "") or "").strip().lower()
+    if name:  # they named a narrator, like "Ava"
+        named = [label for label, (_, lang) in VOICES.items()
+                 if lang == language.capitalize() and f" - {name}" in label.lower()]
+        if named:
+            req.voice, req.voice_fixed = named[0], True
     if not req.voice_fixed and voice_language(req.voice) == "English":
         from videobot.knowledge import voice_for
         topic_voice = voice_for(topic, req.instructions)  # K's choice for this topic (Scouts and Guides: Ava)
@@ -334,11 +340,26 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
              if history() else "No videos yet. Send me a topic to make one!")
         return
     if len(re.sub(r"#\w+", "", text).strip()) < 3:
+        if not confirmed and re.fullmatch(r"(?i)\s*no\W*", text):
+            if being_made(last_request()):
+                from types import SimpleNamespace
+                change_current(chat_id, text, SimpleNamespace(intent="stop"))  # "no" to the video being made
+                return
+            send(chat_id, "OK! Nothing is being made right now. Send me a topic whenever you like.")
+            return
         send(chat_id, "Please send a topic, for example: Why octopuses are so smart")
         return
     from videobot.planner import plan_video
 
     plan = plan_video(text, history_text(), last_request_text())
+    if not confirmed and plan.intent in ("stop", "change_current") and being_made(last_request()):
+        change_current(chat_id, text, plan)
+        return
+    if not confirmed and plan.intent == "stop":
+        send(chat_id, "OK! Nothing is being made right now. Send me a topic whenever you like.")
+        return
+    if not confirmed and plan.intent == "change_current":
+        plan.intent = "change_last"  # the video already finished, so change it
     if not confirmed and plan.intent == "retry" and retry_last(chat_id):
         return
     if not confirmed and plan.intent == "schedule":
@@ -618,7 +639,8 @@ def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str
 
 def remember_request(req: dict, done: bool) -> None:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    LAST_FILE.write_text(json.dumps(dict(req, done=done, time=time.time()), ensure_ascii=False))
+    LAST_FILE.write_text(json.dumps(dict(req, done=done, time=time.time(), run=os.environ.get("GITHUB_RUN_ID", "")),
+                                    ensure_ascii=False))
     persist()
 
 
@@ -634,8 +656,46 @@ def last_request_text() -> str:
     if not last:
         return ""
     what = "a change to a video" if last.get("kind") == "edit" else "a new video"
-    state = "it was made" if last.get("done") else "it did NOT finish (it failed or is waiting)"
+    if being_made(last):
+        state = "STILL BEING MADE right now"
+    else:
+        state = "it was made" if last.get("done") else "it did NOT finish (it failed or is waiting)"
     return f"{what}: \"{last.get('text', '')[:300]}\" ({state})"
+
+
+def being_made(last: dict | None) -> bool:
+    """True while the last request's video is still being made (by another run that started recently)."""
+    return bool(last and not last.get("done") and last.get("run") and last.get("run") != os.environ.get("GITHUB_RUN_ID")
+                and time.time() - last.get("time", 0) < 25 * 60)
+
+
+def stop_run(run_id: str) -> bool:
+    """Stops another run of the bot (the one making a video). Needs `actions: write` in the workflow."""
+    from videobot.projects import API, _github
+    gh = _github()
+    if not (gh and run_id):
+        return False
+    repo, headers = gh
+    try:
+        r = requests.post(f"{API}/repos/{repo}/actions/runs/{run_id}/cancel", headers=headers, timeout=30)
+        print("Stopping run", run_id, "->", r.status_code)
+        return r.status_code in (202, 409)  # 409: it had already finished
+    except Exception as e:
+        print("Could not stop run", run_id, e)
+        return False
+
+
+def change_current(chat_id: int, text: str, plan) -> None:
+    """A message sent while a video is still being made: stop it, or restart it with the change."""
+    last = last_request() or {}
+    stop_run(last.get("run", ""))
+    topic = (last.get("text", "") or "").strip()
+    if plan.intent == "stop":
+        remember_request(last, done=True)
+        send(chat_id, f"🛑 OK, I stopped making “{topic[:80]}”. Send me a topic whenever you like.")
+        return
+    send(chat_id, f"🔁 OK! I stopped the first try and I'm making “{topic[:80]}” again with your change: {text[:200]}")
+    handle(chat_id, f"{topic}\nChange: {text}", confirmed=True)
 
 
 def retry_last(chat_id: int) -> bool:

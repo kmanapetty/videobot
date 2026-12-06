@@ -101,6 +101,10 @@ Picture rules ("visual", ALWAYS in English, one sentence):
   "a 1900s Edwardian London street with horse carriages and people in long coats"), so nothing looks modern.
 - When the narration names a real person doing something, show that person (simple, respectful, period
   clothes) doing it, next to the main character.
+- People in the scene must look like they belong to the geographical setting and historical period: a story
+  set in Edwardian Britain shows British people of that era; a story set in India shows Indian people; a
+  story in modern USA shows Americans. Match skin tone, facial features, hair and clothing to the real
+  place and time — never use a generic face that ignores geography.
 
 Also write a catchy "title" (under 70 characters), a YouTube "description" (2 or 3 short sentences, same
 language as the narration) and 5 to 8 YouTube "hashtags" people really search for (without the # sign;

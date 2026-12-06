@@ -20,7 +20,11 @@ RENDER = (1152, 2048)
 
 STYLE_NOTES = {
     "Cartoon": "bright flat 2D cartoon, bold dark outlines, cheerful saturated colours, soft shading",
-    "Anime-like": "anime-inspired flat illustration, cel shading, dramatic sky gradients, expressive faces",
+    "Anime-like": ("anime-inspired flat illustration, cel shading, dramatic sky gradients, expressive faces. "
+                   "Anime is a DRAWING TECHNIQUE, not an ethnicity: people still look like they come from the "
+                   "place and era in the description (British Edwardians have European features and period clothes; "
+                   "Indian characters have South Asian features; modern Americans look contemporary American). "
+                   "Never use generic large-eyed East-Asian anime faces when the setting is a different culture."),
     "Minimal": "minimalist flat vector, simple geometric shapes, soft pastel palette, lots of clean space",
     "Whiteboard": "hand-drawn whiteboard doodle look: black marker lines on white, a few accent colours",
     "3D": "glossy pseudo-3D vector look with gradients and highlights, like a toy, soft shadows",
@@ -128,6 +132,10 @@ Rules:
   pink-for-girls / blue-for-boys colour coding. Draw people whole (never floating arms or hands).
 - Match the era and place in the description: a scene "in 1900s England" has period buildings, clothes and
   objects, nothing modern.
+- People's appearance must match the geographical and cultural setting: Edwardian British characters have
+  European features and 1900s British clothing; Indian characters have South Asian features and appropriate
+  Indian clothing; Japanese characters look Japanese. Never draw culturally mismatched faces (for example,
+  do not give British historical characters East-Asian anime facial features).
 - Bold shapes, outlines, gradients, highlights and soft shadows, so it looks like a finished cartoon frame.
 - No text or letters (numbers only if the scene is about a number), no <image>, no <script>, no external links.
 - Keep it under about 14,000 characters.""", SceneArt).svg

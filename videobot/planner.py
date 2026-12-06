@@ -19,13 +19,14 @@ SCRIPT_LANGS = [
 
 
 class Plan(BaseModel):
-    intent: Literal["video", "change_last", "retry", "schedule", "chat", "unclear"] = Field(default="video", description="video: a new video. change_last: a change to their most recent video. retry: do their last request again. schedule: daily videos made and posted automatically. chat: anything else. unclear: not sure.")
+    intent: Literal["video", "change_current", "stop", "change_last", "retry", "schedule", "chat", "unclear"] = Field(default="video", description="video: a new video. change_current: a change to the video still being made. stop: stop the video still being made. change_last: a change to their most recent finished video. retry: do their last request again. schedule: daily videos made and posted automatically. chat: anything else. unclear: not sure.")
     reply: str = Field(default="", description="For chat or unclear: a short, friendly reply to send them. Empty for video.")
     topic: str = Field(description="Just the subject of the video as a short title (under 8 words), with the person's instructions and typos removed.")
     instructions: str = Field(default="", description="Any other wishes about the content, in English (for example: only true facts; ask viewers to like and comment). Empty if none.")
     language: Language = Field(description="Language of the video.")
     gender: Literal["male", "female"] = Field(description="Narrator voice: female unless they asked for a male voice.")
     voice_asked: bool = Field(default=False, description="True only if they asked for a particular voice (male, female, a named voice).")
+    voice_name: str = Field(default="", description="The narrator's name if they named one (for example Ava, Emma, Andrew), else empty.")
     style: Style = Field(default="Minimal", description="Picture style: Minimal unless they named another style.")
     style_asked: bool = Field(default=False, description="True only if they named a picture style.")
     seconds: int = Field(description="Length in seconds, 30 to 60.")
@@ -68,6 +69,11 @@ First decide "intent":
 - retry: they ask to try again, retry or redo without saying anything new ("try again", "retry", "again
   please"). This redoes their last request (above), which may be a video that was never made. Use this
   instead of change_last for these messages.
+- If their last request (above) says "STILL BEING MADE", a short message that changes or rejects it is about
+  THAT video, not a new one:
+  - stop: they say no, stop, cancel, wait, don't, or "wrong" without saying what to change.
+  - change_current: they ask for a change to it ("ava voice", "make it anime", "shorter", "in Hindi",
+    "add the 1908 date"). Put the change in "instructions" (and the voice, style or length in their fields).
 - change_last: they want their most recent video redone or changed, without naming a new topic. For example
   "create in hindi", "make it shorter", "use a female voice", "redo it with more facts", "funnier ending".
 - schedule: they want videos made and posted automatically on future days. For example a list of ideas
@@ -91,7 +97,7 @@ If it is a video, decide the settings:
 - language: the language the person asked for. If they didn't ask, use the language the message is
   written in (Hinglish or romanised Hindi counts as Hindi). Only English, Hindi, Malayalam, Tamil, Telugu.
 - gender: female, unless they asked for a male voice. Set "voice_asked" to true only if they asked for a
-  particular voice.
+  particular voice, and put the narrator's name in "voice_name" if they named one (like "Ava").
 - style: Minimal, unless they named another style (Cartoon, Anime-like, Whiteboard, 3D or Realistic). Set "style_asked"
   to true only if they named one. (The bot picks the creator's preferred style for some topics itself.)
 - seconds: 30 to 60. Simple facts 30 to 40, explainers and stories 45 to 60. Use what they asked for if they said.

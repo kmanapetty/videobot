@@ -22,6 +22,16 @@ FACTS (checked; use these, and don't invent other numbers or quotes):
 - Motto for Scouts and Guides: "Be Prepared". Sign: three fingers of the right hand raised, thumb over the
   little finger (the three-part Promise). Scouts shake hands with the left hand.
 
+GEOGRAPHY AND ETHNICITY:
+- Stories set in the UK (Brownsea Island, Crystal Palace, London, British Army) show White British people of
+  the Edwardian or later eras: fair to medium European skin tones, typical British facial features.
+  Baden-Powell is White British. Early UK Scouts are White British boys in period clothes.
+- Stories set in India show Indian people: South Asian skin tones, Indian facial features, appropriate
+  Indian dress (saris, kurtas, dhotis, British-Indian colonial uniform before 1947).
+- Stories in a mixed setting show the right mix (e.g. Brownsea camp had boys from different British backgrounds,
+  not East-Asian anime faces).
+- NEVER apply generic East-Asian anime facial features to British, Indian or other non-Japanese characters.
+
 HOW THINGS LOOK (use in pictures):
 - Baden-Powell: a slim older man with a neat grey-white moustache, a wide-brimmed khaki campaign hat with
   a pinched four-dent crown, a khaki shirt with pockets, a neckerchief, khaki shorts, long socks; in the
