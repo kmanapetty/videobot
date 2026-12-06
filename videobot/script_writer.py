@@ -49,7 +49,7 @@ def _prompt(topic: str, seconds: int, n_scenes: int, language: str, style: str, 
 gripping little STORY, not a list of facts.
 
 Topic: {topic}
-{f"The creator also asked for this, and it comes first: {instructions}" + chr(10) if instructions else ""}
+{f"The creator also asked for this, and it comes first: {instructions}" + chr(10) if instructions else ""}{_reference(topic, instructions)}
 Write a voiceover of about {words} words in total (about {seconds} seconds read aloud), split into exactly
 {n_scenes} scenes. Short scenes keep the video moving, so each scene is only 1 or 2 short spoken sentences.
 
@@ -111,6 +111,12 @@ def _claude(prompt: str) -> Script:
     if not script.scenes:
         raise ScriptError("Claude returned no scenes.")
     return script
+
+
+def _reference(topic: str, instructions: str) -> str:
+    from .knowledge import notes_for
+    notes = notes_for(topic, instructions)
+    return notes + "\n" if notes else ""
 
 
 def gemini_ask(prompt: str, schema: type[BaseModel] = None, temperature: float = 0.9):

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from . import config
 
 Language = Literal["English", "Hindi", "Malayalam", "Tamil", "Telugu"]
-Style = Literal["Cartoon", "Anime-like", "Minimal", "Whiteboard", "3D"]
+Style = Literal["Cartoon", "Anime-like", "Minimal", "Whiteboard", "3D", "Realistic"]
 
 SCRIPT_LANGS = [
     (r"[ऀ-ॿ]", "Hindi"), (r"[ഀ-ൿ]", "Malayalam"),
@@ -27,6 +27,7 @@ class Plan(BaseModel):
     gender: Literal["male", "female"] = Field(description="Narrator voice: female unless they asked for a male voice.")
     voice_asked: bool = Field(default=False, description="True only if they asked for a particular voice (male, female, a named voice).")
     style: Style = Field(default="Minimal", description="Picture style: Minimal unless they named another style.")
+    style_asked: bool = Field(default=False, description="True only if they named a picture style.")
     seconds: int = Field(description="Length in seconds, 30 to 60.")
     schedule_action: Literal["add", "replace", "times", "show", "pause", "resume", "clear"] = Field(
         default="add", description="For schedule only: what to do with the daily videos plan.")
@@ -91,8 +92,8 @@ If it is a video, decide the settings:
   written in (Hinglish or romanised Hindi counts as Hindi). Only English, Hindi, Malayalam, Tamil, Telugu.
 - gender: female, unless they asked for a male voice. Set "voice_asked" to true only if they asked for a
   particular voice.
-- style: always Minimal, unless they named another style (Cartoon, Anime-like, Whiteboard or 3D). This is
-  the creator's standing choice, so never pick another style just because it suits the topic.
+- style: Minimal, unless they named another style (Cartoon, Anime-like, Whiteboard, 3D or Realistic). Set "style_asked"
+  to true only if they named one. (The bot picks the creator's preferred style for some topics itself.)
 - seconds: 30 to 60. Simple facts 30 to 40, explainers and stories 45 to 60. Use what they asked for if they said.
 - topic: the subject of the video only, as a short title (under 8 words), spelling fixed, without any
   instructions. For example "create a video on the fisrt moon landing only facts" -> "The first moon landing".

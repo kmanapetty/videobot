@@ -17,6 +17,10 @@ STYLES = {
         "prompt": "hand-drawn whiteboard sketch, black marker line art on a clean white background, simple doodle explainer style, a few accent colors",
         "colors": ((250, 250, 250), (189, 189, 189)),
     },
+    "Realistic": {
+        "prompt": "detailed realistic illustration, true human proportions, natural lighting, painterly textures, accurate period details",
+        "colors": ((121, 85, 72), (62, 39, 35)),
+    },
     "3D": {
         "prompt": "3D render, cute stylized characters, soft studio lighting, smooth plastic materials, Pixar-like look, depth of field",
         "colors": ((41, 182, 246), (2, 119, 189)),

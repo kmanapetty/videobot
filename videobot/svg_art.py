@@ -24,7 +24,22 @@ STYLE_NOTES = {
     "Minimal": "minimalist flat vector, simple geometric shapes, soft pastel palette, lots of clean space",
     "Whiteboard": "hand-drawn whiteboard doodle look: black marker lines on white, a few accent colours",
     "3D": "glossy pseudo-3D vector look with gradients and highlights, like a toy, soft shadows",
+    "Realistic": ("detailed semi-realistic illustration: true human proportions, natural skin tones, realistic "
+                  "fabric folds and lighting, painterly shading, rich accurate background detail, no big cartoon eyes"),
 }
+
+
+# Reference notes for the video being drawn (uniforms, people, era), set by set_context().
+CONTEXT = [""]
+
+
+def set_context(notes: str) -> None:
+    CONTEXT[0] = notes or ""
+
+
+def _context() -> str:
+    return ("\n\n" + CONTEXT[0] + "\nDraw people, uniforms, badges and places exactly as these notes say, choosing "
+            "the year, age group and country that the scene describes.\n") if CONTEXT[0] else ""
 
 
 class Hero(BaseModel):
@@ -67,7 +82,7 @@ def hero(character: str, style: str) -> str:
             return _HEROES[key]
         h = _ask(f"""Draw this cartoon character as SVG code: {character}
 
-Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.
+Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.{_context()}
 Rules:
 - Return ONE <g id="hero"> element (no <svg> wrapper). Coordinates: feet or base at (0,0), centred on x=0,
   about 300 units tall (from y=0 up to about y=-300) and at most 260 wide.
@@ -101,7 +116,7 @@ def scene(visual: str, character: str, style: str) -> Image.Image:
 
 {visual}
 
-Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.
+Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.{_context()}
 Rules:
 - A complete <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}"> document (portrait 9:16).
 - Fill the WHOLE canvas with a detailed background that shows the place (sky, room, landscape, inside the

@@ -82,7 +82,7 @@ I check for messages every few minutes, and a video takes a few more minutes to 
 
 STYLE_TAGS = {
     "cartoon": "Cartoon", "anime": "Anime-like", "minimal": "Minimal",
-    "whiteboard": "Whiteboard", "3d": "3D",
+    "whiteboard": "Whiteboard", "3d": "3D", "realistic": "Realistic",
 }
 LANG_TAGS = {"english", "hindi", "malayalam", "tamil", "telugu"}
 # If the topic is typed in an Indian script, use that language without needing a tag.
@@ -138,6 +138,11 @@ def parse_request(text: str, plan=None) -> Request:
     req.voice = pick_voice(language, gender or "female")  # a female voice unless they ask otherwise
     if plan is not None:
         req.style, req.seconds = plan.style, plan.seconds
+    # The planner only picks a style other than Minimal when they named one.
+    if not (getattr(plan, "style_asked", False) or getattr(plan, "style", "Minimal") != "Minimal"):
+        # K's standing choice: Minimal, except topics with their own style (Scouts and Guides: anime).
+        from videobot.knowledge import style_for
+        req.style = style_for(topic, req.instructions) or "Minimal"
     for t in tags:
         if t in STYLE_TAGS:
             req.style = STYLE_TAGS[t]
@@ -698,6 +703,10 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
 
     from videobot.voices import delivery
 
+    # Checked notes (uniforms, people, era) for this topic, so Claude draws them right.
+    from videobot import svg_art
+    from videobot.knowledge import notes_for
+    svg_art.set_context(notes_for(req.topic, req.instructions, script.title))
     rows = [[s.narration, with_character(s.visual, script.character)] for s in script.scenes]
     used: list[Path] = []
     # The voice's speed and pitch (and, for English, which voice) follow the script's mood.

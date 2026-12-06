@@ -231,7 +231,6 @@ jobs:
           python - <<'PY'
           import re
           from PIL import Image
-          import telegram_bot as bot
           from videobot import svg_art
           from videobot.script_writer import write_script
           s = write_script("How Robert Baden-Powell's army book Aids to Scouting ended up being read by children",
@@ -244,6 +243,8 @@ jobs:
           assert era >= len(s.scenes) - 2, "visuals don't say when the story happens"
           assert any("baden" in sc.visual.lower() for sc in s.scenes), "Baden-Powell never shown"
           assert "secretly" not in s.hook.lower()
+          from videobot.knowledge import notes_for
+          svg_art.set_context(notes_for(s.title, "Aids to Scouting Baden-Powell"))
           picks = [1, len(s.scenes) // 2, len(s.scenes) - 2]
           ims = [svg_art.scene(s.scenes[i].visual, s.character, "Minimal").resize((288, 512))
                  for i in picks]
@@ -254,6 +255,40 @@ jobs:
           print("History pictures: OK")
           PY
           gh release upload video-projects sample-history.jpg --clobber
+
+      - name: Scout and Guide uniform samples (anime and realistic)
+        if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          from PIL import Image
+          from videobot import svg_art
+          from videobot.knowledge import notes_for
+          svg_art.set_context(notes_for("scouts and guides"))
+          scenes = [
+              "1907 Brownsea Island camp, England: a Scout boy in the early uniform beside a bell tent",
+              "1910 England: a Girl Guide in the early uniform with a walking stick, on a village lane",
+              "1908 England: Robert Baden-Powell in his Scout uniform at a camp, smiling at the viewer",
+              "1930s England: Lady Olave Baden-Powell, World Chief Guide, in her Guide uniform, waving",
+              "India today: a Bharat Scout and a Bharat Guide in their uniforms at a school ground, saluting",
+              "India today: a Cub and a Bulbul in their uniforms at a campfire, laughing",
+          ]
+          def draw(job):
+              text, style = job
+              return svg_art.scene(text, "", style).convert("RGB").resize((288, 512))
+          for style, picks in (("Anime-like", scenes), ("Realistic", [scenes[2], scenes[3], scenes[4]])):
+              with ThreadPoolExecutor(4) as pool:
+                  ims = list(pool.map(draw, [(t, style) for t in picks]))
+              sheet = Image.new("RGB", (288 * len(ims), 512), "white")
+              for k, im in enumerate(ims):
+                  sheet.paste(im, (288 * k, 0))
+              name = f"sample-uniforms-{style.split('-')[0].lower()}.jpg"
+              sheet.save(name, quality=88)
+              print("Saved", name)
+          PY
+          gh release upload video-projects sample-uniforms-anime.jpg sample-uniforms-realistic.jpg --clobber
 
       - name: Sample video with pictures drawn by Claude
         if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
