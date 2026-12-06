@@ -29,7 +29,6 @@ VOICES = [
     ("12-Neerja-India-expressive", "en-IN-NeerjaExpressiveNeural", "Neerja", "en", "+0%"),
     ("13-Swara-Hindi", "hi-IN-SwaraNeural", "स्वरा", "hi", "+0%"),
     ("14-Ava-speaking-Hindi", "en-US-AvaMultilingualNeural", "Ava", "hi", "+0%"),
-    ("15-Seraphina-speaking-Hindi", "de-DE-SeraphinaMultilingualNeural", "Seraphina", "hi", "+0%"),
 ]
 
 async def one(name, vid, who, lang, rate):
