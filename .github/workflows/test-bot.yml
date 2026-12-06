@@ -216,7 +216,7 @@ jobs:
           print("Description:", s.description)
           front = " ".join([s.title, s.hook, s.description, s.scenes[0].narration]).lower()
           assert not re.search(r"\bpink\b|\bblue\b|\bboys?\b|\bgirls?\b", front), "stereotype in the title or hook"
-          assert not re.search(r"\bpink\b|\bblue\b", s.character.lower()), "gender-coded character colour"
+          assert "green" not in s.character.lower() and re.search(r"pink|grey|gray", s.character.lower()), "brain not in its natural colour"
           words = " ".join(sc.narration for sc in s.scenes).lower()
           assert not re.search(r"girls (read|are|do|like)|boys (read|are|do|like)", words), "stereotype repeated"
           assert "is back" not in words, "made-up series claim"

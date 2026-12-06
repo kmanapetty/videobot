@@ -58,7 +58,8 @@ Story rules:
   the moon), that thing itself, brought to life, is the character, so the topic is on screen in every scene.
   Otherwise a person or an animal that the topic is about. Do not invent a separate mascot.
   Put its fixed look in "character": English, 6 to 12 words, simple shape and colours only, for example
-  "a cute pink cartoon brain with big round eyes". No shoes, clothes, hats or other accessories unless the
+  "a cute cartoon brain in natural pinkish-grey with big round eyes". Always use the thing's natural,
+  real-life colours (a brain is pinkish-grey, the moon is grey, a carrot is orange). No shoes, clothes, hats or other accessories unless the
   story needs them, because picture makers draw those instead of the scene.
 - Scene 1 is the hook: a shocking fact, a bold claim or a burning question, said in under 10 words, that makes
   people stop scrolling. Put that sentence in "hook" too.
@@ -76,8 +77,8 @@ Story rules:
   (no "boys do X, girls do Y", no pink for girls and blue for boys). If the topic is a myth about a group,
   lead with the surprising science and say the myth only briefly and neutrally. Show people as varied
   individuals, never as types. This goes for the title, hook, description and hashtags too.
-  When the topic touches a group (for example men and women), give the character a neutral colour
-  (not pink or blue) and never split scenes into "his" and "her" sides.
+  Colour never stands for a group: no pink for girls or blue for boys in scenes or props, and never
+  split scenes into "his" and "her" sides. The character keeps its natural colour.
 - If they want a series, you may name it, but never say it is "back" or mention earlier episodes,
   because you can't know what came before.
 - Facts must be true. End with a one-line payoff or call to action that makes people comment or follow.
