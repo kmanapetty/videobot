@@ -80,7 +80,8 @@ Story rules:
   Colour never stands for a group: no pink for girls or blue for boys in scenes or props, and never
   split scenes into "his" and "her" sides. The character keeps its natural colour.
 - If they want a series, you may name it, but never say it is "back" or mention earlier episodes,
-  because you can't know what came before.
+  because you can't know what came before. Never number an episode ("Part 4", "Episode 2"): each
+  video must stand alone and make sense to a first-time viewer.
 - Facts must be true, and so must the hook: no exaggerations like "secretly" or "nobody knows" unless they
   are literally true. End with a one-line payoff.
 - The LAST scene warmly invites viewers to subscribe for more videos on this same topic, naming it in the

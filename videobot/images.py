@@ -278,7 +278,13 @@ def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Pa
     if path.exists():
         return path, "reused"
     if strict:
-        order = [provider] + [p for p in available_providers() if p != provider]
+        # When Claude SVG is the primary, never fall back to image-generator services (Cloudflare,
+        # HF, Pollinations): they look completely different from SVG art and would break visual
+        # consistency across scenes. Only Claude SVG → retry → raise is the right path.
+        if provider == CLAUDE_ART:
+            order = [provider]
+        else:
+            order = [provider] + [p for p in available_providers() if p != provider]
         errors = []
         quota = False
         for p in order:

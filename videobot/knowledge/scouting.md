@@ -22,6 +22,12 @@ FACTS (checked; use these, and don't invent other numbers or quotes):
 - Motto for Scouts and Guides: "Be Prepared". Sign: three fingers of the right hand raised, thumb over the
   little finger (the three-part Promise). Scouts shake hands with the left hand.
 
+HISTORICAL ACCURACY AND NAMES:
+- Never invent individual names for anonymous historical participants. The girls at the 1909 Crystal Palace
+  rally are unnamed in the historical record; use "a girl", "the girls", or "one of the girls" — not invented
+  names like "Marguerite" or "Emily". Baden-Powell, Olave, Agnes, and other confirmed real figures may be named.
+- Do not add fictional dialogue for real historical figures beyond what is documented.
+
 GEOGRAPHY AND ETHNICITY:
 - Stories set in the UK (Brownsea Island, Crystal Palace, London, British Army) show White British people of
   the Edwardian or later eras: fair to medium European skin tones, typical British facial features.
