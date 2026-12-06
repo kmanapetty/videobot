@@ -490,7 +490,8 @@ def test_female_by_default_and_mood_sets_the_voice(bot):
     assert delivery("mysterious", "English (US) - Emma, female", False) == ("English (US) - Aria, female", "+0%", "-2Hz")
     assert delivery("energetic", "Hindi - Swara, female", False) == ("Hindi - Swara, female", "+15%", "+4Hz")
     assert delivery("", "English (US) - Emma, female", False)[0] == "English (US) - Ava (lively), female"  # lively by default
-    assert delivery("energetic", "English (US) - Andrew, male", True)[0] == "English (US) - Andrew, male"
+    assert delivery("energetic", "English (US) - Andrew, male", True)[0] == "English (US) - Andrew (lively), male"
+    assert delivery("calm", "English (UK) - Sonia, female", True)[0] == "English (UK) - Sonia, female"
     assert bot.parse_request("Why cats purr #male").voice_fixed
 
 

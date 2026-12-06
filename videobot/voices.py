@@ -46,12 +46,22 @@ HOOK_SPEED = 6
 HOOK_PITCH = 3
 
 
+# The same narrators in Microsoft's newer, more expressive version.
+LIVELY = {
+    "English (US) - Emma, female": "English (US) - Emma (lively), female",
+    "English (US) - Ava, female": "English (US) - Ava (lively), female",
+    "English (US) - Andrew, male": "English (US) - Andrew (lively), male",
+}
+
+
 def delivery(mood: str, voice_label: str, keep_voice: bool) -> tuple[str, str, str]:
-    """(voice, speed, pitch) for a script's mood. The voice only changes for English, when it wasn't chosen."""
+    """(voice, speed, pitch) for a script's mood. The voice only changes for English, when it wasn't chosen.
+
+    A chosen voice is kept, but in its livelier version when there is one (same person, more expression)."""
     rate, pitch, female, male = MOODS.get((mood or "").lower(), MOODS["energetic"])
     if not keep_voice and voice_language(voice_label) == "English":
         voice_label = female if voice_label.endswith("female") else male
-    return voice_label, rate, pitch
+    return LIVELY.get(voice_label, voice_label), rate, pitch
 
 
 def voice_id(label: str) -> str:
