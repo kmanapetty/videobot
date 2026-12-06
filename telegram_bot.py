@@ -96,7 +96,7 @@ SCRIPT_LANGS = [
 class Request:
     topic: str
     voice: str = DEFAULT_VOICE
-    style: str = "Cartoon"
+    style: str = "Minimal"  # the creator's default, unless they name another style
     seconds: int = 45
     post: bool = False
     instructions: str = ""
@@ -763,7 +763,7 @@ def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> 
         voice = data.get("voice", DEFAULT_VOICE)
         current = {
             "language": voice_language(voice), "gender": "female" if voice.endswith("female") else "male",
-            "style": data.get("style", "Cartoon"), "seconds": data.get("seconds", 45),
+            "style": data.get("style", "Minimal"), "seconds": data.get("seconds", 45),
             "script": script.model_dump(),
         }
         if data.get("instructions"):
