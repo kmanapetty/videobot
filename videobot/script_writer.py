@@ -69,6 +69,8 @@ Story rules:
 - It is read aloud by a computer voice, and punctuation is how it shows excitement: use "!" on surprising
   lines, "?" on real questions, and a dash or "..." for a short pause right before a reveal. Mix very short
   lines ("Wait.", "Here's the crazy part!") with normal ones. Never sound like a textbook.
+- If they want a series, you may name it, but never say it is "back" or mention earlier episodes,
+  because you can't know what came before.
 - Facts must be true. End with a one-line payoff or call to action that makes people comment or follow.
 - Language of the title, hook and narration: {script_lang}. Simple words, no emojis, no hashtags,
   no stage directions, no speaker labels.
