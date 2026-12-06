@@ -223,6 +223,38 @@ jobs:
           print("No stereotypes: OK")
           PY
 
+      - name: History topics show the era and the real people (script + 3 pictures)
+        if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import re
+          from PIL import Image
+          import telegram_bot as bot
+          from videobot import svg_art
+          from videobot.script_writer import write_script
+          s = write_script("How Robert Baden-Powell's army book Aids to Scouting ended up being read by children",
+                           50, 9, "English", "Minimal")
+          print("Title:", s.title, "| character:", s.character)
+          for i, sc in enumerate(s.scenes, 1):
+              print(i, sc.narration, "||", sc.visual)
+          era = sum(bool(re.search(r"1[89]\d\d|edwardian|victorian|period", sc.visual, re.I)) for sc in s.scenes)
+          print(f"Visuals naming the era: {era} of {len(s.scenes)}")
+          assert era >= len(s.scenes) - 2, "visuals don't say when the story happens"
+          assert any("baden" in sc.visual.lower() for sc in s.scenes), "Baden-Powell never shown"
+          assert "secretly" not in s.hook.lower()
+          picks = [1, len(s.scenes) // 2, len(s.scenes) - 2]
+          ims = [svg_art.scene(s.scenes[i].visual, s.character, "Minimal").resize((288, 512))
+                 for i in picks]
+          sheet = Image.new("RGB", (288 * 3, 512), "white")
+          for k, im in enumerate(ims):
+              sheet.paste(im.convert("RGB"), (288 * k, 0))
+          sheet.save("sample-history.jpg", quality=85)
+          print("History pictures: OK")
+          PY
+          gh release upload video-projects sample-history.jpg --clobber
+
       - name: Sample video with pictures drawn by Claude
         if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
         env:

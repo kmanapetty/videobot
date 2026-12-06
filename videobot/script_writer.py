@@ -81,7 +81,8 @@ Story rules:
   split scenes into "his" and "her" sides. The character keeps its natural colour.
 - If they want a series, you may name it, but never say it is "back" or mention earlier episodes,
   because you can't know what came before.
-- Facts must be true. End with a one-line payoff or call to action that makes people comment or follow.
+- Facts must be true, and so must the hook: no exaggerations like "secretly" or "nobody knows" unless they
+  are literally true. End with a one-line payoff or call to action that makes people comment or follow.
 - Language of the title, hook and narration: {script_lang}. Simple words, no emojis, no hashtags,
   no stage directions, no speaker labels.
 
@@ -92,6 +93,10 @@ Picture rules ("visual", ALWAYS in English, one sentence):
 - Change the place and camera shot from scene to scene (close-up, wide shot, low angle, from above) so the
   video feels like a moving story.
 - The art style will be "{style}", so do not describe a different art style. No text, letters or logos.
+- Show the topic itself. If the story is set in the past, name the era and place in EVERY visual (for example
+  "a 1900s Edwardian London street with horse carriages and people in long coats"), so nothing looks modern.
+- When the narration names a real person doing something, show that person (simple, respectful, period
+  clothes) doing it, next to the main character.
 
 Also write a catchy "title" (under 70 characters), a YouTube "description" (2 or 3 short sentences, same
 language as the narration) and 5 to 8 YouTube "hashtags" people really search for (without the # sign;
