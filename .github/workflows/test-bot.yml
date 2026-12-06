@@ -220,6 +220,8 @@ jobs:
           words = " ".join(sc.narration for sc in s.scenes).lower()
           assert not re.search(r"girls (read|are|do|like)|boys (read|are|do|like)", words), "stereotype repeated"
           assert "is back" not in words, "made-up series claim"
+          assert "subscri" in s.scenes[-1].narration.lower(), "no friendly subscribe invitation at the end"
+          assert "subscri" in s.description.lower(), "no subscribe line in the description"
           print("No stereotypes: OK")
           PY
 

@@ -21,7 +21,7 @@ class Script(BaseModel):
     hook: str = Field(description="The first sentence, which grabs attention in the first 3 seconds.")
     character: str = Field(default="", description="The story's main character and their fixed look, in English (for example: a curious red fox cub with a blue scarf).")
     scenes: list[Scene]
-    description: str = Field(default="", description="YouTube description: 2 or 3 short sentences that make people want to watch, in the requested language, no hashtags.")
+    description: str = Field(default="", description="YouTube description: 2 or 3 short sentences that make people want to watch, then one friendly line inviting them to subscribe for more on this topic, in the requested language, no hashtags.")
     hashtags: list[str] = Field(default_factory=list, description="5 to 8 relevant, popular YouTube hashtags without the # sign, no spaces inside a hashtag. Include Shorts.")
     mood: Literal["warm", "energetic", "playful", "calm", "mysterious", "dramatic"] = Field(default="energetic", description="How the narrator should sound for this script. Pick energetic unless the topic clearly needs another: energetic (exciting, surprising facts, the usual choice), warm (friendly, heartfelt), energetic (exciting, fast facts, sports), playful (funny, kids, animals), calm (wellness, gentle explainers), mysterious (secrets, mind tricks, the unknown), dramatic (history, big stories, suspense).")
 
@@ -82,7 +82,11 @@ Story rules:
 - If they want a series, you may name it, but never say it is "back" or mention earlier episodes,
   because you can't know what came before.
 - Facts must be true, and so must the hook: no exaggerations like "secretly" or "nobody knows" unless they
-  are literally true. End with a one-line payoff or call to action that makes people comment or follow.
+  are literally true. End with a one-line payoff.
+- The LAST scene warmly invites viewers to subscribe for more videos on this same topic, naming it in the
+  narration language (for example "Subscribe for more brain facts like this!" or "Hit subscribe for more
+  Scout and Guide stories!"). Friendly and short, never pushy or begging, and word it freshly each time.
+  A comment question may come just before it.
 - Language of the title, hook and narration: {script_lang}. Simple words, no emojis, no hashtags,
   no stage directions, no speaker labels.
 
