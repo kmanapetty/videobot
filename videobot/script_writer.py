@@ -68,7 +68,16 @@ Story rules:
   no filler ("In this video", "Did you know" only if it truly hooks), no lists.
 - It is read aloud by a computer voice, and punctuation is how it shows excitement: use "!" on surprising
   lines, "?" on real questions, and a dash or "..." for a short pause right before a reveal. Mix very short
-  lines ("Wait.", "Here's the crazy part!") with normal ones. Never sound like a textbook.
+  lines with normal ones. Never sound like a textbook.
+- No stock phrases that make every video sound the same ("Wait.", "Here's the crazy part", "Did you know",
+  "Let that sink in"): find fresh words that fit this topic.
+- No stereotypes. Don't build the video on a stereotype about gender, race, religion, caste, region,
+  nationality, age, body or disability, and don't repeat one as the hook or a line, even to debunk it
+  (no "boys do X, girls do Y", no pink for girls and blue for boys). If the topic is a myth about a group,
+  lead with the surprising science and say the myth only briefly and neutrally. Show people as varied
+  individuals, never as types. This goes for the title, hook, description and hashtags too.
+  When the topic touches a group (for example men and women), give the character a neutral colour
+  (not pink or blue) and never split scenes into "his" and "her" sides.
 - If they want a series, you may name it, but never say it is "back" or mention earlier episodes,
   because you can't know what came before.
 - Facts must be true. End with a one-line payoff or call to action that makes people comment or follow.
