@@ -174,11 +174,25 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
         try:
             script = _claude(prompt)
             LAST_WRITER[0] = "Claude"
-            return script
+            return _ensure_subscribe(script, topic, language)
         except Exception as e:
             if not config.GEMINI_API_KEY:
                 raise ScriptError(f"Claude could not write the script: {e}")
             print(f"Claude failed ({e}); using Gemini instead.")
     script = _gemini(prompt)
     LAST_WRITER[0] = "Gemini"
+    return _ensure_subscribe(script, topic, language)
+
+
+def _ensure_subscribe(script: Script, topic: str, language: str) -> Script:
+    """Guarantees the last scene ends with a subscribe invitation."""
+    if not script.scenes:
+        return script
+    last = script.scenes[-1]
+    if "subscri" not in last.narration.lower():
+        label = topic.split("\n")[0].strip()[:40]
+        cta = f"Subscribe for more {label} facts!" if language == "English" else "Subscribe for more!"
+        script.scenes[-1] = Scene(narration=last.narration + f" {cta}", visual=last.visual)
+    if "subscri" not in script.description.lower():
+        script.description += f" Subscribe for more on {topic.split(chr(10))[0].strip()[:40]}."
     return script
