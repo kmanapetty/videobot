@@ -92,6 +92,10 @@ def scene(visual: str, character: str, style: str) -> Image.Image:
   Keep its face in the upper-middle of the picture (between 25% and 60% of the height), because captions
   appear at about 74% of the height. Furniture and props go beside or behind it, never through its body
   (it sits ON a bench, it doesn't overlap the bench's legs).
+  Its face must always show (never seen from behind), and don't draw extra hands, arms or balls on it:
+  show the action with props and the scene around it instead.
+- No stereotypes in the picture: people of varied looks, never shown as types or caricatures, and no
+  pink-for-girls / blue-for-boys colour coding.
   Do not draw the character yourself and do not define anything with id="hero"."""
                  if hero_svg else "- Draw the main subject large and clear in the middle.")
     art = _ask(f"""Draw this scene of a YouTube Shorts cartoon as one SVG picture:
