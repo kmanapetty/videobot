@@ -90,8 +90,12 @@ Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.{_context()}
 Rules:
 - Return ONE <g id="hero"> element (no <svg> wrapper). Coordinates: feet or base at (0,0), centred on x=0,
   about 300 units tall (from y=0 up to about y=-300) and at most 260 wide.
-- A friendly, appealing design with big expressive eyes and a clear face. If it has arms or legs, draw every one
+- A friendly, appealing design with expressive eyes and a clear face. If it has arms or legs, draw every one
   of them fully. Simple bold shapes, outlines, highlights and a little shading.
+- A person must look like a lively, warm real kid or adult, never like a doll or puppet: natural-sized eyes
+  with a gentle sparkle, a real open smile, rosy but natural skin, relaxed shoulders and a casual pose (one
+  arm doing something, weight on one leg). No staring wide eyes, no pale porcelain face, no stiff
+  arms-at-sides pose, no frilly doll dress — nothing creepy or uncanny.
 - ALL characters must be fully clothed in age-appropriate, modest attire: full top, trousers/skirt to the knee
   or longer (or uniform as described). No bare skin below the neck except hands and feet. No tight, revealing
   or form-fitting clothing. Children look like children; adults look like ordinary people.

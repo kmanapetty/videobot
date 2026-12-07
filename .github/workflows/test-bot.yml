@@ -109,6 +109,33 @@ jobs:
       - name: Install Claude Code
         if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
         run: npm install -g @anthropic-ai/claude-code
+      - name: Girl Guide character sample (anime, drawn by Claude)
+        if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          from PIL import Image
+          from videobot import svg_art
+          from videobot.knowledge import notes_for
+          svg_art.set_context(notes_for("girl guides 1910"))
+          who = ("a cheerful 13-year-old British Girl Guide in 1910 with brown hair in a plait, in the early "
+                 "Guide uniform: navy-blue blouse, long navy skirt, neckerchief, wide brimmed hat")
+          scenes = [
+              "1910 England: the Guide stands on a sunny village lane with a walking stick, smiling at the viewer",
+              "1910 England: the Guide ties a knot at a camp with bell tents and a campfire behind her",
+              "1910 England: the Guide reads a map in a green meadow, looking up and laughing",
+          ]
+          with ThreadPoolExecutor(3) as pool:
+              ims = list(pool.map(lambda v: svg_art.scene(v, who, "Anime-like").convert("RGB").resize((432, 768)), scenes))
+          sheet = Image.new("RGB", (432 * 3, 768), "white")
+          for k, im in enumerate(ims):
+              sheet.paste(im, (432 * k, 0))
+          sheet.save("sample-girl-guide.jpg", quality=90)
+          PY
+          gh release upload video-projects sample-girl-guide.jpg --clobber
+
       - name: Every backup Claude model answers (used when one hits its limit)
         if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
         run: |
