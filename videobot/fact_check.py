@@ -1,0 +1,173 @@
+"""Checks every claim in a script before the video is made, using only free services.
+
+1. Gemini (free tier) lists the script's claims and what to look up for each.
+2. Wikipedia (free, no key) provides the evidence.
+3. Gemini compares each claim with the evidence and fixes what is false, disputed, misleading or unverified.
+
+No video is made without this check: if it can't run, ScriptError stops the video.
+"""
+from __future__ import annotations
+
+import json
+import time
+from typing import Literal
+
+import requests
+from pydantic import BaseModel, Field
+
+from . import config
+from .script_writer import Scene, Script, ScriptError, _reference, gemini_ask
+
+WIKI = "https://en.wikipedia.org/w/api.php"
+HEADERS = {"User-Agent": "videobot-factcheck/1.0 (YouTube Shorts script checker)"}
+MAX_PAGES = 8
+PAGE_CHARS = 7000
+
+
+class Lookup(BaseModel):
+    claim: str = Field(description="One factual claim the script makes or implies, in English.")
+    searches: list[str] = Field(description="1 or 2 short Wikipedia searches (English) that would confirm or "
+                                            "refute it, for example a person, event or concept name.")
+
+
+class Lookups(BaseModel):
+    claims: list[Lookup]
+
+
+class Claim(BaseModel):
+    claim: str = Field(description="The claim, in English.")
+    verdict: Literal["true", "false", "disputed", "misleading", "unverified", "storytelling"] = Field(
+        description="true: the evidence supports it. false: the evidence contradicts it. disputed: sources "
+                    "disagree. misleading: true words but a wrong impression. unverified: the evidence doesn't "
+                    "cover it. storytelling: clearly a dramatised moment, not a factual claim.")
+    source: str = Field(default="", description="The Wikipedia page title that supports the verdict, or empty.")
+    fix: str = Field(default="", description="For false, disputed, misleading or unverified claims: what the "
+                                             "script now says instead.")
+
+
+class CheckedScript(BaseModel):
+    claims: list[Claim]
+    title: str
+    hook: str
+    description: str
+    narrations: list[str] = Field(description="Every scene's narration, corrected, one per scene in the same order.")
+    visuals: list[str] = Field(description="Every scene's visual, one per scene in the same order. Copy each one "
+                                           "exactly unless it shows something false.")
+
+
+LAST_FACT_CHECK: list[Claim] = []
+
+
+def _script_json(script: Script) -> str:
+    return json.dumps({"title": script.title, "hook": script.hook, "description": script.description,
+                       "scenes": [{"narration": s.narration, "visual": s.visual} for s in script.scenes]},
+                      ensure_ascii=False, indent=1)
+
+
+def _ask(prompt: str, schema):
+    """Gemini, with patient retries because the free tier is sometimes busy (503) for a few minutes."""
+    last = None
+    for wait in (0, 20, 60, 120, 240):
+        time.sleep(wait)
+        try:
+            return gemini_ask(prompt, schema, temperature=0.2)
+        except ScriptError as e:
+            last = e
+    raise last
+
+
+def _wiki(params: dict) -> dict:
+    """One polite Wikipedia request: spaced out, and waits and retries when Wikipedia says "too many requests"."""
+    for wait in (5, 15, 30, 60, None):
+        time.sleep(1)
+        r = requests.get(WIKI, params={**params, "format": "json", "maxlag": 5}, headers=HEADERS, timeout=20)
+        if r.status_code not in (429, 503) or wait is None:
+            r.raise_for_status()
+            return r.json()
+        retry = r.headers.get("Retry-After", "")
+        time.sleep(min(120, int(retry)) if retry.isdigit() else wait)
+    return {}
+
+
+def wikipedia(searches: list[str]) -> dict[str, str]:
+    """Plain text of the best Wikipedia pages for these searches: {title: text}."""
+    titles: list[str] = []
+    for q in searches:
+        data = _wiki({"action": "query", "list": "search", "srsearch": q, "srlimit": 2})
+        for hit in data.get("query", {}).get("search", []):
+            if hit["title"] not in titles:
+                titles.append(hit["title"])
+        if len(titles) >= MAX_PAGES:
+            break
+    pages: dict[str, str] = {}
+    for t in titles[:MAX_PAGES]:
+        data = _wiki({"action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1, "titles": t})
+        for page in data.get("query", {}).get("pages", {}).values():
+            text = (page.get("extract") or "").strip()
+            if text:
+                pages[page.get("title", t)] = text[:PAGE_CHARS]
+    return pages
+
+
+def fact_check(script: Script, topic: str, instructions: str = "", language: str = "English") -> Script:
+    LAST_FACT_CHECK.clear()
+    if not script.scenes:
+        raise ScriptError("The script has no scenes.")
+    if not config.GEMINI_API_KEY:
+        raise ScriptError("I couldn't fact-check the script (GEMINI_API_KEY isn't set up), so I didn't make the video.")
+    try:
+        found = _ask(f"""List every factual claim this YouTube Shorts script makes OR IMPLIES: names, dates,
+places, numbers, who did what, how a story ended, and words like "crashed", "secretly", "first", "only",
+"hundreds", "everyone". Skip pure feelings and the subscribe line. For each, give 1 or 2 Wikipedia searches.
+Topic: {topic}
+
+{_script_json(script)}""", Lookups)
+        searches = list(dict.fromkeys(q for c in found.claims for q in c.searches[:2]))[:12]
+        pages = wikipedia(searches)
+        if not pages:
+            raise ScriptError("Wikipedia found nothing to check the script against")
+        evidence = "\n\n".join(f"=== Wikipedia: {t} ===\n{text}" for t, text in pages.items())
+        n = len(script.scenes)
+        prompt = f"""You are a strict fact-checker for a YouTube Shorts video. Topic: {topic}
+{_reference(topic, instructions)}
+EVIDENCE (Wikipedia pages; trust these over your memory):
+{evidence}
+
+THE SCRIPT (JSON):
+{_script_json(script)}
+
+1. Judge every factual claim the script makes or implies against the evidence.
+2. Fix every false, disputed, misleading or unverified claim, changing as few words as possible:
+   - A number or detail that sources disagree on, or that the evidence doesn't confirm: leave it out
+     ("a group of girls", not "hundreds"). A well-known general fact may stay only if the evidence agrees.
+   - A wrong impression is false too: if the answer was "no" or "something else", don't imply "yes".
+   - Keep the story, the hook's energy, about the same number of words per narration, the subscribe line at
+     the end, and the language ({language}).
+   - Dramatised moments (what a character felt or did) are fine if they could have happened and the facts
+     around them stay true. Don't give invented names to real but unnamed people.
+3. Return the corrected title, hook, description, exactly {n} narrations and exactly {n} visuals in scene
+   order (copy visuals exactly unless one shows something false). The hook must match scene 1's narration."""
+        out = None
+        for _ in range(2):  # one retry if the answer is incomplete
+            out = _ask(prompt, CheckedScript)
+            if len(out.narrations) == n and out.claims:
+                break
+            out = None
+        if out is None:
+            raise ScriptError("the fact check returned an incomplete answer")
+    except Exception as e:
+        raise ScriptError(f"I couldn't fact-check the script ({str(e)[:200]}), so I didn't make the video. "
+                          "Please try again in a few minutes.")
+    LAST_FACT_CHECK.extend(out.claims)
+    bad = [c for c in out.claims if c.verdict in ("false", "disputed", "misleading", "unverified")]
+    print(f"Fact check (Gemini + Wikipedia: {', '.join(pages)}): {len(out.claims)} claims, {len(bad)} fixed.")
+    for c in bad:
+        print(f"  - {c.verdict}: {c.claim} -> {c.fix} ({c.source})")
+    visuals = out.visuals if len(out.visuals) == n else [sc.visual for sc in script.scenes]
+    return script.model_copy(update={
+        "title": out.title.strip() or script.title,
+        "hook": out.hook.strip() or script.hook,
+        "description": out.description.strip() or script.description,
+        "scenes": [Scene(narration=t.strip() or sc.narration, visual=v.strip() or sc.visual)
+                   for t, v, sc in zip(out.narrations, visuals, script.scenes)],
+    })

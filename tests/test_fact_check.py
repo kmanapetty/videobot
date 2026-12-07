@@ -1,6 +1,6 @@
 import pytest
 
-from videobot import claude_cli, editor, script_writer as sw
+from videobot import claude_cli, config, editor, fact_check as fc, script_writer as sw
 
 
 def _script():
@@ -10,56 +10,68 @@ def _script():
                              sw.Scene(narration="Subscribe for more!", visual="a campfire")])
 
 
-def test_fact_check_applies_fixes(monkeypatch):
-    monkeypatch.setattr(claude_cli, "available", lambda: True)
-    seen = {}
+def _checked(narrations=("A group of girls joined a rally!", "Subscribe for more!")):
+    return fc.CheckedScript(
+        claims=[fc.Claim(claim="hundreds of girls", verdict="disputed", fix="a group of girls")],
+        title="The Girls Who Joined the Rally", hook="A group of girls joined a rally!",
+        description="A group of girls came. Subscribe for more!",
+        narrations=list(narrations), visuals=["a group of girls", "a campfire"][:len(narrations)])
 
-    def ask(prompt, model, timeout=300, web=False):
-        seen["web"] = web
-        return sw.CheckedScript(
-            claims=[sw.Claim(claim="hundreds of girls", verdict="disputed", fix="a group of girls")],
-            title="The Girls Who Joined the Rally", hook="A group of girls joined a rally!",
-            description="A group of girls came. Subscribe for more!",
-            narrations=["A group of girls joined a rally!", "Subscribe for more!"],
-            visuals=["a group of girls", "a campfire"])
 
-    monkeypatch.setattr(claude_cli, "ask", ask)
-    out = sw.fact_check(_script(), "1909 rally")
-    assert seen["web"] is True
+@pytest.fixture
+def free(monkeypatch):
+    """Gemini and Wikipedia stand-ins (no keys, no network)."""
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "key")
+    monkeypatch.setattr(fc.time, "sleep", lambda s: None)
+    searched = []
+    monkeypatch.setattr(fc, "wikipedia", lambda qs: searched.extend(qs) or {"1909 Crystal Palace Scout Rally": "text"})
+    answers = {"checked": _checked()}
+
+    def ask(prompt, schema, temperature=0.9):
+        if schema is fc.Lookups:
+            return fc.Lookups(claims=[fc.Lookup(claim="hundreds of girls", searches=["Crystal Palace Scout Rally"])])
+        assert "EVIDENCE" in prompt and "1909 Crystal Palace Scout Rally" in prompt
+        return answers["checked"]
+
+    monkeypatch.setattr(fc, "gemini_ask", ask)
+    return {"searched": searched, "answers": answers}
+
+
+def test_fact_check_uses_wikipedia_and_applies_fixes(free):
+    out = fc.fact_check(_script(), "1909 rally")
+    assert free["searched"] == ["Crystal Palace Scout Rally"]
     assert "hundred" not in (out.title + out.hook + out.description + out.scenes[0].narration).lower()
     assert out.scenes[0].visual == "a group of girls" and out.scenes[1].visual == "a campfire"
-    assert sw.LAST_FACT_CHECK[0].verdict == "disputed"
+    assert fc.LAST_FACT_CHECK[0].verdict == "disputed"
 
 
-def test_no_script_without_a_fact_check(monkeypatch):
-    monkeypatch.setattr(claude_cli, "available", lambda: True)
+def test_no_script_without_a_fact_check(free, monkeypatch):
+    def busy(*a, **k):
+        raise sw.ScriptError("Gemini could not answer: 503 UNAVAILABLE")
 
-    def broken(*a, **k):
-        raise claude_cli.ClaudeError("Claude took too long to answer.")
-
-    monkeypatch.setattr(claude_cli, "ask", broken)
+    monkeypatch.setattr(fc, "gemini_ask", busy)
     with pytest.raises(sw.ScriptError, match="fact-check"):
-        sw.fact_check(_script(), "1909 rally")
-    monkeypatch.setattr(claude_cli, "available", lambda: False)
+        fc.fact_check(_script(), "1909 rally")
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
     with pytest.raises(sw.ScriptError, match="fact-check"):
-        sw.fact_check(_script(), "1909 rally")
+        fc.fact_check(_script(), "1909 rally")
 
 
-def test_wrong_scene_count_is_retried_then_refused(monkeypatch):
-    monkeypatch.setattr(claude_cli, "available", lambda: True)
-    calls = []
-    monkeypatch.setattr(claude_cli, "ask", lambda *a, **k: calls.append(1) or sw.CheckedScript(
-        claims=[sw.Claim(claim="c", verdict="true")], title="x", hook="x", description="x",
-        narrations=["only one"], visuals=["v"]))
-    with pytest.raises(sw.ScriptError):
-        sw.fact_check(_script(), "1909 rally")
-    assert len(calls) == 2
+def test_wrong_scene_count_is_refused(free):
+    free["answers"]["checked"] = _checked(narrations=["only one"])
+    with pytest.raises(sw.ScriptError, match="fact-check"):
+        fc.fact_check(_script(), "1909 rally")
+
+
+def test_claude_plan_is_not_used(free, monkeypatch):
+    monkeypatch.setattr(claude_cli, "ask", lambda *a, **k: pytest.fail("the fact check must not use Claude"))
+    fc.fact_check(_script(), "1909 rally")
 
 
 def test_every_path_is_fact_checked(monkeypatch):
     """New scripts (instant, daily, retry) and changed scripts all go through the fact check."""
     checked = []
-    monkeypatch.setattr(sw, "fact_check", lambda s, topic, *a, **k: checked.append(topic) or s)
+    monkeypatch.setattr(fc, "fact_check", lambda s, topic, *a, **k: checked.append(topic) or s)
     monkeypatch.setattr(sw, "_claude", lambda prompt: _script())
     monkeypatch.setattr(claude_cli, "available", lambda: True)
     sw.write_script("1909 rally", 30, 2)
@@ -70,16 +82,22 @@ def test_every_path_is_fact_checked(monkeypatch):
     assert checked == ["1909 rally", "1909 rally"]
 
 
-def test_web_tools_only_when_asked(monkeypatch):
-    calls = []
+def test_wikipedia_waits_when_busy(monkeypatch):
+    waits = []
+    monkeypatch.setattr(fc.time, "sleep", waits.append)
+    replies = [(429, {}), (200, {"query": {"search": [{"title": "Agnes Baden-Powell"}]}}),
+               (200, {"query": {"pages": {"1": {"title": "Agnes Baden-Powell", "extract": "Agnes was his sister."}}}})]
 
     class R:
-        stdout = '{"structured_output": {"claims": [], "title": "t", "hook": "h", "description": "d", "narrations": [], "visuals": []}}'
-        stderr = ""
+        def __init__(self, code, data):
+            self.status_code, self._data, self.headers = code, data, {"Retry-After": "7"}
 
-    monkeypatch.setattr(claude_cli.subprocess, "run", lambda cmd, **k: calls.append(cmd) or R())
-    claude_cli._ask_once("p", sw.CheckedScript, 10, "m")
-    claude_cli._ask_once("p", sw.CheckedScript, 10, "m", web=True)
-    assert "WebSearch" in calls[0][calls[0].index("--disallowedTools") + 1]
-    assert "WebSearch" not in calls[1][calls[1].index("--disallowedTools") + 1]
-    assert "--allowedTools" in calls[1]
+        def raise_for_status(self):
+            assert self.status_code == 200
+
+        def json(self):
+            return self._data
+
+    monkeypatch.setattr(fc.requests, "get", lambda *a, **k: R(*replies.pop(0)))
+    assert fc.wikipedia(["Agnes Baden-Powell"]) == {"Agnes Baden-Powell": "Agnes was his sister."}
+    assert 7 in waits
