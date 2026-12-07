@@ -173,17 +173,18 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
             ".env file or GitHub secrets (see the README), or type your own scenes into the table."
         )
     prompt = _prompt(topic, seconds, n_scenes, language, style, instructions)
+    script = None
     if use_claude:
         try:
             script = _claude(prompt)
             LAST_WRITER[0] = "Claude"
-            return _ensure_subscribe(fact_check(script, topic, instructions, language), topic, language)
         except Exception as e:
             if not config.GEMINI_API_KEY:
                 raise ScriptError(f"Claude could not write the script: {e}")
             print(f"Claude failed ({e}); using Gemini instead.")
-    script = _gemini(prompt)
-    LAST_WRITER[0] = "Gemini"
+    if script is None:
+        script = _gemini(prompt)
+        LAST_WRITER[0] = "Gemini"
     return _ensure_subscribe(fact_check(script, topic, instructions, language), topic, language)
 
 
