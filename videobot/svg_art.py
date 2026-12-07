@@ -95,6 +95,9 @@ Rules:
 - ALL characters must be fully clothed in age-appropriate, modest attire: full top, trousers/skirt to the knee
   or longer (or uniform as described). No bare skin below the neck except hands and feet. No tight, revealing
   or form-fitting clothing. Children look like children; adults look like ordinary people.
+- Body proportions must be natural and realistic for a cartoon: a simple head-to-body ratio (head about 1/5
+  to 1/6 of total height). NO exaggerated curves, NO hourglass waist, NO oversized chest or hips. Female
+  characters have the same plain cartoon proportions as male characters — a simple torso, no curves emphasised.
 - Never draw anything that could be read as sexual, suggestive or adult content. Keep the design friendly and
   suitable for all ages.
 - Any gradients go in a <defs> inside the group, with ids starting with "hero".
@@ -138,6 +141,9 @@ Rules:
 - ALL people in the scene must be fully clothed in age-appropriate, modest attire (no bare skin below the
   neck except hands and feet). Never draw anything suggestive, revealing or adult. Keep everything
   family-friendly and suitable for all ages.
+- Body proportions for all people must be natural cartoon proportions: NO exaggerated curves, NO hourglass
+  waist, NO oversized chest or hips. Female characters have the same plain cartoon body shape as male
+  characters — simple torso, no curves emphasised.
 - Match the era and place in the description: a scene "in 1900s England" has period buildings, clothes and
   objects, nothing modern.
 - People's appearance must match the geographical and cultural setting: Edwardian British characters have
