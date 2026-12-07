@@ -1,4 +1,6 @@
-from videobot import claude_cli, config, script_writer as sw
+import pytest
+
+from videobot import claude_cli, editor, script_writer as sw
 
 
 def _script():
@@ -9,7 +11,6 @@ def _script():
 
 
 def test_fact_check_applies_fixes(monkeypatch):
-    monkeypatch.setattr(config, "FACT_CHECK", True)
     monkeypatch.setattr(claude_cli, "available", lambda: True)
     seen = {}
 
@@ -30,25 +31,43 @@ def test_fact_check_applies_fixes(monkeypatch):
     assert sw.LAST_FACT_CHECK[0].verdict == "disputed"
 
 
-def test_fact_check_keeps_script_when_it_fails(monkeypatch):
-    monkeypatch.setattr(config, "FACT_CHECK", True)
+def test_no_script_without_a_fact_check(monkeypatch):
     monkeypatch.setattr(claude_cli, "available", lambda: True)
 
     def broken(*a, **k):
         raise claude_cli.ClaudeError("Claude took too long to answer.")
 
     monkeypatch.setattr(claude_cli, "ask", broken)
-    s = _script()
-    assert sw.fact_check(s, "1909 rally") is s
+    with pytest.raises(sw.ScriptError, match="fact-check"):
+        sw.fact_check(_script(), "1909 rally")
+    monkeypatch.setattr(claude_cli, "available", lambda: False)
+    with pytest.raises(sw.ScriptError, match="fact-check"):
+        sw.fact_check(_script(), "1909 rally")
 
 
-def test_fact_check_ignores_wrong_scene_count(monkeypatch):
-    monkeypatch.setattr(config, "FACT_CHECK", True)
+def test_wrong_scene_count_is_retried_then_refused(monkeypatch):
     monkeypatch.setattr(claude_cli, "available", lambda: True)
-    monkeypatch.setattr(claude_cli, "ask", lambda *a, **k: sw.CheckedScript(
-        claims=[], title="x", hook="x", description="x", narrations=["only one"], visuals=["v"]))
-    s = _script()
-    assert sw.fact_check(s, "1909 rally") is s
+    calls = []
+    monkeypatch.setattr(claude_cli, "ask", lambda *a, **k: calls.append(1) or sw.CheckedScript(
+        claims=[sw.Claim(claim="c", verdict="true")], title="x", hook="x", description="x",
+        narrations=["only one"], visuals=["v"]))
+    with pytest.raises(sw.ScriptError):
+        sw.fact_check(_script(), "1909 rally")
+    assert len(calls) == 2
+
+
+def test_every_path_is_fact_checked(monkeypatch):
+    """New scripts (instant, daily, retry) and changed scripts all go through the fact check."""
+    checked = []
+    monkeypatch.setattr(sw, "fact_check", lambda s, topic, *a, **k: checked.append(topic) or s)
+    monkeypatch.setattr(sw, "_claude", lambda prompt: _script())
+    monkeypatch.setattr(claude_cli, "available", lambda: True)
+    sw.write_script("1909 rally", 30, 2)
+    current = {"topic": "1909 rally", "script": _script().model_dump()}
+    monkeypatch.setattr(claude_cli, "ask", lambda *a, **k: editor.EditedVideo(
+        script=_script(), language="English", gender="female", style="Anime-like", seconds=30, summary="ok"))
+    editor.edit_video(current, "make it shorter")
+    assert checked == ["1909 rally", "1909 rally"]
 
 
 def test_web_tools_only_when_asked(monkeypatch):

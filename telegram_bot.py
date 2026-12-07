@@ -836,6 +836,7 @@ def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> 
         script = Script.model_validate(data["script"])
         voice = data.get("voice", DEFAULT_VOICE)
         current = {
+            "topic": data.get("topic", script.title),
             "language": voice_language(voice), "gender": "female" if voice.endswith("female") else "male",
             "style": data.get("style", "Minimal"), "seconds": data.get("seconds", 45),
             "script": script.model_dump(),

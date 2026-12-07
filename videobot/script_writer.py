@@ -213,11 +213,13 @@ LAST_FACT_CHECK: list[Claim] = []
 def fact_check(script: Script, topic: str, instructions: str = "", language: str = "English") -> Script:
     """Claude checks every claim in the script against reliable sources on the web and fixes what's wrong.
 
-    If the check can't run (no Claude, or it fails), the script is used as it is."""
+    No script is used without this check: if it can't run, ScriptError stops the video."""
     LAST_FACT_CHECK.clear()
     from .claude_cli import ask, available
-    if not (config.FACT_CHECK and available() and script.scenes):
-        return script
+    if not available():
+        raise ScriptError("I couldn't fact-check the script (Claude isn't set up), so I didn't make the video.")
+    if not script.scenes:
+        raise ScriptError("The script has no scenes.")
     scenes = [{"narration": sc.narration, "visual": sc.visual} for sc in script.scenes]
     prompt = f"""You are a strict fact-checker for a YouTube Shorts video. Topic: {topic}
 {_reference(topic, instructions)}
@@ -236,22 +238,28 @@ The script (JSON):
      subscribe line at the end, and the language ({language}).
    - Dramatised moments (what a character felt or did in a scene) are fine if they could have happened and
      the facts around them stay true. Don't give invented names to real but unnamed people.
-4. Return the corrected title, hook, description, every narration and every visual (copy visuals exactly
-   unless one shows something false). The hook must match scene 1's narration.
+4. Return the corrected title, hook, description, exactly {len(scenes)} narrations and exactly {len(scenes)}
+   visuals, in scene order (copy visuals exactly unless one shows something false). The hook must match
+   scene 1's narration.
 """
-    try:
-        out = ask(prompt, CheckedScript, timeout=600, web=True)
-    except Exception as e:
-        print(f"Fact check skipped ({str(e)[:150]}).")
-        return script
+    out, problem = None, ""
+    for _ in range(2):  # one retry if the check fails or returns the wrong number of scenes
+        try:
+            out = ask(prompt, CheckedScript, timeout=600, web=True)
+        except Exception as e:
+            problem, out = str(e)[:200], None
+            continue
+        if len(out.narrations) == len(script.scenes) and out.claims:
+            break
+        problem, out = "the fact check returned an incomplete answer", None
+    if out is None:
+        raise ScriptError(f"I couldn't fact-check the script ({problem}), so I didn't make the video. "
+                          "Please try again in a few minutes.")
     LAST_FACT_CHECK.extend(out.claims)
     bad = [c for c in out.claims if c.verdict in ("false", "disputed", "misleading")]
     print(f"Fact check: {len(out.claims)} claims, {len(bad)} fixed.")
     for c in bad:
         print(f"  - {c.verdict}: {c.claim} -> {c.fix} ({c.source})")
-    if len(out.narrations) != len(script.scenes):
-        print("Fact check returned the wrong number of scenes; keeping the original script.")
-        return script
     visuals = out.visuals if len(out.visuals) == len(script.scenes) else [sc.visual for sc in script.scenes]
     return script.model_copy(update={
         "title": out.title.strip() or script.title,
