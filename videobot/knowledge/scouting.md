@@ -1,0 +1,80 @@
+---
+keywords: scout, scouts, scouting, guide, guides, guiding, baden-powell, baden powell, brownsea, mafeking, girl guide, cub, cubs, bulbul, bulbuls, rover, ranger, jamboree, wosm, wagggs, olave, agnes baden, bharat scouts, woggle, fleur-de-lis, trefoil
+style: Anime-like
+voice: English (US) - Ava, female
+---
+FACTS (checked; use these, and don't invent other numbers or quotes):
+- Robert Baden-Powell (1857 to 1941), British Army officer, founder of Scouting. Birthday 22 February.
+- 1899: his army book "Aids to Scouting" (for soldiers: tracking, observation, survival). Siege of Mafeking,
+  South Africa, 1899 to 1900, lasted 217 days; he became a national hero in Britain. Boys and teachers
+  then used the book for games and training.
+- 1907: an experimental camp on Brownsea Island, England, with about 20 boys from different backgrounds.
+- 1908: "Scouting for Boys" published in parts; Scout troops formed everywhere, started by boys themselves.
+- 1909: Crystal Palace Scout rally in London; several hundred girls came as "Girl Scouts" and asked to join.
+- 1910: the Girl Guides Association began, led by his sister Agnes Baden-Powell.
+- Lady Olave Baden-Powell (born Olave St Clair Soames, 22 February 1889, Chesterfield, England; died
+  25 June 1977). Married Robert Baden-Powell on 30 October 1912. Chief Guide of Britain 1918, elected World
+  Chief Guide 1930, the only person to hold that role. Visited 111 countries. Children Peter, Heather, Betty.
+  Her ashes lie in his grave in Nyeri, Kenya. She shared his birthday, 22 February: World Thinking Day.
+- 1920: first World Scout Jamboree, London. 1928: WAGGGS (World Association of Girl Guides and Girl Scouts).
+- India: Scouting from 1909 (Bishop Cotton Boys' School, Bangalore); first Guide company 1911 (Jabalpur);
+  Bharat Scouts and Guides formed 7 November 1950, the Girl Guides joined on 15 August 1951.
+- Motto for Scouts and Guides: "Be Prepared". Sign: three fingers of the right hand raised, thumb over the
+  little finger (the three-part Promise). Scouts shake hands with the left hand.
+
+HISTORICAL ACCURACY AND NAMES:
+- Never invent individual names for anonymous historical participants. The girls at the 1909 Crystal Palace
+  rally are unnamed in the historical record; use "a girl", "the girls", or "one of the girls" — not invented
+  names like "Marguerite" or "Emily". Baden-Powell, Olave, Agnes, and other confirmed real figures may be named.
+- Do not add fictional dialogue for real historical figures beyond what is documented.
+
+GEOGRAPHY AND ETHNICITY:
+- Stories set in the UK (Brownsea Island, Crystal Palace, London, British Army) show White British people of
+  the Edwardian or later eras: fair to medium European skin tones, typical British facial features.
+  Baden-Powell is White British. Early UK Scouts are White British boys in period clothes.
+- Stories set in India show Indian people: South Asian skin tones, Indian facial features, appropriate
+  Indian dress (saris, kurtas, dhotis, British-Indian colonial uniform before 1947).
+- Stories in a mixed setting show the right mix (e.g. Brownsea camp had boys from different British backgrounds,
+  not East-Asian anime faces).
+- NEVER apply generic East-Asian anime facial features to British, Indian or other non-Japanese characters.
+
+HOW THINGS LOOK (use in pictures):
+- Baden-Powell: a slim older man with a neat grey-white moustache, a wide-brimmed khaki campaign hat with
+  a pinched four-dent crown, a khaki shirt with pockets, a neckerchief, khaki shorts, long socks; in the
+  1899 army scenes, a khaki British Army officer's uniform.
+- Lady Olave Baden-Powell: a smiling, warm woman with short wavy dark hair (white-grey when older), in a
+  navy-blue Guide uniform with a brimmed hat, a tie or neckerchief and the trefoil badge.
+CHOOSE THE UNIFORM BY YEAR, AGE GROUP AND COUNTRY in the story (say it in every visual):
+AGE GROUPS:
+- Cubs (began 1916 as Wolf Cubs, ages about 8 to 10; renamed Cub Scouts 1966). Early: green woollen jersey,
+  green cap with gold or yellow piping, green or grey shorts, long socks with green garter tabs, neckerchief.
+  UK today: dark green sweatshirt. India today (Bharat Scouts and Guides): steel-grey shirt, navy-blue
+  shorts, blue cap with yellow piping, group scarf, grey belt. USA today: navy-blue shirt (Webelos: tan).
+- Bulbuls (India, girls about 6 to 10): deep sky-blue frock, group scarf, brown belt.
+- Brownies (girls about 7 to 10): brown dress or tunic in early years.
+- Scouts and Guides (about 10 to 17): see below by year and country.
+- Rovers and Rangers (young adults): like Scouts and Guides but older, often trousers and berets.
+UK SCOUTS BY YEAR:
+- 1908 to 1950s: wide-brimmed khaki "lemon-squeezer" or campaign hat, khaki shirt, neckerchief (woggle ring
+  from 1924), khaki shorts, long socks with garter tabs, boots, wooden staff.
+- 1950s to 1960s: beret replaces the hat (standard by 1957). From 1967: green shirt, mushroom-coloured long
+  trousers, beret; only Cubs keep shorts.
+- Since 2002: teal-green shirt, navy trousers, group scarf, no hat.
+INDIA (Bharat Scouts and Guides, since 1950): Scouts: steel-grey shirt, navy-blue shorts or trousers, dark
+  blue beret, group scarf with woggle. Guides: light-blue kameez, deep sky-blue salwar and dupatta, group
+  scarf, brown belt, sky-blue sash with badges. Emblem: yellow fleur-de-lis, trefoil and Ashoka Chakra on
+  green. Before 1947, scouts in British India wore khaki like the UK.
+USA: early 1910s: army-style campaign hat, khaki shirt or coat, knee breeches with leggings. Today Scouts:
+  tan shirt with green or khaki trousers; Girl Scouts: vests or sashes (Daisy blue, Brownie brown, Junior
+  green, older girls khaki).
+- Early Scouts (1908 to 1920s): wide-brimmed khaki hat, khaki or green shirt, loose neckerchief, knee-length
+  shorts, long socks with garter tabs, boots, a wooden staff about shoulder height. Edwardian streets: horse
+  carriages, gas lamps, brick buildings, people in long coats and caps.
+- Early Guides (1910s): dark blue skirt and blouse or jersey, neckerchief, wide hat, walking stick, haversack.
+- Bharat Scouts and Guides today: Scouts wear a steel-grey shirt, navy-blue shorts or trousers, a dark blue
+  beret and a group-coloured scarf with a woggle; Guides wear a light-blue kameez with a deep sky-blue salwar
+  and dupatta, a group-coloured scarf and a brown belt.
+- World Scout emblem: a white fleur-de-lis on purple, inside a white rope circle tied with a reef knot.
+- World Trefoil (Guides): a gold three-leaf trefoil on bright blue.
+- Scout camps: canvas bell tents, a campfire with a cooking pot, a flagpole, knots and lashings, woods.
+- Draw only these real emblems, simply; never invent other badges or logos.

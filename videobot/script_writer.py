@@ -21,7 +21,7 @@ class Script(BaseModel):
     hook: str = Field(description="The first sentence, which grabs attention in the first 3 seconds.")
     character: str = Field(default="", description="The story's main character and their fixed look, in English (for example: a curious red fox cub with a blue scarf).")
     scenes: list[Scene]
-    description: str = Field(default="", description="YouTube description: 2 or 3 short sentences that make people want to watch, in the requested language, no hashtags.")
+    description: str = Field(default="", description="YouTube description: 2 or 3 short sentences that make people want to watch, then one friendly line inviting them to subscribe for more on this topic, in the requested language, no hashtags.")
     hashtags: list[str] = Field(default_factory=list, description="5 to 8 relevant, popular YouTube hashtags without the # sign, no spaces inside a hashtag. Include Shorts.")
     mood: Literal["warm", "energetic", "playful", "calm", "mysterious", "dramatic"] = Field(default="energetic", description="How the narrator should sound for this script. Pick energetic unless the topic clearly needs another: energetic (exciting, surprising facts, the usual choice), warm (friendly, heartfelt), energetic (exciting, fast facts, sports), playful (funny, kids, animals), calm (wellness, gentle explainers), mysterious (secrets, mind tricks, the unknown), dramatic (history, big stories, suspense).")
 
@@ -49,7 +49,7 @@ def _prompt(topic: str, seconds: int, n_scenes: int, language: str, style: str, 
 gripping little STORY, not a list of facts.
 
 Topic: {topic}
-{f"The creator also asked for this, and it comes first: {instructions}" + chr(10) if instructions else ""}
+{f"The creator also asked for this, and it comes first: {instructions}" + chr(10) if instructions else ""}{_reference(topic, instructions)}
 Write a voiceover of about {words} words in total (about {seconds} seconds read aloud), split into exactly
 {n_scenes} scenes. Short scenes keep the video moving, so each scene is only 1 or 2 short spoken sentences.
 
@@ -80,8 +80,14 @@ Story rules:
   Colour never stands for a group: no pink for girls or blue for boys in scenes or props, and never
   split scenes into "his" and "her" sides. The character keeps its natural colour.
 - If they want a series, you may name it, but never say it is "back" or mention earlier episodes,
-  because you can't know what came before.
-- Facts must be true. End with a one-line payoff or call to action that makes people comment or follow.
+  because you can't know what came before. Never number an episode ("Part 4", "Episode 2"): each
+  video must stand alone and make sense to a first-time viewer.
+- Facts must be true, and so must the hook: no exaggerations like "secretly" or "nobody knows" unless they
+  are literally true. End with a one-line payoff.
+- The LAST scene warmly invites viewers to subscribe for more videos on this same topic, naming it in the
+  narration language (for example "Subscribe for more brain facts like this!" or "Hit subscribe for more
+  Scout and Guide stories!"). Friendly and short, never pushy or begging, and word it freshly each time.
+  A comment question may come just before it.
 - Language of the title, hook and narration: {script_lang}. Simple words, no emojis, no hashtags,
   no stage directions, no speaker labels.
 
@@ -92,6 +98,14 @@ Picture rules ("visual", ALWAYS in English, one sentence):
 - Change the place and camera shot from scene to scene (close-up, wide shot, low angle, from above) so the
   video feels like a moving story.
 - The art style will be "{style}", so do not describe a different art style. No text, letters or logos.
+- Show the topic itself. If the story is set in the past, name the era and place in EVERY visual (for example
+  "a 1900s Edwardian London street with horse carriages and people in long coats"), so nothing looks modern.
+- When the narration names a real person doing something, show that person (simple, respectful, period
+  clothes) doing it, next to the main character.
+- People in the scene must look like they belong to the geographical setting and historical period: a story
+  set in Edwardian Britain shows British people of that era; a story set in India shows Indian people; a
+  story in modern USA shows Americans. Match skin tone, facial features, hair and clothing to the real
+  place and time — never use a generic face that ignores geography.
 
 Also write a catchy "title" (under 70 characters), a YouTube "description" (2 or 3 short sentences, same
 language as the narration) and 5 to 8 YouTube "hashtags" people really search for (without the # sign;
@@ -106,6 +120,12 @@ def _claude(prompt: str) -> Script:
     if not script.scenes:
         raise ScriptError("Claude returned no scenes.")
     return script
+
+
+def _reference(topic: str, instructions: str) -> str:
+    from .knowledge import notes_for
+    notes = notes_for(topic, instructions)
+    return notes + "\n" if notes else ""
 
 
 def gemini_ask(prompt: str, schema: type[BaseModel] = None, temperature: float = 0.9):
@@ -155,11 +175,25 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
         try:
             script = _claude(prompt)
             LAST_WRITER[0] = "Claude"
-            return script
+            return _ensure_subscribe(script, topic, language)
         except Exception as e:
             if not config.GEMINI_API_KEY:
                 raise ScriptError(f"Claude could not write the script: {e}")
             print(f"Claude failed ({e}); using Gemini instead.")
     script = _gemini(prompt)
     LAST_WRITER[0] = "Gemini"
+    return _ensure_subscribe(script, topic, language)
+
+
+def _ensure_subscribe(script: Script, topic: str, language: str) -> Script:
+    """Guarantees the last scene ends with a subscribe invitation."""
+    if not script.scenes:
+        return script
+    last = script.scenes[-1]
+    if "subscri" not in last.narration.lower():
+        label = topic.split("\n")[0].strip()[:40]
+        cta = f"Subscribe for more {label} facts!" if language == "English" else "Subscribe for more!"
+        script.scenes[-1] = Scene(narration=last.narration + f" {cta}", visual=last.visual)
+    if "subscri" not in script.description.lower():
+        script.description += f" Subscribe for more on {topic.split(chr(10))[0].strip()[:40]}."
     return script

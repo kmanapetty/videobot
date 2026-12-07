@@ -504,3 +504,45 @@ def test_no_other_app_hashtags_on_youtube():
     from videobot import youtube
     tags = youtube.build_metadata("T", "D", ["brain", "learnontiktok", "InstagramReels", "science"])["snippet"]["tags"]
     assert tags == ["brain", "science", "Shorts"]
+
+
+def test_messages_while_a_video_is_being_made(bot, monkeypatch):
+    """K said "no" and "ava voice" while a video was being made: they belong to that video."""
+    from videobot import planner
+    fake = FakeTelegram([])
+    monkeypatch.setattr(bot, "tg", fake)
+    monkeypatch.setenv("GITHUB_RUN_ID", "200")
+    stopped, redone = [], []
+    monkeypatch.setattr(bot, "stop_run", lambda run: stopped.append(run) or True)
+    bot.STATE_DIR.mkdir(parents=True, exist_ok=True)
+    bot.LAST_FILE.write_text(json.dumps({"kind": "video", "text": "Scouting for Boys (1908)", "done": False,
+                                         "time": time.time(), "run": "100"}))
+    assert bot.being_made(bot.last_request())
+    assert "STILL BEING MADE" in bot.last_request_text()
+
+    def plan_for(intent, **kw):
+        return lambda *a, **k: planner.Plan(intent=intent, topic="x", language="English", gender="female",
+                                            seconds=45, **kw)
+
+    real_handle = bot.handle
+    monkeypatch.setattr(planner, "plan_video", plan_for("change_current", voice_asked=True, voice_name="Ava"))
+    monkeypatch.setattr(bot, "handle", lambda chat, text, confirmed=False: (
+        redone.append(text) if confirmed else real_handle(chat, text, confirmed)))
+    bot.handle(1, "ava voice")
+    assert stopped == ["100"] and redone == ["Scouting for Boys (1908)\nChange: ava voice"]
+    assert "making “Scouting for Boys (1908)” again" in fake.sent[-1][1]
+
+    monkeypatch.setattr(planner, "plan_video", plan_for("stop"))
+    bot.handle(1, "no")
+    assert stopped == ["100", "100"] and "stopped making" in fake.sent[-1][1]
+    assert not bot.being_made(bot.last_request())  # nothing left to stop
+    bot.handle(1, "no")
+    assert "Nothing is being made" in fake.sent[-1][1]
+
+
+def test_named_voice(bot):
+    from videobot.planner import Plan
+    plan = Plan(topic="Scouting for Boys", language="English", gender="female", seconds=45,
+                voice_asked=True, voice_name="Ava")
+    r = bot.parse_request("Scouting for Boys, ava voice", plan)
+    assert r.voice == "English (US) - Ava, female" and r.voice_fixed

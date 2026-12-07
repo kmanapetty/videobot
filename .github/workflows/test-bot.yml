@@ -109,6 +109,33 @@ jobs:
       - name: Install Claude Code
         if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
         run: npm install -g @anthropic-ai/claude-code
+      - name: Girl Guide character sample (anime, drawn by Claude)
+        if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          from PIL import Image
+          from videobot import svg_art
+          from videobot.knowledge import notes_for
+          svg_art.set_context(notes_for("girl guides 1910"))
+          who = ("a cheerful 13-year-old British Girl Guide in 1910 with brown hair in a plait, in the early "
+                 "Guide uniform: navy-blue blouse, long navy skirt, neckerchief, wide brimmed hat")
+          scenes = [
+              "1910 England: the Guide stands on a sunny village lane with a walking stick, smiling at the viewer",
+              "1910 England: the Guide ties a knot at a camp with bell tents and a campfire behind her",
+              "1910 England: the Guide reads a map in a green meadow, looking up and laughing",
+          ]
+          with ThreadPoolExecutor(3) as pool:
+              ims = list(pool.map(lambda v: svg_art.scene(v, who, "Anime-like").convert("RGB").resize((432, 768)), scenes))
+          sheet = Image.new("RGB", (432 * 3, 768), "white")
+          for k, im in enumerate(ims):
+              sheet.paste(im, (432 * k, 0))
+          sheet.save("sample-girl-guide.jpg", quality=90)
+          PY
+          gh release upload video-projects sample-girl-guide.jpg --clobber
+
       - name: Every backup Claude model answers (used when one hits its limit)
         if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
         run: |
@@ -220,8 +247,77 @@ jobs:
           words = " ".join(sc.narration for sc in s.scenes).lower()
           assert not re.search(r"girls (read|are|do|like)|boys (read|are|do|like)", words), "stereotype repeated"
           assert "is back" not in words, "made-up series claim"
+          assert "subscri" in s.scenes[-1].narration.lower(), "no friendly subscribe invitation at the end"
+          assert "subscri" in s.description.lower(), "no subscribe line in the description"
           print("No stereotypes: OK")
           PY
+
+      - name: History topics show the era and the real people (script + 3 pictures)
+        if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import re
+          from PIL import Image
+          from videobot import svg_art
+          from videobot.script_writer import write_script
+          s = write_script("How Robert Baden-Powell's army book Aids to Scouting ended up being read by children",
+                           50, 9, "English", "Minimal")
+          print("Title:", s.title, "| character:", s.character)
+          for i, sc in enumerate(s.scenes, 1):
+              print(i, sc.narration, "||", sc.visual)
+          era = sum(bool(re.search(r"1[89]\d\d|edwardian|victorian|period", sc.visual, re.I)) for sc in s.scenes)
+          print(f"Visuals naming the era: {era} of {len(s.scenes)}")
+          assert era >= len(s.scenes) - 2, "visuals don't say when the story happens"
+          assert any("baden" in sc.visual.lower() for sc in s.scenes), "Baden-Powell never shown"
+          assert "secretly" not in s.hook.lower()
+          from videobot.knowledge import notes_for
+          svg_art.set_context(notes_for(s.title, "Aids to Scouting Baden-Powell"))
+          picks = [1, len(s.scenes) // 2, len(s.scenes) - 2]
+          ims = [svg_art.scene(s.scenes[i].visual, s.character, "Minimal").resize((288, 512))
+                 for i in picks]
+          sheet = Image.new("RGB", (288 * 3, 512), "white")
+          for k, im in enumerate(ims):
+              sheet.paste(im.convert("RGB"), (288 * k, 0))
+          sheet.save("sample-history.jpg", quality=85)
+          print("History pictures: OK")
+          PY
+          gh release upload video-projects sample-history.jpg --clobber
+
+      - name: Scout and Guide uniform samples (anime and realistic)
+        if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          from PIL import Image
+          from videobot import svg_art
+          from videobot.knowledge import notes_for
+          svg_art.set_context(notes_for("scouts and guides"))
+          scenes = [
+              "1907 Brownsea Island camp, England: a Scout boy in the early uniform beside a bell tent",
+              "1910 England: a Girl Guide in the early uniform with a walking stick, on a village lane",
+              "1908 England: Robert Baden-Powell in his Scout uniform at a camp, smiling at the viewer",
+              "1930s England: Lady Olave Baden-Powell, World Chief Guide, in her Guide uniform, waving",
+              "India today: a Bharat Scout and a Bharat Guide in their uniforms at a school ground, saluting",
+              "India today: a Cub and a Bulbul in their uniforms at a campfire, laughing",
+          ]
+          def draw(job):
+              text, style = job
+              return svg_art.scene(text, "", style).convert("RGB").resize((288, 512))
+          for style, picks in (("Anime-like", scenes), ("Realistic", [scenes[2], scenes[3], scenes[4]])):
+              with ThreadPoolExecutor(4) as pool:
+                  ims = list(pool.map(draw, [(t, style) for t in picks]))
+              sheet = Image.new("RGB", (288 * len(ims), 512), "white")
+              for k, im in enumerate(ims):
+                  sheet.paste(im, (288 * k, 0))
+              name = f"sample-uniforms-{style.split('-')[0].lower()}.jpg"
+              sheet.save(name, quality=88)
+              print("Saved", name)
+          PY
+          gh release upload video-projects sample-uniforms-anime.jpg sample-uniforms-realistic.jpg --clobber
 
       - name: Sample video with pictures drawn by Claude
         if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''

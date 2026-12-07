@@ -20,11 +20,30 @@ RENDER = (1152, 2048)
 
 STYLE_NOTES = {
     "Cartoon": "bright flat 2D cartoon, bold dark outlines, cheerful saturated colours, soft shading",
-    "Anime-like": "anime-inspired flat illustration, cel shading, dramatic sky gradients, expressive faces",
+    "Anime-like": ("anime-inspired flat illustration, cel shading, dramatic sky gradients, expressive faces. "
+                   "Anime is a DRAWING TECHNIQUE, not an ethnicity: people still look like they come from the "
+                   "place and era in the description (British Edwardians have European features and period clothes; "
+                   "Indian characters have South Asian features; modern Americans look contemporary American). "
+                   "Never use generic large-eyed East-Asian anime faces when the setting is a different culture."),
     "Minimal": "minimalist flat vector, simple geometric shapes, soft pastel palette, lots of clean space",
     "Whiteboard": "hand-drawn whiteboard doodle look: black marker lines on white, a few accent colours",
     "3D": "glossy pseudo-3D vector look with gradients and highlights, like a toy, soft shadows",
+    "Realistic": ("detailed semi-realistic illustration: true human proportions, natural skin tones, realistic "
+                  "fabric folds and lighting, painterly shading, rich accurate background detail, no big cartoon eyes"),
 }
+
+
+# Reference notes for the video being drawn (uniforms, people, era), set by set_context().
+CONTEXT = [""]
+
+
+def set_context(notes: str) -> None:
+    CONTEXT[0] = notes or ""
+
+
+def _context() -> str:
+    return ("\n\n" + CONTEXT[0] + "\nDraw people, uniforms, badges and places exactly as these notes say, choosing "
+            "the year, age group and country that the scene describes.\n") if CONTEXT[0] else ""
 
 
 class Hero(BaseModel):
@@ -67,12 +86,24 @@ def hero(character: str, style: str) -> str:
             return _HEROES[key]
         h = _ask(f"""Draw this cartoon character as SVG code: {character}
 
-Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.
+Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.{_context()}
 Rules:
 - Return ONE <g id="hero"> element (no <svg> wrapper). Coordinates: feet or base at (0,0), centred on x=0,
   about 300 units tall (from y=0 up to about y=-300) and at most 260 wide.
-- A friendly, appealing design with big expressive eyes and a clear face. If it has arms or legs, draw every one
+- A friendly, appealing design with expressive eyes and a clear face. If it has arms or legs, draw every one
   of them fully. Simple bold shapes, outlines, highlights and a little shading.
+- A person must look like a lively, warm real kid or adult, never like a doll or puppet: natural-sized eyes
+  with a gentle sparkle, a real open smile, rosy but natural skin, relaxed shoulders and a casual pose (one
+  arm doing something, weight on one leg). No staring wide eyes, no pale porcelain face, no stiff
+  arms-at-sides pose, no frilly doll dress — nothing creepy or uncanny.
+- ALL characters must be fully clothed in age-appropriate, modest attire: full top, trousers/skirt to the knee
+  or longer (or uniform as described). No bare skin below the neck except hands and feet. No tight, revealing
+  or form-fitting clothing. Children look like children; adults look like ordinary people.
+- Body proportions must be natural and realistic for a cartoon: a simple head-to-body ratio (head about 1/5
+  to 1/6 of total height). NO exaggerated curves, NO hourglass waist, NO oversized chest or hips. Female
+  characters have the same plain cartoon proportions as male characters — a simple torso, no curves emphasised.
+- Never draw anything that could be read as sexual, suggestive or adult content. Keep the design friendly and
+  suitable for all ages.
 - Any gradients go in a <defs> inside the group, with ids starting with "hero".
 - No text, no <image>, no <script>, no external links.""", Hero).svg
         h = _clean(h)
@@ -94,15 +125,14 @@ def scene(visual: str, character: str, style: str) -> Image.Image:
   (it sits ON a bench, it doesn't overlap the bench's legs).
   Its face must always show (never seen from behind), and don't draw extra hands, arms or balls on it:
   show the action with props and the scene around it instead.
-- No stereotypes in the picture: people of varied looks, never shown as types or caricatures, and no
-  pink-for-girls / blue-for-boys colour coding.
+  Never draw a second, different version of the main character: the <use href="#hero"> is the only one.
   Do not draw the character yourself and do not define anything with id="hero"."""
                  if hero_svg else "- Draw the main subject large and clear in the middle.")
     art = _ask(f"""Draw this scene of a YouTube Shorts cartoon as one SVG picture:
 
 {visual}
 
-Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.
+Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.{_context()}
 Rules:
 - A complete <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}"> document (portrait 9:16).
 - Fill the WHOLE canvas with a detailed background that shows the place (sky, room, landscape, inside the
@@ -110,6 +140,20 @@ Rules:
 - Show what happens in the scene with clear props and objects. Keep the important things in the middle 80%,
   because the edges may be cropped.
 {hero_note}
+- No stereotypes in the picture: people of varied looks, never shown as types or caricatures, and no
+  pink-for-girls / blue-for-boys colour coding. Draw people whole (never floating arms or hands).
+- ALL people in the scene must be fully clothed in age-appropriate, modest attire (no bare skin below the
+  neck except hands and feet). Never draw anything suggestive, revealing or adult. Keep everything
+  family-friendly and suitable for all ages.
+- Body proportions for all people must be natural cartoon proportions: NO exaggerated curves, NO hourglass
+  waist, NO oversized chest or hips. Female characters have the same plain cartoon body shape as male
+  characters — simple torso, no curves emphasised.
+- Match the era and place in the description: a scene "in 1900s England" has period buildings, clothes and
+  objects, nothing modern.
+- People's appearance must match the geographical and cultural setting: Edwardian British characters have
+  European features and 1900s British clothing; Indian characters have South Asian features and appropriate
+  Indian clothing; Japanese characters look Japanese. Never draw culturally mismatched faces (for example,
+  do not give British historical characters East-Asian anime facial features).
 - Bold shapes, outlines, gradients, highlights and soft shadows, so it looks like a finished cartoon frame.
 - No text or letters (numbers only if the scene is about a number), no <image>, no <script>, no external links.
 - Keep it under about 14,000 characters.""", SceneArt).svg
