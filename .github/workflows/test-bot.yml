@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 35
     env:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}  # the fact check (Gemini free tier + Wikipedia)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -136,11 +137,11 @@ jobs:
           PY
           gh release upload video-projects sample-girl-guide.jpg --clobber
 
-      - name: Fact check fixes a wrong script (live web search)
-        if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+      - name: Fact check fixes a wrong script (free - Gemini + Wikipedia)
+        if: github.event_name == 'workflow_dispatch'
         run: |
           python - <<'PY'
-          from videobot import script_writer as sw
+          from videobot import fact_check as fc, script_writer as sw
           bad = sw.Script(
               title="The Girls Who Crashed the 1909 Scout Rally", hook="In 1909, hundreds of girls crashed a Scout rally!",
               character="a young Edwardian British girl", description="Hundreds of girls crashed a rally and were let in. Subscribe for more!",
@@ -149,16 +150,27 @@ jobs:
                   "They asked Robert Baden-Powell to let them join the Boy Scouts.",
                   "And he said yes! From that day girls were Boy Scouts too.",
                   "A year later his brother led the new Girl Guides. Subscribe for more Scout stories!"]])
-          good = sw.fact_check(bad, "1909 Crystal Palace Rally: Girls Join Scouts")
-          for c in sw.LAST_FACT_CHECK:
+          good = fc.fact_check(bad, "1909 Crystal Palace Rally: Girls Join Scouts")
+          for c in fc.LAST_FACT_CHECK:
               print(c.verdict, "|", c.claim, "|", c.fix, "|", c.source)
           text = " ".join([good.title, good.hook, good.description] + [s.narration for s in good.scenes]).lower()
           print(text)
-          assert sw.LAST_FACT_CHECK, "the fact check didn't run"
+          assert fc.LAST_FACT_CHECK, "the fact check didn't run"
           assert "hundreds" not in text, "disputed number kept"
           assert "he said yes" not in text, "wrong outcome kept"
           assert "brother" not in text, "Agnes was his sister"
           assert "subscri" in good.scenes[-1].narration.lower()
+          brain = sw.Script(title="Your Brain's Secret", hook="You only use 10% of your brain!", character="a pinkish-grey brain",
+              description="Brain facts. Subscribe for more!", scenes=[sw.Scene(narration=n, visual="a brain") for n in [
+                  "You only use 10% of your brain!", "Your brain uses about 20% of your body's energy.",
+                  "Subscribe for more brain facts!"]])
+          good = fc.fact_check(brain, "Brain myths")
+          for c in fc.LAST_FACT_CHECK:
+              print(c.verdict, "|", c.claim, "|", c.fix, "|", c.source)
+          text = " ".join(s.narration for s in good.scenes).lower()
+          print(text)
+          assert "only use 10%" not in text, "the 10% myth was kept"
+          assert "20%" in text or "20 percent" in text or "fifth" in text, "a true fact was removed"
           print("Fact check: OK")
           PY
 
@@ -177,8 +189,6 @@ jobs:
           PY
 
       - name: Daily-video messages are understood
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           python - <<'PY'
           from videobot import planner, schedule as sch

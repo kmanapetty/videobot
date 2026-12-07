@@ -14,10 +14,6 @@ schema = json.loads(args[args.index("--json-schema") + 1])
 if "scenes" in schema["properties"]:
     out = {"title": "Cats!", "hook": "Why?", "scenes": [{"narration": "Hi", "visual": "a cat"}],
            "description": "About cats.", "hashtags": ["cats"]}
-elif "claims" in schema["properties"]:
-    assert "WebSearch" in args[args.index("--allowedTools") + 1]
-    out = {"claims": [{"claim": "cats purr", "verdict": "true"}], "title": "Cats!", "hook": "Why?",
-           "description": "About cats.", "narrations": ["Hi"], "visuals": ["a cat"]}
 else:
     out = {"topic": "Why cats purr", "language": "Hindi", "gender": "female", "style": "3D", "seconds": 99}
 print(json.dumps({"type": "result", "is_error": False, "result": "", "structured_output": out}))
@@ -34,6 +30,8 @@ def test_claude_writes_script_and_plan(tmp_path, monkeypatch):
     from videobot import config, planner, script_writer
     monkeypatch.setattr(config, "CLAUDE_CODE_OAUTH_TOKEN", "tok")
     monkeypatch.setattr(config, "GEMINI_API_KEY", "")
+    from videobot import fact_check
+    monkeypatch.setattr(fact_check, "fact_check", lambda s, *a, **k: s)
 
     script = script_writer.write_script("cats", 30, 5, "English", "Cartoon")
     assert script.title == "Cats!" and script.hashtags == ["cats"]
