@@ -65,9 +65,9 @@ def _script_json(script: Script) -> str:
 
 
 def _ask(prompt: str, schema):
-    """Gemini, with a few patient retries because the free tier is sometimes busy (503)."""
+    """Gemini, with patient retries because the free tier is sometimes busy (503) for a few minutes."""
     last = None
-    for wait in (0, 15, 45):
+    for wait in (0, 20, 60, 120, 240):
         time.sleep(wait)
         try:
             return gemini_ask(prompt, schema, temperature=0.2)
