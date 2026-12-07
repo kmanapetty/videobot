@@ -76,24 +76,33 @@ def _ask(prompt: str, schema):
     raise last
 
 
+def _wiki(params: dict) -> dict:
+    """One polite Wikipedia request: spaced out, and waits and retries when Wikipedia says "too many requests"."""
+    for wait in (5, 15, 30, 60, None):
+        time.sleep(1)
+        r = requests.get(WIKI, params={**params, "format": "json", "maxlag": 5}, headers=HEADERS, timeout=20)
+        if r.status_code not in (429, 503) or wait is None:
+            r.raise_for_status()
+            return r.json()
+        retry = r.headers.get("Retry-After", "")
+        time.sleep(min(120, int(retry)) if retry.isdigit() else wait)
+    return {}
+
+
 def wikipedia(searches: list[str]) -> dict[str, str]:
     """Plain text of the best Wikipedia pages for these searches: {title: text}."""
     titles: list[str] = []
     for q in searches:
-        r = requests.get(WIKI, params={"action": "query", "list": "search", "srsearch": q, "srlimit": 2,
-                                       "format": "json"}, headers=HEADERS, timeout=20)
-        r.raise_for_status()
-        for hit in r.json().get("query", {}).get("search", []):
+        data = _wiki({"action": "query", "list": "search", "srsearch": q, "srlimit": 2})
+        for hit in data.get("query", {}).get("search", []):
             if hit["title"] not in titles:
                 titles.append(hit["title"])
         if len(titles) >= MAX_PAGES:
             break
     pages: dict[str, str] = {}
     for t in titles[:MAX_PAGES]:
-        r = requests.get(WIKI, params={"action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1,
-                                       "titles": t, "format": "json"}, headers=HEADERS, timeout=20)
-        r.raise_for_status()
-        for page in r.json().get("query", {}).get("pages", {}).values():
+        data = _wiki({"action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1, "titles": t})
+        for page in data.get("query", {}).get("pages", {}).values():
             text = (page.get("extract") or "").strip()
             if text:
                 pages[page.get("title", t)] = text[:PAGE_CHARS]

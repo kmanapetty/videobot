@@ -80,3 +80,24 @@ def test_every_path_is_fact_checked(monkeypatch):
         script=_script(), language="English", gender="female", style="Anime-like", seconds=30, summary="ok"))
     editor.edit_video(current, "make it shorter")
     assert checked == ["1909 rally", "1909 rally"]
+
+
+def test_wikipedia_waits_when_busy(monkeypatch):
+    waits = []
+    monkeypatch.setattr(fc.time, "sleep", waits.append)
+    replies = [(429, {}), (200, {"query": {"search": [{"title": "Agnes Baden-Powell"}]}}),
+               (200, {"query": {"pages": {"1": {"title": "Agnes Baden-Powell", "extract": "Agnes was his sister."}}}})]
+
+    class R:
+        def __init__(self, code, data):
+            self.status_code, self._data, self.headers = code, data, {"Retry-After": "7"}
+
+        def raise_for_status(self):
+            assert self.status_code == 200
+
+        def json(self):
+            return self._data
+
+    monkeypatch.setattr(fc.requests, "get", lambda *a, **k: R(*replies.pop(0)))
+    assert fc.wikipedia(["Agnes Baden-Powell"]) == {"Agnes Baden-Powell": "Agnes was his sister."}
+    assert 7 in waits
