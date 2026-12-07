@@ -92,6 +92,11 @@ Rules:
   about 300 units tall (from y=0 up to about y=-300) and at most 260 wide.
 - A friendly, appealing design with big expressive eyes and a clear face. If it has arms or legs, draw every one
   of them fully. Simple bold shapes, outlines, highlights and a little shading.
+- ALL characters must be fully clothed in age-appropriate, modest attire: full top, trousers/skirt to the knee
+  or longer (or uniform as described). No bare skin below the neck except hands and feet. No tight, revealing
+  or form-fitting clothing. Children look like children; adults look like ordinary people.
+- Never draw anything that could be read as sexual, suggestive or adult content. Keep the design friendly and
+  suitable for all ages.
 - Any gradients go in a <defs> inside the group, with ids starting with "hero".
 - No text, no <image>, no <script>, no external links.""", Hero).svg
         h = _clean(h)
@@ -130,6 +135,9 @@ Rules:
 {hero_note}
 - No stereotypes in the picture: people of varied looks, never shown as types or caricatures, and no
   pink-for-girls / blue-for-boys colour coding. Draw people whole (never floating arms or hands).
+- ALL people in the scene must be fully clothed in age-appropriate, modest attire (no bare skin below the
+  neck except hands and feet). Never draw anything suggestive, revealing or adult. Keep everything
+  family-friendly and suitable for all ages.
 - Match the era and place in the description: a scene "in 1900s England" has period buildings, clothes and
   objects, nothing modern.
 - People's appearance must match the geographical and cultural setting: Edwardian British characters have
