@@ -14,6 +14,10 @@ schema = json.loads(args[args.index("--json-schema") + 1])
 if "scenes" in schema["properties"]:
     out = {"title": "Cats!", "hook": "Why?", "scenes": [{"narration": "Hi", "visual": "a cat"}],
            "description": "About cats.", "hashtags": ["cats"]}
+elif "claims" in schema["properties"]:
+    assert "WebSearch" in args[args.index("--allowedTools") + 1]
+    out = {"claims": [{"claim": "cats purr", "verdict": "true"}], "title": "Cats!", "hook": "Why?",
+           "description": "About cats.", "narrations": ["Hi"], "visuals": ["a cat"]}
 else:
     out = {"topic": "Why cats purr", "language": "Hindi", "gender": "female", "style": "3D", "seconds": 99}
 print(json.dumps({"type": "result", "is_error": False, "result": "", "structured_output": out}))

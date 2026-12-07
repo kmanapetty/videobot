@@ -41,17 +41,17 @@ def available() -> bool:
     return bool(config.CLAUDE_CODE_OAUTH_TOKEN and shutil.which("claude"))
 
 
-def ask(prompt: str, model: type[BaseModel], timeout: int = 300) -> BaseModel:
+def ask(prompt: str, model: type[BaseModel], timeout: int = 300, web: bool = False) -> BaseModel:
     """Sends the prompt and returns Claude's answer as an instance of `model`.
 
     If the model has hit its usage limit, the next Claude model is tried (for example Opus, then Sonnet,
-    then Haiku)."""
+    then Haiku). web=True lets Claude search the web and read pages (used to check facts)."""
     if not available():
         raise ClaudeError("Claude Code or CLAUDE_CODE_OAUTH_TOKEN is not set up.")
     tried = models()
     for i, name in enumerate(tried):
         try:
-            out = _ask_once(prompt, model, timeout, name)
+            out = _ask_once(prompt, model, timeout, name, **({"web": True} if web else {}))
             LAST_MODEL[0] = name
             return out
         except ClaudeError as e:
@@ -62,7 +62,7 @@ def ask(prompt: str, model: type[BaseModel], timeout: int = 300) -> BaseModel:
             raise
 
 
-def _ask_once(prompt: str, model: type[BaseModel], timeout: int, model_name: str) -> BaseModel:
+def _ask_once(prompt: str, model: type[BaseModel], timeout: int, model_name: str, web: bool = False) -> BaseModel:
     env = dict(os.environ, CLAUDE_CODE_OAUTH_TOKEN=config.CLAUDE_CODE_OAUTH_TOKEN)
     env.pop("ANTHROPIC_API_KEY", None)  # make sure the subscription is used, not an API key
     cmd = [
@@ -71,8 +71,10 @@ def _ask_once(prompt: str, model: type[BaseModel], timeout: int, model_name: str
         "--json-schema", json.dumps(model.model_json_schema()),
         "--model", model_name,
         "--permission-mode", "dontAsk",
-        "--disallowedTools", "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Agent",
+        "--disallowedTools", "Bash,Edit,Write,NotebookEdit,Agent" + ("" if web else ",WebFetch,WebSearch"),
     ]
+    if web:
+        cmd += ["--allowedTools", "WebSearch,WebFetch"]
     with tempfile.TemporaryDirectory() as empty_dir:  # run outside the repo so nothing else is loaded
         try:
             proc = subprocess.run(cmd, cwd=empty_dir, env=env, capture_output=True, text=True, timeout=timeout)

@@ -54,7 +54,7 @@ def edit_video(current: dict, request: str) -> EditedVideo:
         try:
             out = ask(prompt, EditedVideo)
             LAST_EDITOR[0] = "Claude"
-            return _clean(out)
+            return _clean(out, current, request)
         except Exception as e:
             if not config.GEMINI_API_KEY:
                 raise ScriptError(f"Claude could not make the change: {e}")
@@ -65,11 +65,15 @@ def edit_video(current: dict, request: str) -> EditedVideo:
 
     out = gemini_ask(prompt, EditedVideo, temperature=0.4)
     LAST_EDITOR[0] = "Gemini"
-    return _clean(out)
+    return _clean(out, current, request)
 
 
-def _clean(out: EditedVideo) -> EditedVideo:
+def _clean(out: EditedVideo, current: dict, request: str) -> EditedVideo:
     if not out.script.scenes:
         raise ScriptError("The AI returned no scenes.")
     out.seconds = min(55, max(20, int(out.seconds)))
+    from .script_writer import fact_check
+    topic = current.get("topic") or out.script.title
+    wishes = "\n".join(x for x in (current.get("creator_wishes", ""), request) if x)
+    out.script = fact_check(out.script, topic, wishes, out.language)  # every changed script is checked too
     return out

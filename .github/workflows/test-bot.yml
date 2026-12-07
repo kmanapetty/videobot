@@ -136,6 +136,32 @@ jobs:
           PY
           gh release upload video-projects sample-girl-guide.jpg --clobber
 
+      - name: Fact check fixes a wrong script (live web search)
+        if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: |
+          python - <<'PY'
+          from videobot import script_writer as sw
+          bad = sw.Script(
+              title="The Girls Who Crashed the 1909 Scout Rally", hook="In 1909, hundreds of girls crashed a Scout rally!",
+              character="a young Edwardian British girl", description="Hundreds of girls crashed a rally and were let in. Subscribe for more!",
+              scenes=[sw.Scene(narration=n, visual="1909 Crystal Palace, London") for n in [
+                  "In 1909, hundreds of girls crashed a Scout rally!",
+                  "They asked Robert Baden-Powell to let them join the Boy Scouts.",
+                  "And he said yes! From that day girls were Boy Scouts too.",
+                  "A year later his brother led the new Girl Guides. Subscribe for more Scout stories!"]])
+          good = sw.fact_check(bad, "1909 Crystal Palace Rally: Girls Join Scouts")
+          for c in sw.LAST_FACT_CHECK:
+              print(c.verdict, "|", c.claim, "|", c.fix, "|", c.source)
+          text = " ".join([good.title, good.hook, good.description] + [s.narration for s in good.scenes]).lower()
+          print(text)
+          assert sw.LAST_FACT_CHECK, "the fact check didn't run"
+          assert "hundreds" not in text, "disputed number kept"
+          assert "he said yes" not in text, "wrong outcome kept"
+          assert "brother" not in text, "Agnes was his sister"
+          assert "subscri" in good.scenes[-1].narration.lower()
+          print("Fact check: OK")
+          PY
+
       - name: Every backup Claude model answers (used when one hits its limit)
         if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
         run: |

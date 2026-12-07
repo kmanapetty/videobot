@@ -10,8 +10,13 @@ FACTS (checked; use these, and don't invent other numbers or quotes):
   then used the book for games and training.
 - 1907: an experimental camp on Brownsea Island, England, with about 20 boys from different backgrounds.
 - 1908: "Scouting for Boys" published in parts; Scout troops formed everywhere, started by boys themselves.
-- 1909: Crystal Palace Scout rally in London; several hundred girls came as "Girl Scouts" and asked to join.
-- 1910: the Girl Guides Association began, led by his sister Agnes Baden-Powell.
+- 1909 (Saturday 4 September): Crystal Palace Scout rally in London, about 11,000 boys. A GROUP of girls who
+  called themselves "Girl Scouts" (one group was the Peckham Rye girls) marched too and spoke to Baden-Powell.
+  How many girls came is NOT known (accounts range from about two dozen to "several hundred"): never state a
+  number, say "a group of girls". They didn't gatecrash: over 6,000 girls had already registered as Scouts,
+  and plans for girls were already under way. His answer was NOT to let them into the Scouts but to create a
+  separate organisation for girls. Newspaper debate after the rally (started by Violet Markham) added pressure.
+- 1910: the Girl Guides began, with his sister Agnes Baden-Powell (then aged 51) as president and organiser.
 - Lady Olave Baden-Powell (born Olave St Clair Soames, 22 February 1889, Chesterfield, England; died
   25 June 1977). Married Robert Baden-Powell on 30 October 1912. Chief Guide of Britain 1918, elected World
   Chief Guide 1930, the only person to hold that role. Visited 111 countries. Children Peter, Heather, Betty.
