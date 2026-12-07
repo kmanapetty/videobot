@@ -150,6 +150,19 @@ def upload(video: Path, metadata: dict, refresh_token: str) -> str:
     return f"https://youtube.com/shorts/{up.json()['id']}"
 
 
+def channel_name(refresh_token: str) -> str:
+    """The name of the YouTube channel this sign-in posts to."""
+    token = _access_token(refresh_token)
+    r = requests.get("https://www.googleapis.com/youtube/v3/channels", params={"part": "snippet", "mine": "true"},
+                     headers={"Authorization": f"Bearer {token}"}, timeout=30)
+    if r.status_code != 200:
+        raise YouTubeError(_explain(r))
+    items = r.json().get("items") or []
+    if not items:
+        raise YouTubeError("This Google account has no YouTube channel yet. Create one on youtube.com first.")
+    return items[0]["snippet"]["title"]
+
+
 def _explain(r: requests.Response) -> str:
     try:
         err = r.json().get("error", {})

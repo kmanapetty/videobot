@@ -41,12 +41,25 @@ OWNER_FILE = STATE_DIR / "owner.txt"
 MAX_RUN_SECONDS = int(config.get("BOT_MAX_RUN_SECONDS", "1800"))  # stop picking up new work after this
 MAX_UPLOAD_BYTES = 49 * 1024 * 1024  # Telegram bots can send files up to 50 MB
 LINGER_SECONDS = int(config.get("BOT_LINGER_SECONDS", "300"))  # after a video, keep listening this long
-YT_TOKEN_FILE = STATE_DIR / "youtube.token"
+YT_TOKEN_FILE = STATE_DIR / "youtube.token"  # the Scout channel (connected first)
+# The YouTube channels the bot can post to. Both can be on the same Google account (pick the channel when
+# Google asks "Choose an account").
+CHANNELS = {"scout": "Scout", "brain": "Brain"}
+
+
+def yt_token_file(channel: str) -> Path:
+    return YT_TOKEN_FILE if channel == "scout" else STATE_DIR / f"youtube-{channel}.token"
+
+
+def channel_for(*texts: str) -> str:
+    """Scout and Guide topics go to the Scout channel; everything else to the Brain channel."""
+    from videobot.knowledge import find
+    return "scout" if any(p.name == "scouting" for p in find(*texts)) else "brain"
 HISTORY_FILE = STATE_DIR / "history.json"
 LAST_FILE = STATE_DIR / "last_request.json"  # the last video request, so "try again" knows what to redo
 QUEUE_FILE = STATE_DIR / "queue.json"  # requests waiting for tomorrow's free pictures
 PICTURES_OUT_FILE = STATE_DIR / "pictures_out.txt"  # when (seconds since 1970) the free pictures ran out  # recent videos, so the bot can answer questions about them
-YT_BUTTON = "📤 Post to YouTube"
+YT_BUTTON = "📤 Publish to {}"
 DL_BUTTON = "📥 Download"
 EDIT_BUTTON = "✏️ Make changes"
 VIDEOS: dict[int, Path] = {}
@@ -62,7 +75,8 @@ I pick the language, voice, style and length myself. Write the topic in Hindi
 (or say "in Tamil") and the video will be in that language.
 
 Under every video:
-  📤 Post to YouTube (send /youtube once to connect your channel, or add #post to post right away)
+  📤 Publish to Scout / 📤 Publish to Brain (send /youtube once to connect each channel, or add #post to post
+     right away: Scout and Guide topics go to Scout, everything else to Brain)
   📥 Download, to save the full-quality file
   ✏️ Make changes, then tell me what to change, like "make scene 3 funnier", "female voice"
      or "shorter". I keep the pictures you didn't ask to change. You can also just reply to a video.
@@ -191,10 +205,10 @@ def tg(method: str, **kwargs):
     raise RuntimeError(f"Telegram {method} failed after retries: {last}")
 
 
-def send(chat_id: int, text: str) -> None:
+def send(chat_id: int, text: str, **extra) -> None:
     print(f"Bot says: {text[:300]}")
     try:
-        tg("sendMessage", chat_id=chat_id, text=text[:4000])
+        tg("sendMessage", chat_id=chat_id, text=text[:4000], **extra)
     except Exception as e:
         print(f"Could not send message: {e}")
 
@@ -289,14 +303,21 @@ def parse_caption(caption: str) -> tuple[str, str, list[str]]:
     return title, "\n\n".join(parts[1:]), hashtags
 
 
-def video_keyboard(vid: str | None = None, youtube_link: str | None = None) -> str:
-    """The buttons under a video."""
-    first = ({"text": "▶️ Watch on YouTube", "url": youtube_link} if youtube_link
-             else {"text": YT_BUTTON, "callback_data": "yt"})
+def video_keyboard(vid: str | None = None, youtube_link: str | None = None, channel: str = "") -> str:
+    """The buttons under a video: publish to each channel (or watch it where it was posted), download, change."""
+    if youtube_link:
+        first = [{"text": f"▶️ Watch on {CHANNELS.get(channel, 'YouTube')}", "url": youtube_link}]
+    else:
+        first = [{"text": YT_BUTTON.format(name), "callback_data": f"yt:{key}"} for key, name in CHANNELS.items()]
     second = [{"text": DL_BUTTON, "callback_data": "dl"}]
     if vid:
         second.append({"text": EDIT_BUTTON, "callback_data": f"edit:{vid}"})
-    return json.dumps({"inline_keyboard": [[first], second]})
+    return json.dumps({"inline_keyboard": [first, second]})
+
+
+def channel_buttons(action: str) -> str:
+    return json.dumps({"inline_keyboard": [[{"text": f"{CHANNELS[k]} channel", "callback_data": f"{action}:{k}"}
+                                            for k in CHANNELS]]})
 
 
 def video_id_of(message: dict | None) -> str | None:
@@ -329,7 +350,11 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
             send(chat_id, HELP)
         return
     if text.startswith("/youtube"):
-        connect_youtube(chat_id)
+        named = [k for k in CHANNELS if k in text.lower()]
+        if named:
+            connect_youtube(chat_id, named[0])
+        else:
+            send(chat_id, "Which YouTube channel should I connect?", reply_markup=channel_buttons("yc"))
         return
     if text.startswith("/schedule"):
         send(chat_id, schedule_text())
@@ -521,8 +546,11 @@ def schedule_text(intro: str = "") -> str:
             lines.append("The list is empty, so nothing is planned. Send more ideas anytime.")
     lines.append("Each video comes here about 2 hours before it goes live, so you can watch it first. "
                  "Send /schedule to see this again.")
-    if not YT_TOKEN_FILE.exists() or not YT_TOKEN_FILE.read_bytes().strip():
-        lines.append("⚠️ YouTube isn't connected, so I can't post them. Send /youtube once to connect.")
+    missing = [n for k, n in CHANNELS.items()
+               if not yt_token_file(k).exists() or not yt_token_file(k).read_bytes().strip()]
+    if missing:
+        lines.append(f"⚠️ The {' and '.join(missing)} channel isn't connected, so I can't post those videos "
+                     "(Scout and Guide ideas go to Scout, the rest to Brain). Send /youtube to connect.")
     return "\n\n".join(lines)
 
 
@@ -634,7 +662,7 @@ def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str
     sent = make_and_send(chat_id, req, script, intro=f"🗓 Your scheduled video for {sch.pretty(key)}.")
     if not sent:
         raise RuntimeError("the video was too big to send")
-    return post_to_youtube(chat_id, sent, publish_at=at), video_id_of(sent)
+    return post_to_youtube(chat_id, sent, channel_for(idea, req.topic), publish_at=at), video_id_of(sent)
 
 
 def remember_request(req: dict, done: bool) -> None:
@@ -804,7 +832,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     narration = "\n\n".join(f"{i + 1}. {s.narration}" for i, s in enumerate(script.scenes))
     send(chat_id, (intro + "\n\n" if intro else "") + f"📝 Script:\n{narration}")
     if post:
-        post_to_youtube(chat_id, sent)
+        post_to_youtube(chat_id, sent, channel_for(req.topic, req.instructions, script.title))
     return sent
 
 
@@ -878,41 +906,54 @@ YT_SETUP_NEEDED = ("To post to YouTube, the bot needs a one-time setup first "
                    "(see \"Post to YouTube\" in the README on GitHub). Then send /youtube.")
 
 
-def connect_youtube(chat_id: int) -> bool:
+def connect_youtube(chat_id: int, channel: str = "scout") -> bool:
     from videobot import youtube
 
     if not youtube.configured():
         send(chat_id, YT_SETUP_NEEDED)
         return False
+    name = CHANNELS[channel]
     try:
         device = youtube.start_sign_in()
-        send(chat_id, f"🔑 Connect your YouTube channel:\n1. Open {device['verification_url']}\n"
+        send(chat_id, f"🔑 Connect your {name} channel:\n1. Open {device['verification_url']}\n"
                       f"2. Enter this code: {device['user_code']}\n"
-                      "3. Choose your channel's Google account and allow access.\n"
+                      f"3. When Google asks you to choose an account, pick the {name} channel "
+                      "(both channels can be on the same email), then allow access.\n"
                       "If Google says the app isn't verified, tap Advanced, then Go to (app name).\n"
                       "I'll wait 10 minutes.")
         refresh = youtube.wait_for_sign_in(device, max_wait=600)
-        youtube.save_refresh_token(YT_TOKEN_FILE, refresh, TOKEN)
+        try:
+            title = youtube.channel_name(refresh)
+        except youtube.YouTubeError as e:
+            print(f"Could not read the channel name: {e}")
+            title = ""
+        youtube.save_refresh_token(yt_token_file(channel), refresh, TOKEN)
         persist()
-        send(chat_id, "✅ YouTube connected! Tap \"Post to YouTube\" under any video.")
+        send(chat_id, f"✅ {name} button connected" + (f" to the YouTube channel \"{title}\"" if title else "")
+                      + f". Tap \"Publish to {name}\" under any video."
+                      + ("\nIf that's the wrong channel, send /youtube again and pick the other one in Google's list."
+                         if title else ""))
         return True
     except youtube.YouTubeError as e:
         send(chat_id, f"⚠️ {e}")
     return False
 
 
-def post_to_youtube(chat_id: int, message: dict, publish_at: datetime | None = None) -> str | None:
-    """Uploads the video in this message. With publish_at (a future time) YouTube makes it public then.
-    Returns the YouTube link, or None if it couldn't post (the person has been told why)."""
+def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
+                    publish_at: datetime | None = None) -> str | None:
+    """Uploads the video in this message to one of the channels. With publish_at (a future time) YouTube makes
+    it public then. Returns the YouTube link, or None if it couldn't post (the person has been told why)."""
+    name = CHANNELS.get(channel, channel)
+    token_file = yt_token_file(channel)
     from videobot import youtube
 
     if not youtube.configured():
         send(chat_id, YT_SETUP_NEEDED)
         return None
-    refresh = youtube.load_refresh_token(YT_TOKEN_FILE, TOKEN)
+    refresh = youtube.load_refresh_token(token_file, TOKEN)
     if not refresh:
-        send(chat_id, "First connect your YouTube channel: send /youtube"
-              + ("\nThen tap \"Post to YouTube\" under this video." if publish_at else ""))
+        send(chat_id, f"First connect your {name} channel: send /youtube {channel}"
+              + (f"\nThen tap \"Publish to {name}\" under this video." if publish_at else ""))
         return None
     if publish_at and publish_at.timestamp() < time.time() + 15 * 60:
         publish_at = None  # too close (or already past): just post it now
@@ -923,26 +964,26 @@ def post_to_youtube(chat_id: int, message: dict, publish_at: datetime | None = N
         title, description, hashtags = parse_caption(message.get("caption", ""))
         when = publish_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if publish_at else None
         meta = youtube.build_metadata(title, description, hashtags, publish_at=when)
-        send(chat_id, "📤 Posting to YouTube...")
+        send(chat_id, f"📤 Posting to your {name} channel...")
         try:
             link = youtube.upload(video, meta, refresh)
         except youtube.SignInExpired:
-            YT_TOKEN_FILE.write_bytes(b"")  # forget it (an empty file also replaces the saved copy)
+            token_file.write_bytes(b"")  # forget it (an empty file also replaces the saved copy)
             persist()
-            send(chat_id, "🔑 Your YouTube sign-in has expired. Google does this every 7 days while your "
+            send(chat_id, f"🔑 Your {name} channel sign-in has expired. Google does this every 7 days while your "
                           "Google app is in \"Testing\". Let's sign in again, then I'll post this video.")
-            if not connect_youtube(chat_id):
+            if not connect_youtube(chat_id, channel):
                 return None
-            refresh = youtube.load_refresh_token(YT_TOKEN_FILE, TOKEN)
+            refresh = youtube.load_refresh_token(token_file, TOKEN)
             link = youtube.upload(video, meta, refresh)
         if publish_at:
-            send(chat_id, f"✅ Uploaded to YouTube. It goes live by itself at "
+            send(chat_id, f"✅ Uploaded to your {name} channel. It goes live by itself at "
                           f"{publish_at.strftime('%-I:%M %p')} India time: {link}")
         else:
-            send(chat_id, f"✅ Posted to YouTube: {link}")
+            send(chat_id, f"✅ Posted to your {name} channel: {link}")
         try:
             tg("editMessageReplyMarkup", chat_id=chat_id, message_id=message["message_id"],
-               reply_markup=video_keyboard(video_id_of(message), youtube_link=link))
+               reply_markup=video_keyboard(video_id_of(message), youtube_link=link, channel=channel))
         except Exception as e:
             print(f"Could not update the button: {e}")
         return link
@@ -987,8 +1028,10 @@ def handle_update(upd: dict, started: float) -> bool:
     if cb:
         tg_quiet("answerCallbackQuery", callback_query_id=cb["id"])
         data = cb.get("data") or ""
-        if data == "yt":
-            post_to_youtube(chat_id, msg)
+        if data == "yt" or data.startswith("yt:"):  # "yt" is the old single button (the Scout channel)
+            post_to_youtube(chat_id, msg, data.split(":", 1)[1] if ":" in data else "scout")
+        elif data.startswith("yc:") and data[3:] in CHANNELS:
+            connect_youtube(chat_id, data[3:])
         elif data == "dl":
             send_file(chat_id, msg)
         elif data.startswith("edit:"):

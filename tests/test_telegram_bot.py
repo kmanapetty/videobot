@@ -57,6 +57,7 @@ class FakeTelegram:
             return list(self.updates)
         if method == "sendMessage":
             self.sent.append((kw["chat_id"], kw["text"]))
+            self.message_markup = kw.get("reply_markup") or getattr(self, "message_markup", None)
         if method == "sendVideo":
             self.sent.append((kw["chat_id"], "VIDEO " + kw["caption"].split("\n")[0]))
             self.markup = kw.get("reply_markup")
@@ -151,6 +152,26 @@ def test_youtube_button_press_without_setup(bot, monkeypatch):
     assert any("one-time setup" in t for _, t in fake.sent)
 
 
+def test_two_youtube_channels(bot, monkeypatch):
+    from videobot import youtube
+    assert bot.channel_for("1909 Crystal Palace Rally: Girls Join Scouts") == "scout"
+    assert bot.channel_for("Why your brain forgets names") == "brain"
+    assert bot.yt_token_file("scout") == bot.YT_TOKEN_FILE  # the channel connected before keeps working
+    assert bot.yt_token_file("brain") != bot.YT_TOKEN_FILE
+    monkeypatch.setattr(youtube, "configured", lambda: True)
+    fake = FakeTelegram([
+        {"update_id": 6, "callback_query": {"id": "c2", "data": "yt:brain", "from": {"id": 111},
+                                            "message": {"message_id": 98, "chat": {"id": 111}, "caption": "🎬 Hi"}}},
+        {"update_id": 7, "message": {"message_id": 97, "chat": {"id": 111}, "from": {"id": 111}, "text": "/youtube"}},
+    ])
+    monkeypatch.setattr(bot, "tg", fake)
+    import time
+    bot.run_once(time.time())
+    assert any("connect your Brain channel: send /youtube brain" in t for _, t in fake.sent)
+    assert any("Which YouTube channel" in t for _, t in fake.sent)
+    assert '"yc:brain"' in (fake.message_markup or "")
+
+
 def test_character_added_to_pictures(bot):
     assert bot.with_character("sitting on a roof", "a sleepy orange cat") == "sitting on a roof. The main character is a sleepy orange cat"
     assert bot.with_character("A sleepy orange cat jumps", "a sleepy orange cat") == "A sleepy orange cat jumps"
@@ -219,8 +240,10 @@ def test_make_changes_keeps_unchanged_pictures(bot, monkeypatch, tmp_path):
     bot.make_and_send(111, req, script)
     markup = json.loads(fake.markup)
     buttons = [b["callback_data"] for row in markup["inline_keyboard"] for b in row]
-    assert buttons[0] == "yt" and buttons[1] == "dl" and buttons[2].startswith("edit:")
-    vid = buttons[2].split(":")[1]
+    assert buttons[:3] == ["yt:scout", "yt:brain", "dl"] and buttons[3].startswith("edit:")
+    labels = [b["text"] for b in markup["inline_keyboard"][0]]
+    assert labels == ["📤 Publish to Scout", "📤 Publish to Brain"]
+    vid = buttons[3].split(":")[1]
 
     # Pressing "Make changes" asks what to change.
     fake.sent.clear()
@@ -344,7 +367,7 @@ def test_expired_youtube_sign_in_asks_again_then_posts(bot, monkeypatch, tmp_pat
             raise youtube.SignInExpired("expired")
         return "https://youtu.be/x"
 
-    def fake_connect(chat_id):
+    def fake_connect(chat_id, channel="scout"):
         youtube.save_refresh_token(bot.YT_TOKEN_FILE, "new", bot.TOKEN)
         return True
 
@@ -356,7 +379,7 @@ def test_expired_youtube_sign_in_asks_again_then_posts(bot, monkeypatch, tmp_pat
     texts = [t for _, t in fake.sent]
     assert uploads == ["old", "new"]
     assert any("sign-in has expired" in t for t in texts)
-    assert any("Posted to YouTube" in t for t in texts)
+    assert any("Posted to your Scout channel" in t for t in texts)
 
 
 def test_chat_and_unclear_messages_dont_make_videos(bot, monkeypatch):
