@@ -48,3 +48,5 @@ MOTION = get("VIDEOBOT_MOTION", "classic").strip().lower()
 CLAUDE_PICTURES = get("VIDEOBOT_CLAUDE_PICTURES", "1") not in ("0", "false", "no", "off")
 CLAUDE_PICTURE_THREADS = int(get("VIDEOBOT_CLAUDE_PICTURE_THREADS", "4"))
 BACKUP_PICTURES = get("VIDEOBOT_BACKUP_PICTURES", "0") in ("1", "true", "yes", "on")
+# After writing a script, Claude checks every claim on the web and fixes it. VIDEOBOT_FACT_CHECK=0 turns it off.
+FACT_CHECK = get("VIDEOBOT_FACT_CHECK", "1") not in ("0", "false", "no", "off")

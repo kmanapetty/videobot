@@ -177,14 +177,89 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
         try:
             script = _claude(prompt)
             LAST_WRITER[0] = "Claude"
-            return _ensure_subscribe(script, topic, language)
+            return _ensure_subscribe(fact_check(script, topic, instructions, language), topic, language)
         except Exception as e:
             if not config.GEMINI_API_KEY:
                 raise ScriptError(f"Claude could not write the script: {e}")
             print(f"Claude failed ({e}); using Gemini instead.")
     script = _gemini(prompt)
     LAST_WRITER[0] = "Gemini"
-    return _ensure_subscribe(script, topic, language)
+    return _ensure_subscribe(fact_check(script, topic, instructions, language), topic, language)
+
+
+class Claim(BaseModel):
+    claim: str = Field(description="One factual claim the script makes or implies, in English.")
+    verdict: Literal["true", "false", "disputed", "misleading", "storytelling"] = Field(
+        description="true: reliable sources agree. false: wrong. disputed: sources disagree or it can't be checked. "
+                    "misleading: true words but a wrong impression. storytelling: clearly a dramatised moment, "
+                    "not a factual claim.")
+    source: str = Field(default="", description="The source you checked (site name and URL), or empty.")
+    fix: str = Field(default="", description="For false, disputed or misleading claims: what the script now says.")
+
+
+class CheckedScript(BaseModel):
+    claims: list[Claim]
+    title: str
+    hook: str
+    description: str
+    narrations: list[str] = Field(description="Every scene's narration, corrected, one per scene in the same order.")
+    visuals: list[str] = Field(description="Every scene's visual, one per scene in the same order. Copy each one "
+                                           "exactly unless it shows something false.")
+
+
+LAST_FACT_CHECK: list[Claim] = []
+
+
+def fact_check(script: Script, topic: str, instructions: str = "", language: str = "English") -> Script:
+    """Claude checks every claim in the script against reliable sources on the web and fixes what's wrong.
+
+    If the check can't run (no Claude, or it fails), the script is used as it is."""
+    LAST_FACT_CHECK.clear()
+    from .claude_cli import ask, available
+    if not (config.FACT_CHECK and available() and script.scenes):
+        return script
+    scenes = [{"narration": sc.narration, "visual": sc.visual} for sc in script.scenes]
+    prompt = f"""You are a strict fact-checker for a YouTube Shorts video. Topic: {topic}
+{_reference(topic, instructions)}
+The script (JSON):
+{json.dumps({"title": script.title, "hook": script.hook, "description": script.description, "scenes": scenes},
+            ensure_ascii=False, indent=1)}
+
+1. List every factual claim the script makes OR IMPLIES: names, dates, places, numbers, who did what, how a
+   story ended, and words like "crashed", "secretly", "first", "only", "hundreds", "everyone".
+2. Check each one with web searches against reliable sources (encyclopaedias, official organisations,
+   museums, universities, peer-reviewed science). Don't trust a single unsourced web page.
+3. Fix every false, disputed or misleading claim, changing as few words as possible:
+   - A number or detail that sources disagree on: leave it out ("a group of girls", not "hundreds").
+   - A wrong impression is false too: if the answer was "no" or "something else", don't imply "yes".
+   - Keep the story, the hook's energy, the length of each narration (about the same number of words), the
+     subscribe line at the end, and the language ({language}).
+   - Dramatised moments (what a character felt or did in a scene) are fine if they could have happened and
+     the facts around them stay true. Don't give invented names to real but unnamed people.
+4. Return the corrected title, hook, description, every narration and every visual (copy visuals exactly
+   unless one shows something false). The hook must match scene 1's narration.
+"""
+    try:
+        out = ask(prompt, CheckedScript, timeout=600, web=True)
+    except Exception as e:
+        print(f"Fact check skipped ({str(e)[:150]}).")
+        return script
+    LAST_FACT_CHECK.extend(out.claims)
+    bad = [c for c in out.claims if c.verdict in ("false", "disputed", "misleading")]
+    print(f"Fact check: {len(out.claims)} claims, {len(bad)} fixed.")
+    for c in bad:
+        print(f"  - {c.verdict}: {c.claim} -> {c.fix} ({c.source})")
+    if len(out.narrations) != len(script.scenes):
+        print("Fact check returned the wrong number of scenes; keeping the original script.")
+        return script
+    visuals = out.visuals if len(out.visuals) == len(script.scenes) else [sc.visual for sc in script.scenes]
+    return script.model_copy(update={
+        "title": out.title.strip() or script.title,
+        "hook": out.hook.strip() or script.hook,
+        "description": out.description.strip() or script.description,
+        "scenes": [Scene(narration=n.strip() or sc.narration, visual=v.strip() or sc.visual)
+                   for n, v, sc in zip(out.narrations, visuals, script.scenes)],
+    })
 
 
 def _ensure_subscribe(script: Script, topic: str, language: str) -> Script:
