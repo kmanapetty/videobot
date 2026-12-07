@@ -10,7 +10,7 @@ Example: Why octopuses are so smart
 
 I pick the language, voice, style and length myself. Write the topic in Hindi (or say "in Tamil") for a video in that language.
 Under every video:
-📤 Post to YouTube (send /youtube once to connect your channel, or add #post)
+📤 Publish to Scout / 📤 Publish to Brain (send /youtube once to connect each channel, or add #post)
 📥 Download, to save the full-quality file
 ✏️ Make changes, then tell me what to change, like "make scene 3 funnier", "female voice" or "shorter". You can also just reply to a video.
 
@@ -113,7 +113,10 @@ export default {
         await tg(env, "sendMessage", { chat_id: chatId, text: "OK! Send me a topic whenever you like." });
         return new Response("ok");
       }
-      const text = data === "yt" ? "📤 Posting to YouTube… about a minute."
+      const ch = data.includes(":") ? data.split(":")[1] : "scout";
+      const name = ch.charAt(0).toUpperCase() + ch.slice(1);
+      const text = (data === "yt" || data.startsWith("yt:")) ? `📤 Posting to your ${name} channel… about a minute.`
+        : data.startsWith("yc:") ? `🔑 Getting the sign-in code for your ${name} channel…`
         : data === "dl" ? "📥 Sending the file… about a minute."
         : data === "mk" ? "🎬 Making it now… about 5 minutes."
         : data === "q" ? "📅 Saving it for later…" : "OK";
@@ -133,7 +136,7 @@ export default {
     if (videoIdOf(msg.reply_to_message) && !text.startsWith("/")) {
       reply = "✏️ Got it! Changing your video. It'll be here in about 3 to 5 minutes.";
     } else if (text.startsWith("/youtube")) {
-      reply = "🔑 One moment, I'm getting your YouTube sign-in code…";
+      reply = "🔑 One moment…";
     } else if (text.startsWith("/")) {
       reply = "👀 One moment…";
     } else {

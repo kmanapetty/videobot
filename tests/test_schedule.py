@@ -146,7 +146,7 @@ def test_make_scheduled_uploads_for_its_time(bot, monkeypatch):
     monkeypatch.setattr(script_writer, "write_script", lambda *a, **k: "script")
     monkeypatch.setattr(bot, "make_and_send", lambda chat_id, req, script, intro="": {"message_id": 5})
     seen = {}
-    monkeypatch.setattr(bot, "post_to_youtube", lambda chat_id, msg, publish_at=None: seen.update(at=publish_at) or "link")
+    monkeypatch.setattr(bot, "post_to_youtube", lambda chat_id, msg, channel="scout", publish_at=None: seen.update(at=publish_at, channel=channel) or "link")
     at = sch.slot_time("2026-12-06 18:00")
     assert bot.make_scheduled(1, "why cats purr", "2026-12-06 18:00", at)[0] == "link"
     assert seen["at"] == at

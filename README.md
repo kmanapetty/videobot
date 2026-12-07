@@ -30,9 +30,9 @@ Message a topic to your own Telegram bot and it sends the finished video back. N
 **Using it**
 - Send a topic, for example `Why octopuses are so smart`. The bot picks the language, voice, picture style and length itself.
 - Write the topic in Hindi, Tamil, Telugu or Malayalam (or say "in Hindi") and the video will be in that language.
-- Each video comes with a YouTube title, description and hashtags, and a **📤 Post to YouTube** button.
-- Under each video there are three buttons: **📤 Post to YouTube**, **📥 Download** (sends the full-quality file) and **✏️ Make changes**. Tap Make changes (or just reply to the video) and say what to change, like "make scene 3 funnier", "use a female voice" or "make it shorter". The bot changes only that and keeps the other pictures, so you get the new version in a few minutes. It keeps the last 40 videos for changes, in a release called "video-projects" in this repository (you can ignore it).
-- Want to choose yourself? Tags still work: `#hindi #malayalam #tamil #telugu #english`, `#female #male`, `#cartoon #anime #minimal #whiteboard #3d`, a length from `#30s` to `#60s`, and `#post` to post to YouTube straight away.
+- Each video comes with a YouTube title, description and hashtags, and buttons to publish it to YouTube.
+- Under each video there are buttons: **📤 Publish to Scout** and **📤 Publish to Brain** (your two YouTube channels), **📥 Download** (sends the full-quality file) and **✏️ Make changes**. Tap Make changes (or just reply to the video) and say what to change, like "make scene 3 funnier", "use a female voice" or "make it shorter". The bot changes only that and keeps the other pictures, so you get the new version in a few minutes. It keeps the last 40 videos for changes, in a release called "video-projects" in this repository (you can ignore it).
+- Want to choose yourself? Tags still work: `#hindi #malayalam #tamil #telugu #english`, `#female #male`, `#cartoon #anime #minimal #whiteboard #3d`, a length from `#30s` to `#60s`, and `#post` to post to YouTube straight away (Scout and Guide topics go to the Scout channel, everything else to Brain).
 
 **Claude writes the scripts (uses your Claude Pro or Max subscription, no extra cost)**
 1. On your computer, install Claude Code once: <https://code.claude.com/docs/en/setup> (or skip if you have it).
@@ -65,7 +65,7 @@ This puts a tiny free helper on your Cloudflare account. It answers you instantl
 4. Click **Branding**. For **Application home page**, enter your instant-replies helper address (it looks like `https://videobot-telegram.<something>.workers.dev`, and it's shown in the "Set up instant replies" run). For **Privacy policy link**, enter the same address with `/privacy` at the end. Save. Then click **Audience**, then **Publish app**, and confirm. (This keeps you signed in. Otherwise Google signs you out every 7 days, and the bot will ask you to sign in again when you next post.)
 5. Click **Clients**, then **Create client**. Choose **TVs and Limited Input devices**, click **Create**, and copy the **Client ID** and **Client secret**.
 6. Add two GitHub secrets: `YOUTUBE_CLIENT_ID` and `YOUTUBE_CLIENT_SECRET`.
-7. In Telegram, send `/youtube` to your bot and follow its steps. When Google says the app isn't verified, click **Advanced**, then **Go to videobot**. That's expected, because it's your own app.
+7. In Telegram, send `/youtube` to your bot, tap **Scout channel** or **Brain channel**, and follow its steps. When Google asks you to choose an account, pick that channel (both channels can be on the same email). When Google says the app isn't verified, click **Advanced**, then **Go to videobot**. That's expected, because it's your own app. Do this once for each channel; the bot tells you which YouTube channel it connected.
 
 Videos are posted as public Shorts and marked as AI-made. YouTube allows about 100 uploads a day this way.
 To post them as unlisted or private, add a secret `YOUTUBE_PRIVACY` set to `unlisted` or `private`.
@@ -78,13 +78,13 @@ Send the bot a list of ideas and a time, for example:
     2. How volcanoes work
     3. The story of chess
 
-Every day, about 2 hours before that time, the bot makes the next idea, sends it to you so you can watch it, and uploads it to YouTube set to go live at your time (India time). You can ask for up to 3 a day ("at 9 am and 6 pm"). Send more ideas anytime and they're added to the list. You can also say "change the time to 8 pm", "pause daily videos", "start daily videos again" or "delete the idea list". `/schedule` shows what's coming. Instant videos keep working as usual alongside.
+Every day, about 2 hours before that time, the bot makes the next idea, sends it to you so you can watch it, and uploads it to YouTube set to go live at your time (India time). Scout and Guide ideas go to the Scout channel, the rest to the Brain channel. You can ask for up to 3 a day ("at 9 am and 6 pm"). Send more ideas anytime and they're added to the list. You can also say "change the time to 8 pm", "pause daily videos", "start daily videos again" or "delete the idea list". `/schedule` shows what's coming. Instant videos keep working as usual alongside.
 
-If Google signs you out (every 7 days unless you did **Publish app** above), the bot still sends you the video and asks you to send `/youtube`; then tap **Post to YouTube** under it.
+If Google signs you out (every 7 days unless you did **Publish app** above), the bot still sends you the video and asks you to send `/youtube`; then tap the **Publish** button under it.
 
 **Good to know**
 - Pictures move with gentle camera pans and zooms, and scenes fade into each other. To also cut out the main subject and move it in front of the background, add a secret `VIDEOBOT_LAYERS` set to `1` (this can lose arms or legs on some pictures). For a bouncier style (characters bounce and hop, shaky camera, whip and flash cuts), add a secret `VIDEOBOT_MOTION` set to `lively`.
-- After a video, the bot keeps listening for 5 minutes, so tapping **Post to YouTube** right away is handled straight away.
+- After a video, the bot keeps listening for 5 minutes, so tapping a **Publish** button right away is handled straight away.
 - Without instant replies, it's not instant: GitHub checks for new messages on a schedule (every 30 minutes, sometimes a bit later), then the video takes a few minutes. To check right away, open the **Actions** tab, choose **Telegram bot**, and click **Run workflow**.
 - The schedule lives in `.github/workflows/telegram-bot.yml`.
 - To change the owner, add a secret `TELEGRAM_ALLOWED_USERS` with the Telegram user IDs that may use the bot, separated by commas.
