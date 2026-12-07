@@ -83,7 +83,9 @@ Story rules:
   because you can't know what came before. Never number an episode ("Part 4", "Episode 2"): each
   video must stand alone and make sense to a first-time viewer.
 - Facts must be true, and so must the hook: no exaggerations like "secretly" or "nobody knows" unless they
-  are literally true. End with a one-line payoff.
+  are literally true. If sources disagree on a number or detail, don't state it (say "a group", not a guess).
+  Don't change what happened to make a better story (if the answer was "no", don't imply "yes").
+  End with a one-line payoff.
 - The LAST scene warmly invites viewers to subscribe for more videos on this same topic, naming it in the
   narration language (for example "Subscribe for more brain facts like this!" or "Hit subscribe for more
   Scout and Guide stories!"). Friendly and short, never pushy or begging, and word it freshly each time.
