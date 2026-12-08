@@ -110,6 +110,35 @@ jobs:
       - name: Install Claude Code
         if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
         run: npm install -g @anthropic-ai/claude-code
+      - name: Fact video sample (metaphors and bright colours, drawn by Claude)
+        if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          from PIL import Image
+          from videobot import svg_art
+          from videobot.script_writer import write_script
+          s = write_script("Why your brain needs sleep to remember", 45, 8, "English", "Minimal")
+          print("Title:", s.title, "| character:", s.character)
+          for i, sc in enumerate(s.scenes, 1):
+              print(i, sc.narration, "||", sc.visual)
+          rooms = sum(any(w in sc.visual.lower() for w in ("kitchen", "hallway", "bedroom", "office", "living room"))
+                      for sc in s.scenes)
+          assert rooms <= 2, f"{rooms} scenes are plain rooms, not metaphors"
+          svg_art.set_palette(s.title)
+          picks = [0, 2, 4, 6]
+          with ThreadPoolExecutor(4) as pool:
+              ims = list(pool.map(lambda i: svg_art.scene(s.scenes[i].visual, s.character, "Minimal")
+                                  .convert("RGB").resize((360, 640)), picks))
+          sheet = Image.new("RGB", (360 * 4, 640), "white")
+          for k, im in enumerate(ims):
+              sheet.paste(im, (360 * k, 0))
+          sheet.save("sample-metaphor.jpg", quality=90)
+          PY
+          gh release upload video-projects sample-metaphor.jpg --clobber
+
       - name: Girl Guide character sample (anime, drawn by Claude)
         if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
         env:

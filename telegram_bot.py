@@ -51,6 +51,51 @@ def yt_token_file(channel: str) -> Path:
     return YT_TOKEN_FILE if channel == "scout" else STATE_DIR / f"youtube-{channel}.token"
 
 
+PARTS_FILE = STATE_DIR / "parts.json"  # the last part number used on each channel
+
+
+def next_part(channel: str) -> int:
+    """The next part number for this channel. The first time, it follows the channel's published videos."""
+    try:
+        parts = json.loads(PARTS_FILE.read_text())
+    except Exception:
+        parts = {}
+    if channel in parts:
+        return int(parts[channel]) + 1
+    from videobot import youtube
+    try:
+        refresh = youtube.load_refresh_token(yt_token_file(channel), TOKEN) if youtube.configured() else None
+        return youtube.video_count(refresh) + 1 if refresh else 1
+    except Exception as e:
+        print(f"Could not count the {channel} channel's videos: {e}")
+        return 1
+
+
+def set_part(channel: str, number: int) -> None:
+    try:
+        parts = json.loads(PARTS_FILE.read_text())
+    except Exception:
+        parts = {}
+    parts[channel] = number
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    PARTS_FILE.write_text(json.dumps(parts))
+    persist()
+
+
+def add_part(script, channel: str):
+    """Starts the video with its part number on its channel ("Part 12!") and adds it to the title."""
+    from videobot.script_writer import Scene
+
+    n = next_part(channel)
+    first = script.scenes[0]
+    script.scenes[0] = Scene(narration=f"Part {n}! {first.narration}", visual=first.visual)
+    script.hook = f"Part {n}! {script.hook}"
+    script.title = f"{script.title[:88]} | Part {n}"
+    set_part(channel, n)
+    print(f"{CHANNELS.get(channel, channel)} channel: part {n}")
+    return script
+
+
 def channel_for(*texts: str) -> str:
     """Scout and Guide topics go to the Scout channel; everything else to the Brain channel."""
     from videobot.knowledge import find
@@ -421,6 +466,7 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
                               req.instructions)
         from videobot.script_writer import LAST_WRITER
         print(f"Script written by {LAST_WRITER[0]}: {script.title}")
+        script = add_part(script, channel_for(req.topic, req.instructions, script.title))
         make_and_send(chat_id, req, script, post=req.post)
 
     run_job(chat_id, job, later={"kind": "video", "text": text})
@@ -659,6 +705,7 @@ def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str
     n_scenes = max(6, min(14, round(req.seconds / 4.5)))
     script = write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style,
                           req.instructions)
+    script = add_part(script, channel_for(idea, req.topic))
     sent = make_and_send(chat_id, req, script, intro=f"🗓 Your scheduled video for {sch.pretty(key)}.")
     if not sent:
         raise RuntimeError("the video was too big to send")
@@ -800,6 +847,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     from videobot import svg_art
     from videobot.knowledge import notes_for
     svg_art.set_context(notes_for(req.topic, req.instructions, script.title))
+    svg_art.set_palette(script.title)
     rows = [[s.narration, with_character(s.visual, script.character)] for s in script.scenes]
     used: list[Path] = []
     # The voice's speed and pitch (and, for English, which voice) follow the script's mood.

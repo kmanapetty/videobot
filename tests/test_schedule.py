@@ -144,6 +144,7 @@ def test_make_scheduled_uploads_for_its_time(bot, monkeypatch):
     monkeypatch.setattr(planner, "plan_video", lambda text, history="", last="": planner.Plan(
         topic="Cats", language="English", gender="male", style="Cartoon", seconds=40))
     monkeypatch.setattr(script_writer, "write_script", lambda *a, **k: "script")
+    monkeypatch.setattr(bot, "add_part", lambda script, channel: script)
     monkeypatch.setattr(bot, "make_and_send", lambda chat_id, req, script, intro="": {"message_id": 5})
     seen = {}
     monkeypatch.setattr(bot, "post_to_youtube", lambda chat_id, msg, channel="scout", publish_at=None: seen.update(at=publish_at, channel=channel) or "link")

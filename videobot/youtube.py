@@ -163,6 +163,17 @@ def channel_name(refresh_token: str) -> str:
     return items[0]["snippet"]["title"]
 
 
+def video_count(refresh_token: str) -> int:
+    """How many videos the channel has published."""
+    token = _access_token(refresh_token)
+    r = requests.get("https://www.googleapis.com/youtube/v3/channels", params={"part": "statistics", "mine": "true"},
+                     headers={"Authorization": f"Bearer {token}"}, timeout=30)
+    if r.status_code != 200:
+        raise YouTubeError(_explain(r))
+    items = r.json().get("items") or []
+    return int(items[0]["statistics"].get("videoCount", 0)) if items else 0
+
+
 def _explain(r: requests.Response) -> str:
     try:
         err = r.json().get("error", {})
