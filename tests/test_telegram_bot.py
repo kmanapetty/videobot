@@ -97,6 +97,7 @@ def test_first_user_owns_bot_and_video_is_sent(bot, monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "videobot.pipeline", fake_pipe)
     monkeypatch.setitem(sys.modules, "videobot.images", fake_images)
 
+    monkeypatch.setattr(bot, "add_part", lambda script, channel: script)
     fake = FakeTelegram([msg(111, "/start", 1), msg(111, "Why cats purr", 2), msg(222, "hi there", 3)])
     monkeypatch.setattr(bot, "tg", fake)
     import time
@@ -170,6 +171,26 @@ def test_two_youtube_channels(bot, monkeypatch):
     assert any("connect your Brain channel: send /youtube brain" in t for _, t in fake.sent)
     assert any("Which YouTube channel" in t for _, t in fake.sent)
     assert '"yc:brain"' in (fake.message_markup or "")
+
+
+def test_part_numbers_count_per_channel(bot, monkeypatch):
+    from videobot import youtube
+    from videobot.script_writer import Scene, Script
+    monkeypatch.setattr(youtube, "configured", lambda: True)
+    monkeypatch.setattr(youtube, "video_count", lambda refresh: 11)
+    youtube.save_refresh_token(bot.yt_token_file("brain"), "r", bot.TOKEN)
+
+    def script():
+        return Script(title="Your brain cleans itself", hook="Your brain takes out the trash!",
+                      scenes=[Scene(narration="Your brain takes out the trash!", visual="v"),
+                              Scene(narration="Subscribe!", visual="w")])
+
+    s = bot.add_part(script(), "brain")  # the first numbered video follows the 11 already on the channel
+    assert s.scenes[0].narration == "Part 12! Your brain takes out the trash!"
+    assert s.title == "Your brain cleans itself | Part 12" and s.hook.startswith("Part 12!")
+    assert bot.add_part(script(), "brain").scenes[0].narration.startswith("Part 13!")
+    assert bot.add_part(script(), "scout").scenes[0].narration.startswith("Part 1!")  # not connected: starts at 1
+    assert bot.add_part(script(), "brain").title.endswith("| Part 14")
 
 
 def test_character_added_to_pictures(bot):
@@ -489,6 +510,7 @@ def test_try_again_redoes_the_last_request_not_the_last_video(bot, monkeypatch):
     monkeypatch.setattr(bot, "make_and_send", fail_then_work)
     from videobot import script_writer
     monkeypatch.setattr(script_writer, "write_script", lambda *a, **k: types.SimpleNamespace(title="t"))
+    monkeypatch.setattr(bot, "add_part", lambda script, channel: script)
     edits = []
     monkeypatch.setattr(bot, "handle_edit", lambda *a, **k: edits.append(a))
     bot.handle(111, "more videos like your brain is deleting this video")
