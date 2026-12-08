@@ -87,6 +87,8 @@ def test_first_user_owns_bot_and_video_is_sent(bot, monkeypatch, tmp_path):
     fake_script.ScriptError = RuntimeError
     fake_script.LAST_WRITER = ["test"]
     fake_script.write_script = lambda *a, **k: Script()
+    fake_script.has_backup = lambda: False
+    fake_script.backup_ask = None
     fake_pipe = types.ModuleType("videobot.pipeline")
     fake_pipe.make_video = lambda *a, **k: video
     fake_pipe.reuse_key = lambda style, visual: f"{style}|{visual}"

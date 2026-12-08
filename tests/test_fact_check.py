@@ -101,3 +101,32 @@ def test_wikipedia_waits_when_busy(monkeypatch):
     monkeypatch.setattr(fc.requests, "get", lambda *a, **k: R(*replies.pop(0)))
     assert fc.wikipedia(["Agnes Baden-Powell"]) == {"Agnes Baden-Powell": "Agnes was his sister."}
     assert 7 in waits
+
+
+def test_cloudflare_backup_writer(monkeypatch):
+    sent = {}
+
+    class R:
+        def json(self):
+            return {"success": True, "result": {"response": {
+                "title": "Cats!", "hook": "Why?", "scenes": [{"narration": "Hi", "visual": "a cat"}]}}}
+
+    def post(url, headers, json, timeout):
+        sent.update(url=url, schema=json["response_format"]["json_schema"], max_tokens=json["max_tokens"])
+        return R()
+
+    monkeypatch.setattr(config, "CLOUDFLARE_ACCOUNT_ID", "acct")
+    monkeypatch.setattr(config, "CLOUDFLARE_API_TOKEN", "tok")
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
+    import requests
+    monkeypatch.setattr(requests, "post", post)
+    script = sw.backup_ask("write it")
+    assert script.title == "Cats!" and sw.LAST_BACKUP[0] == "Cloudflare"
+    assert "llama" in sent["url"] and sent["max_tokens"] >= 2000
+    assert "$ref" not in str(sent["schema"]) and "$defs" not in str(sent["schema"])  # nested scenes written out
+
+
+def test_claude_models_lightest_first_for_small_jobs(monkeypatch):
+    claude_cli._SKIP.clear()
+    assert claude_cli.models() == ["claude-sonnet-5-5", "claude-haiku-5-5"]  # no Opus: much lighter on the plan
+    assert claude_cli.models(light=True) == ["claude-haiku-5-5", "claude-sonnet-5-5"]

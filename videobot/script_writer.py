@@ -163,8 +163,77 @@ def gemini_ask(prompt: str, schema: type[BaseModel] = None, temperature: float =
     raise ScriptError(f"Gemini could not answer: {last_err}")
 
 
+def _inline_refs(schema: dict) -> dict:
+    """Pydantic puts nested models in $defs; Cloudflare's JSON mode needs them written out in place."""
+    defs = schema.get("$defs", {})
+
+    def fix(node):
+        if isinstance(node, dict):
+            if "$ref" in node:
+                return fix(defs[node["$ref"].split("/")[-1]])
+            return {k: fix(v) for k, v in node.items() if k != "$defs"}
+        if isinstance(node, list):
+            return [fix(v) for v in node]
+        return node
+
+    return fix(schema)
+
+
+def cloudflare_ask(prompt: str, schema: type[BaseModel] = None, temperature: float = 0.7):
+    """Asks Cloudflare's free Workers AI text model for an answer shaped like `schema` (default: a Script)."""
+    import requests
+
+    schema = schema or Script
+    if not (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN):
+        raise ScriptError("Cloudflare isn't set up.")
+    url = (f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}/ai/run/"
+           f"{config.CLOUDFLARE_TEXT_MODEL}")
+    body = {"messages": [{"role": "system", "content": "Answer only with JSON that matches the schema."},
+                         {"role": "user", "content": prompt}],
+            "response_format": {"type": "json_schema", "json_schema": _inline_refs(schema.model_json_schema())},
+            "max_tokens": 4096, "temperature": temperature}
+    last = None
+    for _ in range(2):
+        try:
+            r = requests.post(url, headers={"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"},
+                              json=body, timeout=180)
+            data = r.json()
+            if not data.get("success"):
+                raise ScriptError(str(data.get("errors") or r.text)[:300])
+            out = data["result"]["response"]
+            return schema.model_validate(json.loads(out) if isinstance(out, str) else out)
+        except Exception as e:
+            last = e
+    raise ScriptError(f"Cloudflare could not answer: {last}")
+
+
+def has_backup() -> bool:
+    return bool((config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN) or config.GEMINI_API_KEY)
+
+
+def backup_ask(prompt: str, schema: type[BaseModel] = None, temperature: float = 0.7):
+    """When Claude can't answer: Cloudflare's free model first, then Gemini."""
+    errors = []
+    for name, fn in (("Cloudflare", cloudflare_ask), ("Gemini", gemini_ask)):
+        if name == "Gemini" and not config.GEMINI_API_KEY:
+            continue
+        if name == "Cloudflare" and not (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN):
+            continue
+        try:
+            out = fn(prompt, schema, temperature=temperature)
+            LAST_BACKUP[0] = name
+            return out
+        except Exception as e:
+            print(f"{name} failed: {str(e)[:200]}")
+            errors.append(f"{name}: {str(e)[:150]}")
+    raise ScriptError("The backup writers could not answer (" + "; ".join(errors or ["none set up"]) + ")")
+
+
+LAST_BACKUP = [""]
+
+
 def _gemini(prompt: str) -> Script:
-    script = gemini_ask(prompt)
+    script = backup_ask(prompt)
     if not script.scenes:
         raise ScriptError("The AI returned no scenes.")
     return script
@@ -178,10 +247,10 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
     from .claude_cli import available as claude_available
 
     use_claude = claude_available()
-    if not (use_claude or config.GEMINI_API_KEY):
+    if not (use_claude or has_backup()):
         raise ScriptError(
-            "No script writer is set up. Add CLAUDE_CODE_OAUTH_TOKEN (Claude) or GEMINI_API_KEY to your "
-            ".env file or GitHub secrets (see the README), or type your own scenes into the table."
+            "No script writer is set up. Add CLAUDE_CODE_OAUTH_TOKEN (Claude), Cloudflare or GEMINI_API_KEY to "
+            "your .env file or GitHub secrets (see the README), or type your own scenes into the table."
         )
     prompt = _prompt(topic, seconds, n_scenes, language, style, instructions)
     script = None
@@ -190,12 +259,12 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
             script = _claude(prompt)
             LAST_WRITER[0] = "Claude"
         except Exception as e:
-            if not config.GEMINI_API_KEY:
+            if not has_backup():
                 raise ScriptError(f"Claude could not write the script: {e}")
-            print(f"Claude failed ({e}); using Gemini instead.")
+            print(f"Claude failed ({e}); using the free backup instead.")
     if script is None:
         script = _gemini(prompt)
-        LAST_WRITER[0] = "Gemini"
+        LAST_WRITER[0] = LAST_BACKUP[0]
     from .fact_check import fact_check
     return _ensure_subscribe(fact_check(script, topic, instructions, language), topic, language)
 

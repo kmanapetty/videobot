@@ -2,7 +2,7 @@
 
 1. Gemini (free tier) lists the script's claims and what to look up for each.
 2. Wikipedia (free, no key) provides the evidence.
-3. Gemini compares each claim with the evidence and fixes what is false, disputed, misleading or unverified.
+3. Gemini (or Cloudflare's free model when Gemini is busy) compares each claim with the evidence and fixes what is false, disputed, misleading or unverified.
 
 No video is made without this check: if it can't run, ScriptError stops the video.
 """
@@ -16,7 +16,7 @@ import requests
 from pydantic import BaseModel, Field
 
 from . import config
-from .script_writer import Scene, Script, ScriptError, _reference, gemini_ask
+from .script_writer import Scene, Script, ScriptError, _reference, cloudflare_ask, gemini_ask
 
 WIKI = "https://en.wikipedia.org/w/api.php"
 HEADERS = {"User-Agent": "videobot-factcheck/1.0 (YouTube Shorts script checker)"}
@@ -73,6 +73,10 @@ def _ask(prompt: str, schema):
             return gemini_ask(prompt, schema, temperature=0.2)
         except ScriptError as e:
             last = e
+        try:  # Gemini is busy: try Cloudflare's free model before waiting
+            return cloudflare_ask(prompt, schema, temperature=0.2)
+        except ScriptError as e:
+            print(f"Cloudflare fact check failed too: {str(e)[:150]}")
     raise last
 
 
@@ -113,8 +117,8 @@ def fact_check(script: Script, topic: str, instructions: str = "", language: str
     LAST_FACT_CHECK.clear()
     if not script.scenes:
         raise ScriptError("The script has no scenes.")
-    if not config.GEMINI_API_KEY:
-        raise ScriptError("I couldn't fact-check the script (GEMINI_API_KEY isn't set up), so I didn't make the video.")
+    if not (config.GEMINI_API_KEY or (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN)):
+        raise ScriptError("I couldn't fact-check the script (no free checker is set up), so I didn't make the video.")
     try:
         found = _ask(f"""List every factual claim this YouTube Shorts script makes OR IMPLIES: names, dates,
 places, numbers, who did what, how a story ended, and words like "crashed", "secretly", "first", "only",

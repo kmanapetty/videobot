@@ -20,10 +20,13 @@ def get(name: str, default: str = "") -> str:
 
 # Claude writes the scripts using your Claude subscription (token from `claude setup-token`).
 CLAUDE_CODE_OAUTH_TOKEN = get("CLAUDE_CODE_OAUTH_TOKEN")
-CLAUDE_MODEL = get("CLAUDE_MODEL", "claude-opus-5-5")
+# Sonnet writes scripts and draws pictures: good quality for much less of your plan than Opus.
+CLAUDE_MODEL = get("CLAUDE_MODEL", "claude-sonnet-5-5")
 # If a model hits its usage limit (or is busy), the next one is tried. Comma-separated.
-CLAUDE_FALLBACK_MODELS = [m.strip() for m in get("CLAUDE_FALLBACK_MODELS", "claude-sonnet-5-5,claude-haiku-5-5").split(",")
+CLAUDE_FALLBACK_MODELS = [m.strip() for m in get("CLAUDE_FALLBACK_MODELS", "claude-haiku-5-5").split(",")
                           if m.strip()]
+# Small jobs (understanding your messages) use the smallest model, the lightest on your plan.
+CLAUDE_LIGHT_MODEL = get("CLAUDE_LIGHT_MODEL", "claude-haiku-5-5")
 GEMINI_API_KEY = get("GEMINI_API_KEY") or get("GOOGLE_API_KEY")
 GEMINI_MODEL = get("GEMINI_MODEL", "gemini-3.8-flash")
 GEMINI_FALLBACK_MODEL = get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
@@ -32,6 +35,8 @@ HF_IMAGE_MODEL = get("HF_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell")
 CLOUDFLARE_ACCOUNT_ID = get("CLOUDFLARE_ACCOUNT_ID")
 CLOUDFLARE_API_TOKEN = get("CLOUDFLARE_API_TOKEN")
 CLOUDFLARE_IMAGE_MODEL = get("CLOUDFLARE_IMAGE_MODEL")  # empty: FLUX.2 klein, then FLUX.1 schnell
+# Free backup writer when Claude can't answer (Cloudflare Workers AI, JSON mode).
+CLOUDFLARE_TEXT_MODEL = get("CLOUDFLARE_TEXT_MODEL", "@cf/meta/llama-3.3-70b-instruct-fp8-fast")
 # Moving layers: the main subject is cut out and animated in front of the background.
 # Cut the main subject out and move it in front of the background. Off by default: the cut-out often loses
 # arms, legs or tails (the background copy is painted over), which looks like moving stickers.

@@ -29,9 +29,10 @@ _SKIP: set[str] = set()
 LAST_MODEL = [""]
 
 
-def models() -> list[str]:
+def models(light: bool = False) -> list[str]:
+    first = [config.CLAUDE_LIGHT_MODEL] if light else []
     out = []
-    for m in [config.CLAUDE_MODEL, *config.CLAUDE_FALLBACK_MODELS]:
+    for m in [*first, config.CLAUDE_MODEL, *config.CLAUDE_FALLBACK_MODELS]:
         if m and m not in out and m not in _SKIP:
             out.append(m)
     return out or [config.CLAUDE_FALLBACK_MODELS[-1] if config.CLAUDE_FALLBACK_MODELS else config.CLAUDE_MODEL]
@@ -41,14 +42,14 @@ def available() -> bool:
     return bool(config.CLAUDE_CODE_OAUTH_TOKEN and shutil.which("claude"))
 
 
-def ask(prompt: str, model: type[BaseModel], timeout: int = 300) -> BaseModel:
+def ask(prompt: str, model: type[BaseModel], timeout: int = 300, light: bool = False) -> BaseModel:
     """Sends the prompt and returns Claude's answer as an instance of `model`.
 
-    If the model has hit its usage limit, the next Claude model is tried (for example Opus, then Sonnet,
-    then Haiku)."""
+    If the model has hit its usage limit, the next Claude model is tried (Sonnet, then Haiku).
+    light=True starts with the smallest model, for quick jobs like understanding a message."""
     if not available():
         raise ClaudeError("Claude Code or CLAUDE_CODE_OAUTH_TOKEN is not set up.")
-    tried = models()
+    tried = models(light)
     for i, name in enumerate(tried):
         try:
             out = _ask_once(prompt, model, timeout, name)

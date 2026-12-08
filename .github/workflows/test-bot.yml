@@ -21,6 +21,8 @@ jobs:
     env:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}  # the fact check (Gemini free tier + Wikipedia)
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}  # free pictures and the free backup writer
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -201,6 +203,22 @@ jobs:
           assert "only use 10%" not in text, "the 10% myth was kept"
           assert "20%" in text or "20 percent" in text or "fifth" in text, "a true fact was removed"
           print("Fact check: OK")
+          PY
+
+      - name: Free backup writer (Cloudflare) writes a script and understands a message
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          python - <<'PY'
+          from videobot import planner, script_writer as sw
+          s = sw.cloudflare_ask(sw._prompt("Why cats purr", 40, 8, "English", "Minimal"))
+          print("Title:", s.title, "| character:", s.character)
+          for i, sc in enumerate(s.scenes, 1):
+              print(i, sc.narration, "||", sc.visual)
+          assert len(s.scenes) >= 6 and all(sc.narration and sc.visual for sc in s.scenes)
+          p = sw.cloudflare_ask(planner._prompt("why octopuses are so smart", "", ""), planner.Plan, 0.2)
+          print(p)
+          assert p.intent == "video"
+          print("Cloudflare backup: OK")
           PY
 
       - name: Every backup Claude model answers (used when one hits its limit)
