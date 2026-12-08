@@ -25,12 +25,39 @@ STYLE_NOTES = {
                    "place and era in the description (British Edwardians have European features and period clothes; "
                    "Indian characters have South Asian features; modern Americans look contemporary American). "
                    "Never use generic large-eyed East-Asian anime faces when the setting is a different culture."),
-    "Minimal": "minimalist flat vector, simple geometric shapes, soft pastel palette, lots of clean space",
+    "Minimal": ("minimalist flat vector, simple geometric shapes, clean space, and a BOLD, saturated colour "
+                "palette with strong contrast (never washed-out pastels, beige or grey)"),
     "Whiteboard": "hand-drawn whiteboard doodle look: black marker lines on white, a few accent colours",
     "3D": "glossy pseudo-3D vector look with gradients and highlights, like a toy, soft shadows",
     "Realistic": ("detailed semi-realistic illustration: true human proportions, natural skin tones, realistic "
                   "fabric folds and lighting, painterly shading, rich accurate background detail, no big cartoon eyes"),
 }
+
+
+# Bright colour schemes; each video gets one (by its title), so videos don't all look the same.
+PALETTES = [
+    "deep navy night sky, electric teal, hot coral and sunny yellow highlights",
+    "vivid purple and magenta, with lime green and warm orange accents",
+    "bright sky blue and grass green, with tomato red and golden yellow accents",
+    "rich teal and turquoise, with tangerine orange and bright pink accents",
+    "warm sunset orange and red, with deep violet and gold accents",
+    "emerald green and cobalt blue, with lemon yellow and coral accents",
+]
+# The styles that use these bright schemes (history styles keep the real colours of their era).
+BRIGHT_STYLES = {"Minimal", "Cartoon", "3D"}
+PALETTE = [""]
+
+
+def set_palette(seed: str) -> None:
+    import hashlib
+    PALETTE[0] = PALETTES[int(hashlib.md5(seed.encode()).hexdigest(), 16) % len(PALETTES)] if seed else ""
+
+
+def _style(style: str) -> str:
+    note = STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])
+    if style in BRIGHT_STYLES and PALETTE[0]:
+        note += f". Colour scheme for this whole video: {PALETTE[0]} (the main character keeps its natural colour)"
+    return note
 
 
 # Reference notes for the video being drawn (uniforms, people, era), set by set_context().
@@ -86,7 +113,7 @@ def hero(character: str, style: str) -> str:
             return _HEROES[key]
         h = _ask(f"""Draw this cartoon character as SVG code: {character}
 
-Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.{_context()}
+Art style: {_style(style)}.{_context()}
 Rules:
 - Return ONE <g id="hero"> element (no <svg> wrapper). Coordinates: feet or base at (0,0), centred on x=0,
   about 300 units tall (from y=0 up to about y=-300) and at most 260 wide.
@@ -118,8 +145,9 @@ def scene(visual: str, character: str, style: str) -> Image.Image:
     hero_svg = hero(character, style) if character else ""
     hero_note = (f"""- The main character ({character}) is already drawn and will be added for you as <g id="hero">
   (feet at 0,0, about 300 units tall, facing the viewer). Place it with
-  <use href="#hero" transform="translate(X,Y) scale(S)"/> (S between 0.8 and 2.2; a negative x scale mirrors it).
-  Put it where the scene needs it, standing on the ground or a surface, large enough to be the star.
+  <use href="#hero" transform="translate(X,Y) scale(S)"/> (S between 0.5 and 2.2; a negative x scale mirrors it).
+  Put it where the scene needs it, standing on the ground, a surface or riding/flying in the scene. Usually
+  large enough to be the star, but small (S 0.5 to 0.8) in a huge wide shot of an imaginary world.
   Keep its face in the upper-middle of the picture (between 25% and 60% of the height), because captions
   appear at about 74% of the height. Furniture and props go beside or behind it, never through its body
   (it sits ON a bench, it doesn't overlap the bench's legs).
@@ -132,13 +160,17 @@ def scene(visual: str, character: str, style: str) -> Image.Image:
 
 {visual}
 
-Art style: {STYLE_NOTES.get(style, STYLE_NOTES["Cartoon"])}.{_context()}
+Art style: {_style(style)}.{_context()}
 Rules:
 - A complete <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}"> document (portrait 9:16).
 - Fill the WHOLE canvas with a detailed background that shows the place (sky, room, landscape, inside the
   body...), with depth: a far layer, a middle layer and a near layer. Never a plain or empty background.
 - Show what happens in the scene with clear props and objects. Keep the important things in the middle 80%,
   because the edges may be cropped.
+- Use vivid, saturated colours with strong contrast and a clear light source (glows, rim light, bright sky),
+  so the frame pops on a phone. Never a dull, washed-out, beige or grey picture.
+- If the description is a metaphor (a city, a river, an archive, a machine), draw that imaginary world
+  boldly and big, with a sense of scale and depth.
 {hero_note}
 - No stereotypes in the picture: people of varied looks, never shown as types or caricatures, and no
   pink-for-girls / blue-for-boys colour coding. Draw people whole (never floating arms or hands).

@@ -800,6 +800,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     from videobot import svg_art
     from videobot.knowledge import notes_for
     svg_art.set_context(notes_for(req.topic, req.instructions, script.title))
+    svg_art.set_palette(script.title)
     rows = [[s.narration, with_character(s.visual, script.character)] for s in script.scenes]
     used: list[Path] = []
     # The voice's speed and pitch (and, for English, which voice) follow the script's mood.

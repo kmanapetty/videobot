@@ -55,7 +55,7 @@ Write a voiceover of about {words} words in total (about {seconds} seconds read 
 
 Story rules:
 - Pick ONE main character who lives the story. If the topic is a thing (the brain, a volcano, sticky tape,
-  the moon), that thing itself, brought to life, is the character, so the topic is on screen in every scene.
+  the moon), that thing itself, brought to life, is the character and our guide through the story.
   Otherwise a person or an animal that the topic is about. Do not invent a separate mascot.
   Put its fixed look in "character": English, 6 to 12 words, simple shape and colours only, for example
   "a cute cartoon brain in natural pinkish-grey with big round eyes". Always use the thing's natural,
@@ -99,6 +99,17 @@ Picture rules ("visual", ALWAYS in English, one sentence):
   something) with a clear emotion. Keep it to one simple idea a picture can show; no small details.
 - Change the place and camera shot from scene to scene (close-up, wide shot, low angle, from above) so the
   video feels like a moving story.
+- FACT and SCIENCE topics (anything that is not a true story from the past): tell it with VISUAL METAPHORS,
+  like a great explainer animation. Turn each fact into one vivid, imaginative image instead of an ordinary
+  room: the brain at night is a city whose cleaning crew sprays rivers of fluid down the streets; memories
+  are glowing film reels in a huge archive; nerves are alarm bells and wires; a habit is a well-worn path
+  through a jungle. Invent fresh metaphors that fit THIS topic, and give the video one bold imaginary world
+  so it looks different from other videos. The character walks, rides, climbs or flies through that world,
+  sometimes tiny in a huge wide shot, sometimes in a close-up. Mix in a few scenes that zoom into the real
+  thing (cells, waves, the inside of the body) drawn in the same playful way. Avoid plain kitchens, hallways,
+  bedrooms, offices and living rooms unless the fact is really about that place, and never repeat one
+  gimmick in every scene (like the character on a sticky note, a poster or a screen each time).
+- HISTORY topics (a true story from the past): show the real places, people and events instead of metaphors.
 - The art style will be "{style}", so do not describe a different art style. No text, letters or logos.
 - Show the topic itself. If the story is set in the past, name the era and place in EVERY visual (for example
   "a 1900s Edwardian London street with horse carriages and people in long coats"), so nothing looks modern.
