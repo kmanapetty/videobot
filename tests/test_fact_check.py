@@ -85,7 +85,7 @@ def test_every_path_is_fact_checked(monkeypatch):
 def test_wikipedia_waits_when_busy(monkeypatch):
     waits = []
     monkeypatch.setattr(fc.time, "sleep", waits.append)
-    replies = [(429, {}), (200, {"query": {"search": [{"title": "Agnes Baden-Powell"}]}}),
+    replies = [(429, {}), (200, {"error": {"code": "ratelimited"}}),
                (200, {"query": {"pages": {"1": {"title": "Agnes Baden-Powell", "extract": "Agnes was his sister."}}}})]
 
     class R:
@@ -100,7 +100,7 @@ def test_wikipedia_waits_when_busy(monkeypatch):
 
     monkeypatch.setattr(fc.requests, "get", lambda *a, **k: R(*replies.pop(0)))
     assert fc.wikipedia(["Agnes Baden-Powell"]) == {"Agnes Baden-Powell": "Agnes was his sister."}
-    assert 7 in waits
+    assert waits.count(7) == 2
 
 
 def test_cloudflare_backup_writer(monkeypatch):

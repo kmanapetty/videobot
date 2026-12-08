@@ -81,35 +81,36 @@ def _ask(prompt: str, schema):
 
 
 def _wiki(params: dict) -> dict:
-    """One polite Wikipedia request: spaced out, and waits and retries when Wikipedia says "too many requests"."""
+    """One polite Wikipedia request: spaced out, and waits and retries when Wikipedia is busy."""
     for wait in (5, 15, 30, 60, None):
         time.sleep(1)
-        r = requests.get(WIKI, params={**params, "format": "json", "maxlag": 5}, headers=HEADERS, timeout=20)
-        if r.status_code not in (429, 503) or wait is None:
+        r = requests.get(WIKI, params={**params, "format": "json"}, headers=HEADERS, timeout=20)
+        busy = r.status_code in (429, 503)
+        if not busy:
             r.raise_for_status()
-            return r.json()
+            data = r.json()
+            if "error" not in data:
+                return data
+            busy = True  # an API error (for example "too busy"): wait and try again
+        if wait is None:
+            raise ScriptError(f"Wikipedia is busy right now ({r.status_code})")
         retry = r.headers.get("Retry-After", "")
         time.sleep(min(120, int(retry)) if retry.isdigit() else wait)
     return {}
 
 
 def wikipedia(searches: list[str]) -> dict[str, str]:
-    """Plain text of the best Wikipedia pages for these searches: {title: text}."""
-    titles: list[str] = []
-    for q in searches:
-        data = _wiki({"action": "query", "list": "search", "srsearch": q, "srlimit": 2})
-        for hit in data.get("query", {}).get("search", []):
-            if hit["title"] not in titles:
-                titles.append(hit["title"])
-        if len(titles) >= MAX_PAGES:
-            break
+    """Plain text of the best Wikipedia page for each search: {title: text}. One request per search."""
     pages: dict[str, str] = {}
-    for t in titles[:MAX_PAGES]:
-        data = _wiki({"action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1, "titles": t})
+    for q in searches:
+        data = _wiki({"action": "query", "generator": "search", "gsrsearch": q, "gsrlimit": 1,
+                      "prop": "extracts", "explaintext": 1, "redirects": 1})
         for page in data.get("query", {}).get("pages", {}).values():
             text = (page.get("extract") or "").strip()
-            if text:
-                pages[page.get("title", t)] = text[:PAGE_CHARS]
+            if text and page.get("title") not in pages:
+                pages[page["title"]] = text[:PAGE_CHARS]
+        if len(pages) >= MAX_PAGES:
+            break
     return pages
 
 
@@ -126,7 +127,7 @@ places, numbers, who did what, how a story ended, and words like "crashed", "sec
 Topic: {topic}
 
 {_script_json(script)}""", Lookups)
-        searches = list(dict.fromkeys(q for c in found.claims for q in c.searches[:2]))[:12]
+        searches = list(dict.fromkeys(q for c in found.claims for q in c.searches[:2]))[:MAX_PAGES]
         pages = wikipedia(searches)
         if not pages:
             raise ScriptError("Wikipedia found nothing to check the script against")
