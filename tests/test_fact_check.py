@@ -39,7 +39,7 @@ def free(monkeypatch):
 
 def test_fact_check_uses_wikipedia_and_applies_fixes(free):
     out = fc.fact_check(_script(), "1909 rally")
-    assert free["searched"] == ["Crystal Palace Scout Rally"]
+    assert free["searched"] == ["Crystal Palace Scout Rally", "1909 rally"]  # the topic is always searched too
     assert "hundred" not in (out.title + out.hook + out.description + out.scenes[0].narration).lower()
     assert out.scenes[0].visual == "a group of girls" and out.scenes[1].visual == "a campfire"
     assert fc.LAST_FACT_CHECK[0].verdict == "disputed"

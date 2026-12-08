@@ -9,6 +9,7 @@ No video is made without this check: if it can't run, ScriptError stops the vide
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import Literal
 
@@ -105,6 +106,12 @@ def wikipedia(searches: list[str]) -> dict[str, str]:
     for q in searches:
         data = _wiki({"action": "query", "generator": "search", "gsrsearch": q, "gsrlimit": 1,
                       "prop": "extracts", "explaintext": 1, "redirects": 1})
+        if not data.get("query"):  # nothing found: try again with plain words only
+            plain = " ".join(re.sub(r"[^\w\s-]", " ", q).split()[:5])
+            if plain and plain != q:
+                data = _wiki({"action": "query", "generator": "search", "gsrsearch": plain, "gsrlimit": 1,
+                              "prop": "extracts", "explaintext": 1, "redirects": 1})
+        print(f"Wikipedia search {q!r}: {[p.get('title') for p in data.get('query', {}).get('pages', {}).values()]}")
         for page in data.get("query", {}).get("pages", {}).values():
             text = (page.get("extract") or "").strip()
             if text and page.get("title") not in pages:
@@ -127,7 +134,8 @@ places, numbers, who did what, how a story ended, and words like "crashed", "sec
 Topic: {topic}
 
 {_script_json(script)}""", Lookups)
-        searches = list(dict.fromkeys(q for c in found.claims for q in c.searches[:2]))[:MAX_PAGES]
+        searches = list(dict.fromkeys(q.strip() for c in found.claims for q in c.searches[:2] if q.strip()))
+        searches = (searches[:MAX_PAGES - 1] + [topic]) if topic.strip() else searches[:MAX_PAGES]
         pages = wikipedia(searches)
         if not pages:
             raise ScriptError("Wikipedia found nothing to check the script against")
