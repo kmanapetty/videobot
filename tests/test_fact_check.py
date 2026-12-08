@@ -130,3 +130,11 @@ def test_claude_models_lightest_first_for_small_jobs(monkeypatch):
     claude_cli._SKIP.clear()
     assert claude_cli.models() == ["claude-sonnet-5-5", "claude-haiku-5-5"]  # no Opus: much lighter on the plan
     assert claude_cli.models(light=True) == ["claude-haiku-5-5", "claude-sonnet-5-5"]
+
+
+def test_backup_planner_chat_offering_video_becomes_yes_button():
+    from videobot import planner
+    p = planner.Plan(intent="chat", reply="Would you like a video about octopuses?", topic="", language="English", gender="female", style="Minimal", seconds=45)
+    assert planner._backup_fix(planner._clean(p, "why octopuses are so smart"), "why octopuses are so smart").intent == "unclear"
+    p = planner.Plan(intent="chat", reply="Hi! Send me a topic.", topic="", language="English", gender="female", style="Minimal", seconds=45)
+    assert planner._backup_fix(p, "hello there friend").intent == "chat"

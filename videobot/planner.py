@@ -114,6 +114,14 @@ def _clean(plan: Plan, text: str) -> Plan:
     return plan
 
 
+def _backup_fix(plan: Plan, text: str) -> Plan:
+    """The free backup model sometimes calls a plain topic "chat" and just asks whether to make it.
+    Then show the "Yes, make it" button instead, so one tap starts the video."""
+    if plan.intent == "chat" and "video" in plan.reply.lower() and len(text.split()) >= 3:
+        plan.intent = "unclear"
+    return plan
+
+
 def plan_video(text: str, history: str = "", last: str = "") -> Plan:
     """Uses Claude or Gemini to choose good settings. Falls back to simple rules."""
     from .claude_cli import ask, available
@@ -129,7 +137,7 @@ def plan_video(text: str, history: str = "", last: str = "") -> Plan:
     from .script_writer import backup_ask, has_backup
     if has_backup():
         try:
-            return _clean(backup_ask(_prompt(text, history, last), Plan, temperature=0.2), text)
+            return _backup_fix(_clean(backup_ask(_prompt(text, history, last), Plan, temperature=0.2), text), text)
         except Exception as e:
             print(f"Planner backup failed: {e}")
     return fallback_plan(text)

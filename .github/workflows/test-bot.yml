@@ -215,9 +215,9 @@ jobs:
           for i, sc in enumerate(s.scenes, 1):
               print(i, sc.narration, "||", sc.visual)
           assert len(s.scenes) >= 6 and all(sc.narration and sc.visual for sc in s.scenes)
-          p = sw.cloudflare_ask(planner._prompt("why octopuses are so smart", "", ""), planner.Plan, 0.2)
+          p = planner._backup_fix(sw.cloudflare_ask(planner._prompt("why octopuses are so smart", "", ""), planner.Plan, 0.2), "why octopuses are so smart")
           print(p)
-          assert p.intent == "video"
+          assert p.intent in ("video", "unclear")  # unclear = the bot shows a "Yes, make it" button
           print("Cloudflare backup: OK")
           PY
 
