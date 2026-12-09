@@ -152,7 +152,8 @@ def gemini_ask(prompt: str, schema: type[BaseModel] = None, temperature: float =
     from google.genai import types
 
     schema = schema or Script
-    client = genai.Client(api_key=config.GEMINI_API_KEY)
+    client = genai.Client(api_key=config.GEMINI_API_KEY, http_options=types.HttpOptions(
+        timeout=120_000, retry_options=types.HttpRetryOptions(attempts=1)))  # never hang; the callers retry
     cfg = types.GenerateContentConfig(
         response_mime_type="application/json",
         response_schema=schema,

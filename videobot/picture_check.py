@@ -61,7 +61,8 @@ def _gemini(img: Image.Image, prompt: str) -> Verdict:
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=config.GEMINI_API_KEY)
+    client = genai.Client(api_key=config.GEMINI_API_KEY, http_options=types.HttpOptions(
+        timeout=120_000, retry_options=types.HttpRetryOptions(attempts=1)))  # never hang; the callers retry
     cfg = types.GenerateContentConfig(response_mime_type="application/json", response_schema=Verdict,
                                       temperature=0.1)
     last = None
