@@ -54,11 +54,13 @@ Write a voiceover of about {words} words in total (about {seconds} seconds read 
 {n_scenes} scenes. Short scenes keep the video moving, so each scene is only 1 or 2 short spoken sentences.
 
 Story rules:
-- Pick ONE main character who lives the story. If the topic is a thing (the brain, a volcano, sticky tape,
-  the moon), that thing itself, brought to life, is the character and our guide through the story.
-  Otherwise a person or an animal that the topic is about. Do not invent a separate mascot.
+- Pick ONE main character who lives the story, the one that tells THIS story best. It can be a person, an
+  animal, an everyday object brought to life (a phone battery, a lunchbox, an alarm clock) or the topic itself
+  (a volcano, sticky tape, the moon). A brain topic does NOT need a brain character: use a brain only when the
+  story happens inside the head. "Why you get hangry" works better as a hungry kid, a grumpy bear or an empty
+  lunchbox; "why we yawn" as a sleepy cat. Vary it from video to video.
   Put its fixed look in "character": English, 6 to 12 words, simple shape and colours only, for example
-  "a cute cartoon brain in natural pinkish-grey with big round eyes". Always use the thing's natural,
+  "a cute cartoon brown bear cub with big round eyes". Always use the thing's natural,
   real-life colours (a brain is pinkish-grey, the moon is grey, a carrot is orange). No shoes, clothes, hats or other accessories unless the
   story needs them, because picture makers draw those instead of the scene.
 - Scene 1 is the hook: a shocking fact, a bold claim or a burning question, said in under 10 words, that makes
@@ -103,7 +105,8 @@ Picture rules ("visual", ALWAYS in English, one sentence):
   like a great explainer animation. Turn each fact into one vivid, imaginative image instead of an ordinary
   room: the brain at night is a city whose cleaning crew sprays rivers of fluid down the streets; memories
   are glowing film reels in a huge archive; nerves are alarm bells and wires; a habit is a well-worn path
-  through a jungle. Invent fresh metaphors that fit THIS topic, and give the video one bold imaginary world
+  through a jungle; low blood sugar is a phone flashing 1% battery. Real-life objects, cartoon animals and
+  everyday scenes make great metaphors too. Invent fresh metaphors that fit THIS topic, and give the video one bold imaginary world
   so it looks different from other videos. The character walks, rides, climbs or flies through that world,
   sometimes tiny in a huge wide shot, sometimes in a close-up. Mix in a few scenes that zoom into the real
   thing (cells, waves, the inside of the body) drawn in the same playful way. Avoid plain kitchens, hallways,

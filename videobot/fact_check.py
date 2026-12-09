@@ -23,6 +23,7 @@ WIKI = "https://en.wikipedia.org/w/api.php"
 HEADERS = {"User-Agent": "videobot-factcheck/1.0 (YouTube Shorts script checker)"}
 MAX_PAGES = 8
 PAGE_CHARS = 7000
+EVIDENCE_CHARS = 50000  # all pages together, so the free models (Cloudflare reads about 24k tokens) can read them
 
 
 class Lookup(BaseModel):
@@ -89,6 +90,14 @@ def _ask(prompt: str, schema, check=None):
     raise last
 
 
+def _short(claim: str) -> str:
+    """A claim's main words, short enough to search Wikipedia with."""
+    words = re.sub(r"[^\w\s-]", " ", re.sub(r"[’']s\b", "", claim)).split()
+    skip = {"the", "a", "an", "is", "are", "was", "were", "your", "you", "it", "its", "of", "to", "and", "that",
+            "about", "around", "when", "while", "this", "they", "their", "can", "does", "do", "be", "by", "in", "on"}
+    return " ".join(w for w in words if w.lower() not in skip)[:80]
+
+
 def _wiki(params: dict) -> dict:
     """One polite Wikipedia request: spaced out, and waits and retries when Wikipedia is busy."""
     for wait in (5, 15, 30, 60, None):
@@ -142,14 +151,21 @@ places, numbers, who did what, how a story ended, and words like "crashed", "sec
 Topic: {topic}
 
 {_script_json(script)}""", Lookups)
-        searches = list(dict.fromkeys(q.strip() for c in found.claims for q in c.searches[:2] if q.strip()))
-        searches = (searches[:MAX_PAGES - 1] + [topic]) if topic.strip() else searches[:MAX_PAGES]
+        searches = []
+        for c in found.claims:  # a claim with no searches is looked up by its own words
+            searches += [q.strip() for q in c.searches[:2] if q.strip()] or [_short(c.claim)]
+        searches = [q for q in dict.fromkeys(searches) if q][:MAX_PAGES]
+        if len(searches) < 3 and topic.strip():
+            searches.append(topic)
         pages = wikipedia(searches)
         if not pages:
             raise ScriptError("Wikipedia found nothing to check the script against")
-        evidence = "\n\n".join(f"=== Wikipedia: {t} ===\n{text}" for t, text in pages.items())
         n = len(script.scenes)
-        prompt = f"""You are a strict fact-checker for a YouTube Shorts video. Topic: {topic}
+
+        def judge(pages: dict[str, str]) -> CheckedScript:
+            per_page = max(2000, EVIDENCE_CHARS // len(pages))
+            evidence = "\n\n".join(f"=== Wikipedia: {t} ===\n{text[:per_page]}" for t, text in pages.items())
+            prompt = f"""You are a strict fact-checker for a YouTube Shorts video. Topic: {topic}
 {_reference(topic, instructions)}
 EVIDENCE (Wikipedia pages; trust these over your memory):
 {evidence}
@@ -168,18 +184,29 @@ THE SCRIPT (JSON):
      around them stay true. Don't give invented names to real but unnamed people.
 3. Return the corrected title, hook, description, exactly {n} narrations and exactly {n} visuals in scene
    order (copy visuals exactly unless one shows something false). The hook must match scene 1's narration."""
-        def problem(out: CheckedScript) -> str:
-            if not out.claims:
-                return "it listed no claims"
-            if len(out.narrations) != n:
-                if all(c.verdict in ("true", "storytelling") for c in out.claims):
-                    return ""  # nothing to fix: the original narrations are kept
-                return f"it had {len(out.narrations)} narrations instead of exactly {n}"
-            return ""
 
-        out = _ask(prompt, CheckedScript, problem)
-        if len(out.narrations) != n:  # every claim was true: keep the script as it was
-            out.narrations = [sc.narration for sc in script.scenes]
+            def problem(out: CheckedScript) -> str:
+                if not out.claims:
+                    return "it listed no claims"
+                if len(out.narrations) != n:
+                    if all(c.verdict in ("true", "storytelling") for c in out.claims):
+                        return ""  # nothing to fix: the original narrations are kept
+                    return f"it had {len(out.narrations)} narrations instead of exactly {n}"
+                return ""
+
+            out = _ask(prompt, CheckedScript, problem)
+            if len(out.narrations) != n:  # every claim was true: keep the script as it was
+                out.narrations = [sc.narration for sc in script.scenes]
+            return out
+
+        out = judge(pages)
+        weak = [c.claim for c in out.claims if c.verdict == "unverified"]
+        if len(weak) >= 2:  # the first pages missed: look each unchecked claim up by its own words, then judge again
+            more = {t: x for t, x in wikipedia([_short(c) for c in weak][:6]).items() if t not in pages}
+            if more:
+                print(f"Fact check: {len(weak)} claims unchecked, looked up {len(more)} more pages")
+                pages.update(more)
+                out = judge(pages)
     except Exception as e:
         raise ScriptError(f"I couldn't fact-check the script ({str(e)[:200]}), so I didn't make the video. "
                           "Please try again in a few minutes.")

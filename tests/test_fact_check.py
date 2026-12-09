@@ -155,3 +155,31 @@ def test_all_true_answer_with_wrong_count_keeps_the_script(free):
     free["answers"]["checked"] = ok
     out = fc.fact_check(_script(), "1909 rally")
     assert [s.narration for s in out.scenes] == [s.narration for s in _script().scenes]
+
+
+def test_unchecked_claims_are_looked_up_by_their_own_words(free, monkeypatch):
+    """The "hangry" video: the searches were empty and the topic found a Pokémon list, so true facts were cut."""
+    looked = []
+
+    def wiki(qs):
+        looked.append(list(qs))
+        return {"Brain": "The brain uses about 20% of the body's energy."} if len(looked) > 1 else {"Pokémon list": "x"}
+
+    monkeypatch.setattr(fc, "wikipedia", wiki)
+    weak = _checked()
+    weak.claims = [fc.Claim(claim="The brain uses a fifth of the body's energy.", verdict="unverified"),
+                   fc.Claim(claim="Glucose is the brain's main fuel.", verdict="unverified")]
+    answers = [weak, _checked()]
+    prompts = []
+
+    def ask(prompt, schema, temperature=0.9):
+        if schema is fc.Lookups:
+            return fc.Lookups(claims=[fc.Lookup(claim="The brain uses a fifth of the body's energy.", searches=[])])
+        prompts.append(prompt)
+        return answers.pop(0)
+
+    monkeypatch.setattr(fc, "gemini_ask", ask)
+    fc.fact_check(_script(), "Why you get hangry")
+    assert looked[0][0] == "brain uses fifth body energy"  # a claim with no searches uses its own words
+    assert looked[1] == ["brain uses fifth body energy", "Glucose brain main fuel"]
+    assert "=== Wikipedia: Brain ===" in prompts[1]  # judged again with the new page
