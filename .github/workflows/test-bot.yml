@@ -86,7 +86,8 @@ jobs:
                   images._cloudflare("a curious red fox cub with a blue scarf waves hello", 1).save(path)
                   print("Cloudflare picture:", path, path.stat().st_size, "bytes")
                   assert path.stat().st_size > 10_000
-                  assert images.cloudflare_has_pictures()
+                  if not images.cloudflare_has_pictures():  # the free allowance ran out between the two requests
+                      print("::warning::Cloudflare's free allowance ran out right after this picture.")
               except images.QuotaUsedUp as e:
                   print("Cloudflare said:", e)
                   assert not images.cloudflare_has_pictures(), "the check for 'pictures back' disagrees"
