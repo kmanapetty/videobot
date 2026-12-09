@@ -712,10 +712,10 @@ def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str
     return post_to_youtube(chat_id, sent, channel_for(idea, req.topic), publish_at=at), video_id_of(sent)
 
 
-def remember_request(req: dict, done: bool) -> None:
+def remember_request(req: dict, done: bool, failed: bool = False) -> None:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    LAST_FILE.write_text(json.dumps(dict(req, done=done, time=time.time(), run=os.environ.get("GITHUB_RUN_ID", "")),
-                                    ensure_ascii=False))
+    LAST_FILE.write_text(json.dumps(dict(req, done=done, failed=failed, time=time.time(),
+                                         run=os.environ.get("GITHUB_RUN_ID", "")), ensure_ascii=False))
     persist()
 
 
@@ -740,7 +740,7 @@ def last_request_text() -> str:
 
 def being_made(last: dict | None) -> bool:
     """True while the last request's video is still being made (by another run that started recently)."""
-    return bool(last and not last.get("done") and last.get("run") and last.get("run") != os.environ.get("GITHUB_RUN_ID")
+    return bool(last and not last.get("done") and not last.get("failed") and last.get("run") and last.get("run") != os.environ.get("GITHUB_RUN_ID")
                 and time.time() - last.get("time", 0) < 25 * 60)
 
 
@@ -812,6 +812,10 @@ def run_job(chat_id: int, job, later: dict | None = None) -> None:
     except Exception as e:
         traceback.print_exc()
         send(chat_id, f"⚠️ Sorry, something went wrong making the video: {e}\nPlease try again.")
+    else:
+        return
+    if later:  # it failed: it is no longer "being made", so sending it again starts a new try
+        remember_request(later, done=False, failed=True)
 
 
 def video_frames(video: Path, count: int = 4) -> list[Path]:

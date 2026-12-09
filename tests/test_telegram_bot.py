@@ -593,3 +593,19 @@ def test_named_voice(bot):
                 voice_asked=True, voice_name="Ava")
     r = bot.parse_request("Scouting for Boys, ava voice", plan)
     assert r.voice == "English (US) - Ava, female" and r.voice_fixed
+
+
+def test_a_failed_video_is_not_still_being_made(bot, monkeypatch):
+    """K's "hangry" video failed its fact check; sending it again must start a new try, not say "already being made"."""
+    from videobot.script_writer import ScriptError
+    fake = FakeTelegram([])
+    monkeypatch.setattr(bot, "tg", fake)
+    monkeypatch.setenv("GITHUB_RUN_ID", "100")
+
+    def job():
+        raise ScriptError("I couldn't fact-check the script")
+
+    bot.run_job(1, job, later={"kind": "video", "text": "hangry", "chat_id": 1})
+    monkeypatch.setenv("GITHUB_RUN_ID", "200")  # the next message, handled by another run
+    assert not bot.being_made(bot.last_request())
+    assert "did NOT finish" in bot.last_request_text()
