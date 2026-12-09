@@ -52,4 +52,7 @@ MOTION = get("VIDEOBOT_MOTION", "classic").strip().lower()
 # Claude draws the pictures as cartoon vector art, using your Claude subscription (no daily limit).
 CLAUDE_PICTURES = get("VIDEOBOT_CLAUDE_PICTURES", "1") not in ("0", "false", "no", "off")
 CLAUDE_PICTURE_THREADS = int(get("VIDEOBOT_CLAUDE_PICTURE_THREADS", "4"))
+# Real AI motion for the opening scene from a free Hugging Face app (about 5 free GPU minutes a day).
+# When that time is used up, the usual animation is used. VIDEOBOT_AI_MOTION=0 turns it off.
+AI_MOTION = get("VIDEOBOT_AI_MOTION", "1") not in ("0", "false", "no", "off")
 BACKUP_PICTURES = get("VIDEOBOT_BACKUP_PICTURES", "0") in ("1", "true", "yes", "on")
