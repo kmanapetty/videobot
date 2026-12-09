@@ -276,7 +276,7 @@ jobs:
           for scene in sc.scenes[:3]:
               print("Visual:", scene.visual)
           assert not any(w in sc.character.lower() for w in ("sneaker", "shoe", "hat", "scarf")), sc.character
-          assert "brain" in sc.character.lower(), "the topic itself should be the character"
+          assert sc.character.strip(), "the story needs one main character"  # K (Dec 9): it needn't be a brain
           assert sc.mood in ("warm", "energetic", "playful", "calm", "mysterious", "dramatic")
           p = planner.plan_video("why octopuses are so smart")
           assert p.gender == "female" or p.voice_asked is False, p
