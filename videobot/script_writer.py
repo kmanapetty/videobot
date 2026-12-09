@@ -68,13 +68,19 @@ Story rules:
   people stop scrolling. Put that sentence in "hook" too.
 - Then a story arc: the character faces a problem or a mystery, things escalate with concrete, surprising
   details (real numbers, vivid comparisons), there is a twist or "aha" moment, and a satisfying payoff.
+- If the title asks a question ("why...", "how..."), ANSWER IT plainly by the middle of the video, naming the
+  real thing (for example "your hippocampus, the brain's memory maker, isn't finished until about age 3"),
+  so the viewer learns the real answer, not only a metaphor for it.
+- Every scene adds something new: no two scenes with the same idea or the same image.
 - Speak like a great storyteller talking to one friend: present tense, short punchy sentences, emotion,
   no filler ("In this video", "Did you know" only if it truly hooks), no lists.
 - It is read aloud by a computer voice, and punctuation is how it shows excitement: use "!" on surprising
   lines, "?" on real questions, and a dash or "..." for a short pause right before a reveal. Mix very short
   lines with normal ones. Never sound like a textbook.
-- No stock phrases that make every video sound the same ("Wait.", "Here's the crazy part", "Did you know",
-  "Let that sink in"): find fresh words that fit this topic.
+- No stock phrases that make every video sound the same ("Wait.", "Here's the crazy part", "Here's the
+  twist", "Did you know", "Let that sink in"): find fresh words that fit this topic.
+- Words that fit every viewer's life: "your family" or "the people who cared for you", not "your mum and
+  dad"; don't assume anyone's family, home or body.
 - No stereotypes. Don't build the video on a stereotype about gender, race, religion, caste, region,
   nationality, age, body or disability, and don't repeat one as the hook or a line, even to debunk it
   (no "boys do X, girls do Y", no pink for girls and blue for boys). If the topic is a myth about a group,
@@ -92,7 +98,8 @@ Story rules:
 - The LAST scene warmly invites viewers to subscribe for more videos on this same topic, naming it in the
   narration language (for example "Subscribe for more brain facts like this!" or "Hit subscribe for more
   Scout and Guide stories!"). Friendly and short, never pushy or begging, and word it freshly each time.
-  A comment question may come just before it.
+  Only ONE call to action in the whole video: that subscribe line (no separate "comment below" scene),
+  unless the creator asked for more.
 - Language of the title, hook and narration: {script_lang}. Simple words, no emojis, no hashtags,
   no stage directions, no speaker labels.
 
