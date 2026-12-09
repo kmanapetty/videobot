@@ -93,7 +93,7 @@ def test_first_user_owns_bot_and_video_is_sent(bot, monkeypatch, tmp_path):
     fake_pipe.make_video = lambda *a, **k: video
     fake_pipe.reuse_key = lambda style, visual: f"{style}|{visual}"
     fake_images = types.ModuleType("videobot.images")
-    fake_images.default_provider = lambda: "Placeholder (fast test)"
+    fake_images.default_provider = lambda style="": "Placeholder (fast test)"
     fake_images.PictureError = type("PictureError", (RuntimeError,), {})
     monkeypatch.setitem(sys.modules, "videobot.script_writer", fake_script)
     monkeypatch.setitem(sys.modules, "videobot.pipeline", fake_pipe)

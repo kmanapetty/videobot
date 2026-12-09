@@ -133,3 +133,25 @@ def test_drawing_the_character_yourself_is_redrawn(fake):
     assert "#hero-walk" in out and "instead of drawing them yourself" in fake["prompts"][-1]
     assert svg_art.shows_character("Agnes Baden-Powell smiling", "Agnes Baden-Powell, a 51-year-old woman")
     assert not svg_art.shows_character("Thousands of Scouts at the rally", "Agnes Baden-Powell, a woman")
+
+
+def test_anime_uses_the_image_model_and_redraws_broken_pictures(monkeypatch):
+    from PIL import Image
+    from videobot import images
+    monkeypatch.setattr(config, "CLOUDFLARE_ACCOUNT_ID", "a")
+    monkeypatch.setattr(config, "CLOUDFLARE_API_TOKEN", "t")
+    monkeypatch.setattr(images, "CF_OUT", [False])
+    monkeypatch.setattr(images, "cloudflare_has_pictures", lambda: True)
+    assert images.default_provider("Anime-like") == images.CLOUDFLARE
+    monkeypatch.setattr(images, "cloudflare_has_pictures", lambda: False)  # used up: Claude draws the video
+    monkeypatch.setattr(svg_art, "available", lambda: True)
+    assert images.default_provider("Anime-like") != images.CLOUDFLARE
+    monkeypatch.setattr(config, "PICTURE_CHECK", True)
+    monkeypatch.setattr(config, "PICTURE_TRIES", 3)
+    prompts = []
+    monkeypatch.setattr(images, "_cloudflare", lambda p, seed: prompts.append((p, seed)) or Image.new("RGB", (4, 4)))
+    verdicts = [picture_check.Verdict(problems=["her right hand has six fingers"], score=5),
+                picture_check.Verdict(problems=[], score=8)]
+    monkeypatch.setattr(picture_check, "check", lambda *a, **k: verdicts.pop(0))
+    images._checked_cloudflare("Agnes waves", "Anime-like", 7, "Agnes waves")
+    assert len(prompts) == 2 and prompts[1][1] != prompts[0][1] and "six fingers" in prompts[1][0]

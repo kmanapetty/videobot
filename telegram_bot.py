@@ -874,7 +874,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     # The voice's speed and pitch (and, for English, which voice) follow the script's mood.
     req.voice, rate, pitch = delivery(getattr(script, "mood", ""), req.voice, req.voice_fixed)
     print(f"Voice: {req.voice}, mood {getattr(script, 'mood', '?')}, speed {rate}, pitch {pitch}")
-    video = make_video(rows, script.title, req.style, req.voice, default_provider(),
+    video = make_video(rows, script.title, req.style, req.voice, default_provider(req.style),
                        "720p (faster)", speed=rate, pitch=pitch, log=print, strict=True, reuse=reuse,
                        used=used, mood=getattr(script, "mood", "") or "energetic")
     if video.stat().st_size > MAX_UPLOAD_BYTES:

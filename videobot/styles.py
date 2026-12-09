@@ -6,7 +6,9 @@ STYLES = {
         "colors": ((255, 183, 77), (229, 57, 53)),
     },
     "Anime-like": {
-        "prompt": "anime-inspired illustration, cel shading, expressive characters, dramatic lighting, detailed painted background",
+        "prompt": ("high quality anime key visual, like a frame from a modern anime film, clean line art, cel "
+                   "shading, expressive natural faces, correct anatomy with complete hands and arms, soft "
+                   "dramatic lighting, detailed painted background, modest period-accurate clothing"),
         "colors": ((94, 53, 177), (236, 64, 122)),
     },
     "Minimal": {
