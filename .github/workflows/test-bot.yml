@@ -36,6 +36,10 @@ jobs:
           path: ~/.u2net
           key: rembg-isnet-general-use
       - name: Offline checks
+        env:  # offline: no real services, so the result doesn't depend on today's free allowances
+          CLOUDFLARE_ACCOUNT_ID: ""
+          CLOUDFLARE_API_TOKEN: ""
+          GEMINI_API_KEY: ""
         run: python -m pytest -q tests
       - name: Make a test video (Hindi voice, plain backgrounds, moving layers)
         run: |
