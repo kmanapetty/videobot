@@ -99,7 +99,7 @@ def test_first_user_owns_bot_and_video_is_sent(bot, monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "videobot.pipeline", fake_pipe)
     monkeypatch.setitem(sys.modules, "videobot.images", fake_images)
 
-    monkeypatch.setattr(bot, "add_part", lambda script, channel: script)
+    monkeypatch.setattr(bot, "add_part", lambda script, channel, wishes="": script)
     fake = FakeTelegram([msg(111, "/start", 1), msg(111, "Why cats purr", 2), msg(222, "hi there", 3)])
     monkeypatch.setattr(bot, "tg", fake)
     import time
@@ -295,6 +295,13 @@ def test_make_changes_keeps_unchanged_pictures(bot, monkeypatch, tmp_path):
     assert pipeline.reuse_key("Cartoon", "a cat sleeps") in calls[1]["reuse"]
     assert calls[1]["voice"] != calls[0]["voice"] and calls[1]["voice"].endswith("male")
     assert any("Kept 1 of 2 pictures" in t for _, t in fake.sent)
+
+    # A change to the words keeps the voice it had (the Girl Guides fix switched Ava to Emma).
+    monkeypatch.setattr(editor, "edit_video", lambda current, request: editor.EditedVideo(
+        script=Script.model_validate(current["script"]), language="English", gender="male", style="Cartoon",
+        seconds=45, summary="Changed the part number.", other_voice=False))
+    bot.handle_edit(111, vid, "it's part 5")
+    assert len(calls) == 3 and calls[2]["voice"] == calls[0]["voice"]  # the edited video's own voice
 
     # Replying straight to the video works too, and Download sends the file.
     assert bot.video_id_of(video_msg) == vid
@@ -512,7 +519,7 @@ def test_try_again_redoes_the_last_request_not_the_last_video(bot, monkeypatch):
     monkeypatch.setattr(bot, "make_and_send", fail_then_work)
     from videobot import script_writer
     monkeypatch.setattr(script_writer, "write_script", lambda *a, **k: types.SimpleNamespace(title="t"))
-    monkeypatch.setattr(bot, "add_part", lambda script, channel: script)
+    monkeypatch.setattr(bot, "add_part", lambda script, channel, wishes="": script)
     edits = []
     monkeypatch.setattr(bot, "handle_edit", lambda *a, **k: edits.append(a))
     bot.handle(111, "more videos like your brain is deleting this video")
@@ -609,3 +616,24 @@ def test_a_failed_video_is_not_still_being_made(bot, monkeypatch):
     monkeypatch.setenv("GITHUB_RUN_ID", "200")  # the next message, handled by another run
     assert not bot.being_made(bot.last_request())
     assert "did NOT finish" in bot.last_request_text()
+
+
+def test_part_numbers_follow_the_creator(bot, monkeypatch):
+    """K: "its part 5, follow my instructions; the scout channel has an extra video so it's always x-1"."""
+    from videobot import youtube
+    from videobot.script_writer import Scene, Script
+    monkeypatch.setattr(youtube, "configured", lambda: True)
+    monkeypatch.setattr(youtube, "video_count", lambda refresh: 5)  # 4 parts + 1 extra video
+    youtube.save_refresh_token(bot.yt_token_file("scout"), "r", bot.TOKEN)
+
+    def script(first="A group of girls marched in!"):
+        return Script(title="How the Girl Guides began", hook=first,
+                      scenes=[Scene(narration=first, visual="v"), Scene(narration="Subscribe!", visual="w")])
+
+    assert bot.add_part(script(), "scout").title.endswith("| Part 5")  # count 5 - the extra one + 1
+    s = bot.add_part(script("Welcome back to part 5 of Scout Guide history. A group of girls marched in!"),
+                     "scout", 'This is part 5 of a series. Open with "Welcome back to part 5".')
+    assert s.scenes[0].narration.startswith("Welcome back to part 5")  # not "Part 5!" twice
+    assert s.title == "How the Girl Guides began | Part 5"
+    bot.remember_video("v1", bot.Request(topic="Girl Guides 1910"), "How the Girl Guides began | Part 5")
+    assert bot.next_part("scout") == 6  # follows the newest video's number

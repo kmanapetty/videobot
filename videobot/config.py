@@ -50,6 +50,10 @@ MUSIC = get("VIDEOBOT_MUSIC", "1") not in ("0", "false", "no", "off")
 MOTION = get("VIDEOBOT_MOTION", "classic").strip().lower()
 # The free Pollinations pictures are much worse than Cloudflare's, so the bot doesn't use them unless this is "1".
 # Claude draws the pictures as cartoon vector art, using your Claude subscription (no daily limit).
+# Every picture is checked (Gemini's free tier, else Claude Haiku) and redrawn if arms, legs or faces are broken.
+PICTURE_CHECK = get("VIDEOBOT_PICTURE_CHECK", "1") not in ("0", "false", "no", "off")
+PICTURE_TRIES = int(get("VIDEOBOT_PICTURE_TRIES", "3"))  # drawings per scene at most (the best one is kept)
+PICTURE_MIN_SCORE = int(get("VIDEOBOT_PICTURE_MIN_SCORE", "7"))
 CLAUDE_PICTURES = get("VIDEOBOT_CLAUDE_PICTURES", "1") not in ("0", "false", "no", "off")
 CLAUDE_PICTURE_THREADS = int(get("VIDEOBOT_CLAUDE_PICTURE_THREADS", "4"))
 BACKUP_PICTURES = get("VIDEOBOT_BACKUP_PICTURES", "0") in ("1", "true", "yes", "on")

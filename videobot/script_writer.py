@@ -96,8 +96,8 @@ Story rules:
   no stage directions, no speaker labels.
 
 Picture rules ("visual", ALWAYS in English, one sentence):
-- Start each visual with what happens and where (the action and the setting), then the main character with
-  the SAME short look each time, DOING one specific thing (running, gasping, pointing, climbing, holding
+- Start each visual with what happens and where (the action and the setting), then (when they are in the
+  scene) the main character with the SAME short look each time, DOING one specific thing (running, gasping, pointing, climbing, holding
   something) with a clear emotion. Keep it to one simple idea a picture can show; no small details.
 - Change the place and camera shot from scene to scene (close-up, wide shot, low angle, from above) so the
   video feels like a moving story.
@@ -113,6 +113,8 @@ Picture rules ("visual", ALWAYS in English, one sentence):
   bedrooms, offices and living rooms unless the fact is really about that place, and never repeat one
   gimmick in every scene (like the character on a sticky note, a poster or a screen each time).
 - HISTORY topics (a true story from the past): show the real places, people and events instead of metaphors.
+  The main character appears only in scenes where they really were; scenes of other people or events
+  (a rally they didn't attend, someone else's office) don't mention or show them.
 - The art style will be "{style}", so do not describe a different art style. No text, letters or logos.
 - Show the topic itself. If the story is set in the past, name the era and place in EVERY visual (for example
   "a 1900s Edwardian London street with horse carriages and people in long coats"), so nothing looks modern.

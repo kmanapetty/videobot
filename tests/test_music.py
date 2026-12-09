@@ -43,7 +43,7 @@ def test_claude_switches_model_when_one_hits_its_limit(monkeypatch):
     claude_cli._SKIP.clear()
     tried = []
 
-    def once(prompt, model, timeout, name):
+    def once(prompt, model, timeout, name, read_dir=""):
         tried.append(name)
         if name == "big":
             raise claude_cli.ClaudeError("Claude didn't return an answer: Claude AI usage limit reached")
@@ -54,7 +54,7 @@ def test_claude_switches_model_when_one_hits_its_limit(monkeypatch):
     assert claude_cli.ask("hi", A).x == 1 and tried[-1] == "mid"  # the full model is skipped for the rest of the run
     claude_cli._SKIP.clear()
 
-    def broken(prompt, model, timeout, name):
+    def broken(prompt, model, timeout, name, read_dir=""):
         tried.append(name)
         raise claude_cli.ClaudeError("Claude took too long to answer.")
 

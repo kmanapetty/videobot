@@ -221,7 +221,13 @@ jobs:
         run: |
           python - <<'PY'
           from videobot import planner, script_writer as sw
-          s = sw.cloudflare_ask(sw._prompt("Why cats purr", 40, 8, "English", "Minimal"))
+          try:
+              s = sw.cloudflare_ask(sw._prompt("Why cats purr", 40, 8, "English", "Minimal"))
+          except sw.ScriptError as e:
+              if "daily free allocation" not in str(e):
+                  raise
+              print("::warning::Cloudflare's free allowance for today is used up; backup writer check skipped.")
+              raise SystemExit(0)
           print("Title:", s.title, "| character:", s.character)
           for i, sc in enumerate(s.scenes, 1):
               print(i, sc.narration, "||", sc.visual)

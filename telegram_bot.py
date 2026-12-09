@@ -54,8 +54,18 @@ def yt_token_file(channel: str) -> Path:
 PARTS_FILE = STATE_DIR / "parts.json"  # the last part number used on each channel
 
 
+# The Scout channel has one extra video that isn't part of the series, so its count is one too high (K, Dec 9).
+PART_OFFSET = {"scout": -1}
+PART_RE = re.compile(r"\|\s*Part\s+(\d+)\s*$", re.I)
+
+
 def next_part(channel: str) -> int:
-    """The next part number for this channel. The first time, it follows the channel's published videos."""
+    """The next part number for this channel: one more than the newest video's part (so a part number the
+    creator corrected is followed), else the saved count, else the channel's published videos."""
+    for h in history():
+        m = PART_RE.search(h.get("title", ""))
+        if m and channel_for(h.get("topic", ""), h.get("title", "")) == channel:
+            return int(m.group(1)) + 1
     try:
         parts = json.loads(PARTS_FILE.read_text())
     except Exception:
@@ -65,7 +75,7 @@ def next_part(channel: str) -> int:
     from videobot import youtube
     try:
         refresh = youtube.load_refresh_token(yt_token_file(channel), TOKEN) if youtube.configured() else None
-        return youtube.video_count(refresh) + 1 if refresh else 1
+        return max(1, youtube.video_count(refresh) + 1 + PART_OFFSET.get(channel, 0)) if refresh else 1
     except Exception as e:
         print(f"Could not count the {channel} channel's videos: {e}")
         return 1
@@ -82,15 +92,22 @@ def set_part(channel: str, number: int) -> None:
     persist()
 
 
-def add_part(script, channel: str):
-    """Starts the video with its part number on its channel ("Part 12!") and adds it to the title."""
+def add_part(script, channel: str, wishes: str = ""):
+    """Starts the video with its part number on its channel ("Part 12!") and adds it to the title.
+    A part number the creator gave ("this is part 5") wins over the bot's own count, and the number is never
+    said twice (for example after "Welcome back to part 5")."""
     from videobot.script_writer import Scene
 
-    n = next_part(channel)
+    m = re.search(r"\bpart\s*(\d+)\b", wishes or "", re.I)
+    n = int(m.group(1)) if m else next_part(channel)
+    said = re.compile(rf"\bpart\s*{n}\b", re.I)
     first = script.scenes[0]
-    script.scenes[0] = Scene(narration=f"Part {n}! {first.narration}", visual=first.visual)
-    script.hook = f"Part {n}! {script.hook}"
-    script.title = f"{script.title[:88]} | Part {n}"
+    if not said.search(first.narration):
+        script.scenes[0] = Scene(narration=f"Part {n}! {first.narration}", visual=first.visual)
+    if not said.search(script.hook):
+        script.hook = f"Part {n}! {script.hook}"
+    title = PART_RE.sub("", script.title).strip()
+    script.title = f"{title[:88]} | Part {n}"
     set_part(channel, n)
     print(f"{CHANNELS.get(channel, channel)} channel: part {n}")
     return script
@@ -466,7 +483,7 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
                               req.instructions)
         from videobot.script_writer import LAST_WRITER
         print(f"Script written by {LAST_WRITER[0]}: {script.title}")
-        script = add_part(script, channel_for(req.topic, req.instructions, script.title))
+        script = add_part(script, channel_for(req.topic, req.instructions, script.title), req.instructions)
         make_and_send(chat_id, req, script, post=req.post)
 
     run_job(chat_id, job, later={"kind": "video", "text": text})
@@ -705,7 +722,7 @@ def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str
     n_scenes = max(6, min(14, round(req.seconds / 4.5)))
     script = write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style,
                           req.instructions)
-    script = add_part(script, channel_for(idea, req.topic))
+    script = add_part(script, channel_for(idea, req.topic), req.instructions)
     sent = make_and_send(chat_id, req, script, intro=f"🗓 Your scheduled video for {sch.pretty(key)}.")
     if not sent:
         raise RuntimeError("the video was too big to send")
@@ -925,7 +942,10 @@ def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> 
             current["creator_wishes"] = data["instructions"]
         edited = edit_video(current, request)
         print(f"Changes made by {LAST_EDITOR[0]}: {edited.summary}")
-        new_voice = pick_voice(edited.language, edited.gender, avoid=voice if edited.other_voice else None)
+        if edited.other_voice or (edited.language, edited.gender) != (current["language"], current["gender"]):
+            new_voice = pick_voice(edited.language, edited.gender, avoid=voice if edited.other_voice else None)
+        else:
+            new_voice = voice  # a change to the words or pictures keeps the same voice (Scout videos stay Ava)
         req = Request(topic=data.get("topic", script.title), voice=new_voice, voice_fixed=True,
                       style=edited.style, seconds=edited.seconds, instructions=data.get("instructions", ""))
         reuse = {key: Path(path) for (key, _), path in zip(data.get("pictures", []), data["image_paths"])}
