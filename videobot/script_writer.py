@@ -142,7 +142,7 @@ never name other apps such as TikTok, Instagram or Reels).
 def _claude(prompt: str) -> Script:
     from .claude_cli import ask
 
-    script = ask(prompt, Script)
+    script = ask(prompt, Script, timeout=420, best=True)
     if not script.scenes:
         raise ScriptError("Claude returned no scenes.")
     return script

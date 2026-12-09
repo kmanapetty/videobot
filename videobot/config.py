@@ -27,6 +27,9 @@ CLAUDE_FALLBACK_MODELS = [m.strip() for m in get("CLAUDE_FALLBACK_MODELS", "clau
                           if m.strip()]
 # Small jobs (understanding your messages) use the smallest model, the lightest on your plan.
 CLAUDE_LIGHT_MODEL = get("CLAUDE_LIGHT_MODEL", "claude-haiku-5-5")
+# Scripts are one request per video but decide most of its quality, so they use the strongest model
+# (Sonnet wrote thin scripts, Dec 9). Drawings, the many requests, stay on CLAUDE_MODEL.
+CLAUDE_SCRIPT_MODEL = get("CLAUDE_SCRIPT_MODEL", "claude-opus-5-5")
 GEMINI_API_KEY = get("GEMINI_API_KEY") or get("GOOGLE_API_KEY")
 GEMINI_MODEL = get("GEMINI_MODEL", "gemini-3.8-flash")
 GEMINI_FALLBACK_MODEL = get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")

@@ -29,8 +29,8 @@ _SKIP: set[str] = set()
 LAST_MODEL = [""]
 
 
-def models(light: bool = False) -> list[str]:
-    first = [config.CLAUDE_LIGHT_MODEL] if light else []
+def models(light: bool = False, best: bool = False) -> list[str]:
+    first = [config.CLAUDE_LIGHT_MODEL] if light else [config.CLAUDE_SCRIPT_MODEL] if best else []
     out = []
     for m in [*first, config.CLAUDE_MODEL, *config.CLAUDE_FALLBACK_MODELS]:
         if m and m not in out and m not in _SKIP:
@@ -43,15 +43,16 @@ def available() -> bool:
 
 
 def ask(prompt: str, model: type[BaseModel], timeout: int = 300, light: bool = False,
-        read_dir: str = "") -> BaseModel:
+        read_dir: str = "", best: bool = False) -> BaseModel:
     """Sends the prompt and returns Claude's answer as an instance of `model`.
 
     If the model has hit its usage limit, the next Claude model is tried (Sonnet, then Haiku).
     light=True starts with the smallest model, for quick jobs like understanding a message.
-    read_dir lets Claude open files in that folder (for example a picture to check)."""
+    read_dir lets Claude open files in that folder (for example a picture to check).
+    best=True starts with the strongest model (CLAUDE_SCRIPT_MODEL), for writing scripts."""
     if not available():
         raise ClaudeError("Claude Code or CLAUDE_CODE_OAUTH_TOKEN is not set up.")
-    tried = models(light)
+    tried = models(light, best)
     for i, name in enumerate(tried):
         try:
             out = _ask_once(prompt, model, timeout, name, read_dir)

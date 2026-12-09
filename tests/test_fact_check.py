@@ -183,3 +183,12 @@ def test_unchecked_claims_are_looked_up_by_their_own_words(free, monkeypatch):
     assert looked[0][0] == "brain uses fifth body energy"  # a claim with no searches uses its own words
     assert looked[1] == ["brain uses fifth body energy", "Glucose brain main fuel"]
     assert "=== Wikipedia: Brain ===" in prompts[1]  # judged again with the new page
+
+
+def test_scripts_use_the_strongest_model_first(monkeypatch):
+    monkeypatch.setattr(config, "CLAUDE_SCRIPT_MODEL", "opus")
+    monkeypatch.setattr(config, "CLAUDE_MODEL", "sonnet")
+    monkeypatch.setattr(config, "CLAUDE_FALLBACK_MODELS", ["haiku"])
+    claude_cli._SKIP.clear()
+    assert claude_cli.models(best=True) == ["opus", "sonnet", "haiku"]
+    assert claude_cli.models() == ["sonnet", "haiku"]  # drawings stay on Sonnet
