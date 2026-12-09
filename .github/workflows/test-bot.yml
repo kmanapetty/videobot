@@ -118,6 +118,26 @@ jobs:
       - name: Install Claude Code
         if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
         run: npm install -g @anthropic-ai/claude-code
+      - name: The picture check rejects broken drawings (real frames K rejected)
+        if: env.GEMINI_API_KEY != '' || env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: |
+          python - <<'PY'
+          from PIL import Image
+          from videobot import picture_check
+          cases = {
+              "tests/fixtures/broken-baby.jpg": "Low angle shot of a cute chubby baby laughing and reaching up "
+                                                "toward two loving adults' hands in a sunny bubble-filled park.",
+              "tests/fixtures/agnes-in-campfire.jpg": "A 1910s English woodland campsite at sunset, Agnes "
+                  "Baden-Powell waving warmly to the camera beside smiling Guides in dark blue uniforms.",
+          }
+          for path, visual in cases.items():
+              v = picture_check.check(Image.open(path), visual, "Anime-like")
+              print(path, "->", v)
+              assert v is not None, "no picture checker could run"
+              assert not picture_check.good(v), f"{path} should be rejected"
+          print("Broken drawings are rejected: OK")
+          PY
+
       - name: Fact video sample (metaphors and bright colours, drawn by Claude)
         if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
         env:

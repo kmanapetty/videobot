@@ -205,6 +205,13 @@ Rules:
         return h
 
 
+def shows_character(visual: str, character: str) -> bool:
+    """Whether the scene's description includes the main character (by the first words of their look)."""
+    name = re.sub(r"^(a|an|the)\s+", "", character.split(",")[0].strip().lower())
+    words = name.split()[:3]
+    return bool(words) and " ".join(words) in visual.lower()
+
+
 def _describe(v) -> str:
     if v is None:
         return "not checked (no checker free right now)"
@@ -244,7 +251,8 @@ Art style: {_style(style)}.{_context()}
         m = re.search(r"<svg\b[^>]*>", svg)
         if not m:
             continue
-        if hero_svg and "#hero" in svg:
+        placed = "#hero-" in svg
+        if hero_svg and placed:
             svg = svg[:m.end()] + "<defs>" + hero_svg + "</defs>" + svg[m.end():]
         try:
             img = render(svg)
@@ -253,7 +261,13 @@ Art style: {_style(style)}.{_context()}
             continue
         if not config.PICTURE_CHECK:
             return img
-        verdict = picture_check.check(img, visual, style)
+        if hero_svg and not placed and shows_character(visual, character):
+            # It drew its own (different, often broken) version of the main character instead of the real one.
+            verdict = picture_check.Verdict(score=1, problems=[
+                "the main character is in this scene, so place them with <use href=\"#hero-POSE\" .../> "
+                "instead of drawing them yourself"])
+        else:
+            verdict = picture_check.check(img, visual, style)
         print(f"Scene drawing {attempt + 1} ({visual[:50]}...): " + _describe(verdict))
         tries.append((img, verdict))
         if picture_check.good(verdict):

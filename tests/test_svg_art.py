@@ -116,3 +116,20 @@ def test_picture_check_uses_gemini_then_claude(monkeypatch):
     monkeypatch.setattr(claude_cli, "available", lambda: True)
     v = picture_check.check(Image.new("RGB", (576, 1024)), "a girl", "Anime-like")
     assert used == ["gemini", "claude"] and v.problems == ["arm detached"] and not picture_check.good(v)
+
+
+def test_drawing_the_character_yourself_is_redrawn(fake):
+    """The baby video: the drawer drew its own, different baby (arms out of its head) instead of the real one."""
+    own = NO_HERO.replace("</svg>", "<circle r='50'/></svg>")
+    scenes = iter([own, SCENE])
+    real = svg_art._ask
+    svg_art._ask = lambda p, m: (fake["prompts"].append(p) or m(svg=next(scenes)) if m is svg_art.SceneArt
+                                 else real(p, m))
+    try:
+        out = svg_art.scene("Low angle shot of a cute chubby baby laughing", "a cute chubby baby with brown eyes",
+                            "Minimal")
+    finally:
+        svg_art._ask = real
+    assert "#hero-walk" in out and "instead of drawing them yourself" in fake["prompts"][-1]
+    assert svg_art.shows_character("Agnes Baden-Powell smiling", "Agnes Baden-Powell, a 51-year-old woman")
+    assert not svg_art.shows_character("Thousands of Scouts at the rally", "Agnes Baden-Powell, a woman")

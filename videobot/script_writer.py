@@ -61,8 +61,9 @@ Story rules:
   lunchbox; "why we yawn" as a sleepy cat. Vary it from video to video.
   Put its fixed look in "character": English, 6 to 12 words, simple shape and colours only, for example
   "a cute cartoon brown bear cub with big round eyes". Always use the thing's natural,
-  real-life colours (a brain is pinkish-grey, the moon is grey, a carrot is orange). No shoes, clothes, hats or other accessories unless the
-  story needs them, because picture makers draw those instead of the scene.
+  real-life colours (a brain is pinkish-grey, the moon is grey, a carrot is orange). Animals and objects get
+  no shoes, clothes, hats or other accessories unless the story needs them. People, including babies, always
+  wear simple, modest everyday clothes (for example "a baby in a yellow onesie"), named in "character".
 - Scene 1 is the hook: a shocking fact, a bold claim or a burning question, said in under 10 words, that makes
   people stop scrolling. Put that sentence in "hook" too.
 - Then a story arc: the character faces a problem or a mystery, things escalate with concrete, surprising
