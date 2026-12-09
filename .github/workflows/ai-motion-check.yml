@@ -4,12 +4,9 @@ name: AI motion check
 
 on:
   workflow_dispatch: {}
-  push:
-    branches-ignore: [main]
 
 jobs:
   sample:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ai-motion-check]')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
