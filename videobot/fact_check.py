@@ -2,13 +2,14 @@
 
 1. Gemini (free tier) lists the script's claims and what to look up for each.
 2. Wikipedia (free, no key) provides the evidence.
-3. Gemini compares each claim with the evidence and fixes what is false, disputed, misleading or unverified.
+3. Gemini (or Cloudflare's free model when Gemini is busy) compares each claim with the evidence and fixes what is false, disputed, misleading or unverified.
 
 No video is made without this check: if it can't run, ScriptError stops the video.
 """
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import Literal
 
@@ -16,7 +17,7 @@ import requests
 from pydantic import BaseModel, Field
 
 from . import config
-from .script_writer import Scene, Script, ScriptError, _reference, gemini_ask
+from .script_writer import Scene, Script, ScriptError, _reference, cloudflare_ask, gemini_ask
 
 WIKI = "https://en.wikipedia.org/w/api.php"
 HEADERS = {"User-Agent": "videobot-factcheck/1.0 (YouTube Shorts script checker)"}
@@ -73,39 +74,50 @@ def _ask(prompt: str, schema):
             return gemini_ask(prompt, schema, temperature=0.2)
         except ScriptError as e:
             last = e
+        try:  # Gemini is busy: try Cloudflare's free model before waiting
+            return cloudflare_ask(prompt, schema, temperature=0.2)
+        except ScriptError as e:
+            print(f"Cloudflare fact check failed too: {str(e)[:150]}")
     raise last
 
 
 def _wiki(params: dict) -> dict:
-    """One polite Wikipedia request: spaced out, and waits and retries when Wikipedia says "too many requests"."""
+    """One polite Wikipedia request: spaced out, and waits and retries when Wikipedia is busy."""
     for wait in (5, 15, 30, 60, None):
         time.sleep(1)
-        r = requests.get(WIKI, params={**params, "format": "json", "maxlag": 5}, headers=HEADERS, timeout=20)
-        if r.status_code not in (429, 503) or wait is None:
+        r = requests.get(WIKI, params={**params, "format": "json"}, headers=HEADERS, timeout=20)
+        busy = r.status_code in (429, 503)
+        if not busy:
             r.raise_for_status()
-            return r.json()
+            data = r.json()
+            if "error" not in data:
+                return data
+            busy = True  # an API error (for example "too busy"): wait and try again
+        if wait is None:
+            raise ScriptError(f"Wikipedia is busy right now ({r.status_code})")
         retry = r.headers.get("Retry-After", "")
         time.sleep(min(120, int(retry)) if retry.isdigit() else wait)
     return {}
 
 
 def wikipedia(searches: list[str]) -> dict[str, str]:
-    """Plain text of the best Wikipedia pages for these searches: {title: text}."""
-    titles: list[str] = []
-    for q in searches:
-        data = _wiki({"action": "query", "list": "search", "srsearch": q, "srlimit": 2})
-        for hit in data.get("query", {}).get("search", []):
-            if hit["title"] not in titles:
-                titles.append(hit["title"])
-        if len(titles) >= MAX_PAGES:
-            break
+    """Plain text of the best Wikipedia page for each search: {title: text}. One request per search."""
     pages: dict[str, str] = {}
-    for t in titles[:MAX_PAGES]:
-        data = _wiki({"action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1, "titles": t})
+    for q in searches:
+        data = _wiki({"action": "query", "generator": "search", "gsrsearch": q, "gsrlimit": 1,
+                      "prop": "extracts", "explaintext": 1, "redirects": 1})
+        if not data.get("query"):  # nothing found: try again with plain words only
+            plain = " ".join(re.sub(r"[^\w\s-]", " ", q).split()[:5])
+            if plain and plain != q:
+                data = _wiki({"action": "query", "generator": "search", "gsrsearch": plain, "gsrlimit": 1,
+                              "prop": "extracts", "explaintext": 1, "redirects": 1})
+        print(f"Wikipedia search {q!r}: {[p.get('title') for p in data.get('query', {}).get('pages', {}).values()]}")
         for page in data.get("query", {}).get("pages", {}).values():
             text = (page.get("extract") or "").strip()
-            if text:
-                pages[page.get("title", t)] = text[:PAGE_CHARS]
+            if text and page.get("title") not in pages:
+                pages[page["title"]] = text[:PAGE_CHARS]
+        if len(pages) >= MAX_PAGES:
+            break
     return pages
 
 
@@ -113,8 +125,8 @@ def fact_check(script: Script, topic: str, instructions: str = "", language: str
     LAST_FACT_CHECK.clear()
     if not script.scenes:
         raise ScriptError("The script has no scenes.")
-    if not config.GEMINI_API_KEY:
-        raise ScriptError("I couldn't fact-check the script (GEMINI_API_KEY isn't set up), so I didn't make the video.")
+    if not (config.GEMINI_API_KEY or (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN)):
+        raise ScriptError("I couldn't fact-check the script (no free checker is set up), so I didn't make the video.")
     try:
         found = _ask(f"""List every factual claim this YouTube Shorts script makes OR IMPLIES: names, dates,
 places, numbers, who did what, how a story ended, and words like "crashed", "secretly", "first", "only",
@@ -122,7 +134,8 @@ places, numbers, who did what, how a story ended, and words like "crashed", "sec
 Topic: {topic}
 
 {_script_json(script)}""", Lookups)
-        searches = list(dict.fromkeys(q for c in found.claims for q in c.searches[:2]))[:12]
+        searches = list(dict.fromkeys(q.strip() for c in found.claims for q in c.searches[:2] if q.strip()))
+        searches = (searches[:MAX_PAGES - 1] + [topic]) if topic.strip() else searches[:MAX_PAGES]
         pages = wikipedia(searches)
         if not pages:
             raise ScriptError("Wikipedia found nothing to check the script against")

@@ -114,6 +114,14 @@ def _clean(plan: Plan, text: str) -> Plan:
     return plan
 
 
+def _backup_fix(plan: Plan, text: str) -> Plan:
+    """The free backup model sometimes calls a plain topic "chat" and just asks whether to make it.
+    Then show the "Yes, make it" button instead, so one tap starts the video."""
+    if plan.intent == "chat" and "video" in plan.reply.lower() and len(text.split()) >= 3:
+        plan.intent = "unclear"
+    return plan
+
+
 def plan_video(text: str, history: str = "", last: str = "") -> Plan:
     """Uses Claude or Gemini to choose good settings. Falls back to simple rules."""
     from .claude_cli import ask, available
@@ -123,25 +131,13 @@ def plan_video(text: str, history: str = "", last: str = "") -> Plan:
 
     if available():
         try:
-            return _clean(ask(_prompt(text, history, last), Plan, timeout=180), text)
+            return _clean(ask(_prompt(text, history, last), Plan, timeout=180, light=True), text)
         except Exception as e:
             print(f"Planner with Claude failed: {e}")
-    if not config.GEMINI_API_KEY:
-        return fallback_plan(text)
-    try:
-        from google import genai
-        from google.genai import types
-
-        client = genai.Client(api_key=config.GEMINI_API_KEY)
-        cfg = types.GenerateContentConfig(response_mime_type="application/json", response_schema=Plan,
-                                          temperature=0.2)
-        for model in dict.fromkeys([config.GEMINI_FALLBACK_MODEL, config.GEMINI_MODEL]):
-            try:
-                resp = client.models.generate_content(model=model, contents=_prompt(text, history, last), config=cfg)
-                plan = resp.parsed if isinstance(resp.parsed, Plan) else Plan(**json.loads(resp.text))
-                return _clean(plan, text)
-            except Exception as e:
-                print(f"Planner with {model} failed: {e}")
-    except Exception as e:
-        print(f"Planner unavailable: {e}")
+    from .script_writer import backup_ask, has_backup
+    if has_backup():
+        try:
+            return _backup_fix(_clean(backup_ask(_prompt(text, history, last), Plan, temperature=0.2), text), text)
+        except Exception as e:
+            print(f"Planner backup failed: {e}")
     return fallback_plan(text)

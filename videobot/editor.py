@@ -56,15 +56,16 @@ def edit_video(current: dict, request: str) -> EditedVideo:
             LAST_EDITOR[0] = "Claude"
             return _clean(out, current, request)
         except Exception as e:
-            if not config.GEMINI_API_KEY:
+            from .script_writer import has_backup
+            if not has_backup():
                 raise ScriptError(f"Claude could not make the change: {e}")
-            print(f"Claude failed ({e}); using Gemini instead.")
-    if not config.GEMINI_API_KEY:
+            print(f"Claude failed ({e}); using the free backup instead.")
+    from .script_writer import LAST_BACKUP, backup_ask, has_backup
+    if not has_backup():
         raise ScriptError("No script writer is set up, so I can't make changes.")
-    from .script_writer import gemini_ask
 
-    out = gemini_ask(prompt, EditedVideo, temperature=0.4)
-    LAST_EDITOR[0] = "Gemini"
+    out = backup_ask(prompt, EditedVideo, temperature=0.4)
+    LAST_EDITOR[0] = LAST_BACKUP[0]
     return _clean(out, current, request)
 
 
