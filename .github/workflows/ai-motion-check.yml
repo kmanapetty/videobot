@@ -1,0 +1,64 @@
+# Makes one real sample video with AI motion in the opening scene (free Hugging Face time) and saves it,
+# with stills of the moving opening, to the "video-projects" release. Run it from the Actions tab.
+name: AI motion check
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches-ignore: [main]
+
+jobs:
+  sample:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ai-motion-check]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-bot.txt
+      - run: pip install -r requirements-bot.txt
+      - run: npm install -g @anthropic-ai/claude-code
+      - name: Sample video with AI motion in the opening scene
+        run: |
+          echo "Hugging Face token set: $([ -n "$HF_TOKEN" ] && echo yes || echo no)"
+          python - <<'PY'
+          import shutil, time
+          from PIL import Image
+          import telegram_bot as bot
+          from videobot import images, ai_motion
+          from videobot.script_writer import write_script
+          from videobot.pipeline import make_video
+          from videobot.voices import delivery
+          t = time.time()
+          script = write_script("Why your brain forgets dreams so fast", 40, 7, "English", "Minimal")
+          rows = [[s.narration, bot.with_character(s.visual, script.character)] for s in script.scenes]
+          voice, rate, pitch = delivery(script.mood, "English (US) - Emma, female", False)
+          logs = []
+          out = make_video(rows, script.title, "Minimal", voice, images.CLAUDE_ART, "720p (faster)",
+                           speed=rate, pitch=pitch, strict=True, mood=script.mood,
+                           log=lambda m: (print(m, flush=True), logs.append(m)))
+          print(out, out.stat().st_size, "bytes in", int(time.time() - t), "s")
+          shutil.copy(out, "sample-ai-motion.mp4")
+          moving = any(m.startswith("AI motion: done") for m in logs)
+          print("AI MOTION USED:", moving, "| last error:", ai_motion.LAST_ERROR[0][:500])
+          from moviepy import VideoFileClip
+          clip = VideoFileClip(str(out))
+          sheet = Image.new("RGB", (288 * 5, 512), "white")
+          for k, s in enumerate([0.2, 1.0, 1.8, 2.6, 3.4]):
+              sheet.paste(Image.fromarray(clip.get_frame(s)).resize((288, 512)), (288 * k, 0))
+          sheet.save("sample-ai-motion.jpg", quality=88)
+          clip.close()
+          PY
+          gh release upload video-projects sample-ai-motion.mp4 sample-ai-motion.jpg --clobber

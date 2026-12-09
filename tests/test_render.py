@@ -62,3 +62,58 @@ def test_long_voice_is_sped_up_to_stay_under_60s(monkeypatch, tmp_path):
     assert total <= pipeline.MAX_SECONDS
     assert rates[-1] != "+0%"
     assert len(clips) >= 7  # mostly sped up, few scenes left out
+
+
+def test_ai_clip_opening_scene(tmp_path: Path):
+    """An AI clip (480x832, 16 fps like Wan 2.2) replaces scene 1's camera moves; a broken one is ignored."""
+    import imageio_ffmpeg
+    from PIL import Image
+
+    from videobot.render import SceneClip, _clip_index, render_video
+    from videobot.voice import SpokenScene, Word
+
+    ff = imageio_ffmpeg.get_ffmpeg_exe()
+    clip_path = tmp_path / "motion.mp4"
+    subprocess.run([ff, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=480x832:rate=16",
+                    "-t", "2", "-pix_fmt", "yuv420p", str(clip_path)], check=True)
+    pic = tmp_path / "pic.png"
+    Image.new("RGB", (576, 1024), (120, 180, 230)).save(pic)
+    audio = tmp_path / "a.mp3"
+    subprocess.run([ff, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono",
+                    "-t", "3", str(audio)], check=True)
+    broken = tmp_path / "broken.mp4"
+    broken.write_bytes(b"not a video")
+    scenes = [SceneClip(image=pic, spoken=SpokenScene(audio, 3.0, [Word("Hi", 0.1, 0.5)]), video=clip_path),
+              SceneClip(image=pic, spoken=SpokenScene(audio, 1.0, [Word("Bye", 0.1, 0.5)]), video=broken)]
+    out = render_video(scenes, tmp_path / "v.mp4")
+    assert out.stat().st_size > 20_000
+    # A 2s clip slowed to fill a 3s scene, then played back and forth, never runs off either end.
+    idx = [_clip_index(t / 10, 32, 16, 3.0) for t in range(0, 80)]
+    assert min(idx) == 0 and max(idx) <= 31
+    assert idx[:5] == sorted(idx[:5])
+
+
+def test_ai_motion_falls_back_quietly(monkeypatch, tmp_path):
+    from videobot import ai_motion, config
+
+    monkeypatch.setattr(config, "AI_MOTION", True)
+    monkeypatch.setattr(ai_motion, "OUT", [False])
+    calls = []
+
+    def used_up(space, *a):
+        calls.append(space)
+        raise RuntimeError("You have exceeded your free GPU quota (60s requested vs. 12s left).")
+
+    monkeypatch.setattr(ai_motion, "_call", used_up)
+    assert ai_motion.animate(tmp_path / "p.png", "a brain", "Minimal", 4, tmp_path / "o.mp4",
+                             log=lambda m: None) is None
+    assert len(calls) == 1 and ai_motion.OUT[0]  # used up: the other app isn't asked (same quota)
+    assert ai_motion.animate(tmp_path / "p.png", "a brain", "Minimal", 4, tmp_path / "o.mp4",
+                             log=lambda m: None) is None
+    assert len(calls) == 1  # and not asked again in this run
+
+    monkeypatch.setattr(ai_motion, "OUT", [False])
+    monkeypatch.setattr(ai_motion, "_call", lambda *a: (_ for _ in ()).throw(ConnectionError("down")))
+    assert ai_motion.animate(tmp_path / "p.png", "a brain", "Minimal", 4, tmp_path / "o.mp4",
+                             log=lambda m: None) is None
+    assert not ai_motion.OUT[0]

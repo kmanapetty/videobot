@@ -199,6 +199,15 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
             if clip.image2 is not None:
                 clip.cutout2 = cut_subject(clip.image2, log=log)
 
+    # Real AI motion for the opening scene (free Hugging Face time); the usual animation if it's used up.
+    if config.AI_MOTION and provider != PLACEHOLDER and len(clips) > 1:
+        from .ai_motion import animate
+
+        step(0.58, "Animating the opening scene...")
+        first = clips[0]
+        first.video = animate(first.image, scenes[keep[0]][1], style, first.spoken.duration + 0.5,
+                              run_dir / "motion_00.mp4", log=log)
+
     out = config.OUTPUT_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}_{slug(title or scenes[0][0])}.mp4"
     step(0.6, "Putting the video together...")
     render_video(

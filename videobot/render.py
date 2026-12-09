@@ -34,6 +34,7 @@ class SceneClip:
     image2: Path | None = None  # optional second camera shot, shown from `cut` seconds into the scene
     cutout2: Image.Image | None = None
     cut: float = 0.0
+    video: Path | None = None  # optional AI-animated clip of this scene (replaces the camera moves)
 
 
 def loudness(audio_path: Path, rate: int = 50) -> np.ndarray:
@@ -289,6 +290,32 @@ def transition(kind: str, old: Image.Image, new: Image.Image, p: float) -> Image
     return Image.blend(old, new, e)
 
 
+def _clip_frames(path: Path, w: int, h: int) -> tuple[list[Image.Image], float]:
+    """The frames of an AI clip, sized to the video, and the clip's frame rate."""
+    from moviepy import VideoFileClip
+
+    clip = VideoFileClip(str(path), audio=False)
+    try:
+        fps = clip.fps or 16
+        frames = [_cover(Image.fromarray(f).convert("RGB"), w, h) for f in clip.iter_frames()]
+    finally:
+        clip.close()
+    return frames, fps
+
+
+def _clip_index(since: float, n: int, fps: float, length: float) -> int:
+    """Which clip frame to show `since` seconds into a scene that lasts `length` seconds.
+    The clip is slowed a little to fill the scene; if it is still too short it plays back and forth."""
+    if n <= 1:
+        return 0
+    natural = n / fps
+    speed = max(0.6, min(1.0, natural / max(length, 0.1)))
+    k = int(since * fps * speed)
+    period = 2 * (n - 1)
+    k %= period
+    return k if k < n else period - k
+
+
 def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), progress=None,
                  mood: str | None = None) -> Path:
     from . import config
@@ -315,6 +342,13 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
     bases2 = [_cover(Image.open(sc.image2).convert("RGB"), bw, bh) if sc.image2 else None for sc in scenes]
     layers2 = [Layers(b2, sc.cutout2, "pop") if b2 is not None and sc.cutout2 is not None else None
                for b2, sc in zip(bases2, scenes)]
+    clips = [None] * len(scenes)
+    for i, sc in enumerate(scenes):
+        if sc.video is not None:
+            try:
+                clips[i] = _clip_frames(sc.video, w, h)
+            except Exception as e:  # noqa: BLE001 - a broken clip falls back to the usual animation
+                print(f"AI clip for scene {i + 1} couldn't be read ({e}); using the usual animation.")
     sparkles = Sparkles(w, h) if any(layers) else None
     louds = [loudness(sc.spoken.audio_path) if lively else np.zeros(1) for sc in scenes]
     hops = [emphasis_times(sc.spoken.words) if lively else [] for sc in scenes]
@@ -324,6 +358,9 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
     def scene_frame(i: int, t: float) -> Image.Image:
         sc = scenes[i]
         since = t - sc.start
+        if clips[i] is not None:
+            frames, fps = clips[i]
+            return frames[_clip_index(since, len(frames), fps, sc.duration)].copy()
         base, layer, motion, shot_since, length = bases[i], layers[i], sc.motion, since, sc.duration
         if bases2[i] is not None and since >= sc.cut:  # cut to the second camera angle
             base, layer = bases2[i], layers2[i]
