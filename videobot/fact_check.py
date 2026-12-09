@@ -65,19 +65,27 @@ def _script_json(script: Script) -> str:
                       ensure_ascii=False, indent=1)
 
 
-def _ask(prompt: str, schema):
-    """Gemini, with patient retries because the free tier is sometimes busy (503) for a few minutes."""
+def _ask(prompt: str, schema, check=None):
+    """Gemini, then Cloudflare's free model, with patient retries because the free tiers are sometimes busy.
+    `check(answer)` returns what is wrong with an answer (or "" if it is fine); a wrong answer is retried,
+    with the problem pointed out, on the other model."""
     last = None
+    note = ""
     for wait in (0, 20, 60, 120, 240):
         time.sleep(wait)
-        try:
-            return gemini_ask(prompt, schema, temperature=0.2)
-        except ScriptError as e:
-            last = e
-        try:  # Gemini is busy: try Cloudflare's free model before waiting
-            return cloudflare_ask(prompt, schema, temperature=0.2)
-        except ScriptError as e:
-            print(f"Cloudflare fact check failed too: {str(e)[:150]}")
+        for name, fn in (("Gemini", gemini_ask), ("Cloudflare", cloudflare_ask)):
+            try:
+                out = fn(prompt + note, schema, temperature=0.2)
+            except ScriptError as e:
+                print(f"{name} fact check failed: {str(e)[:150]}")
+                last = e
+                continue
+            problem = check(out) if check else ""
+            if not problem:
+                return out
+            print(f"{name} fact check answer was incomplete: {problem}")
+            last = ScriptError(f"the fact check returned an incomplete answer ({problem})")
+            note = f"\n\nIMPORTANT: a previous answer was rejected because {problem}. Follow the format exactly."
     raise last
 
 
@@ -160,14 +168,18 @@ THE SCRIPT (JSON):
      around them stay true. Don't give invented names to real but unnamed people.
 3. Return the corrected title, hook, description, exactly {n} narrations and exactly {n} visuals in scene
    order (copy visuals exactly unless one shows something false). The hook must match scene 1's narration."""
-        out = None
-        for _ in range(2):  # one retry if the answer is incomplete
-            out = _ask(prompt, CheckedScript)
-            if len(out.narrations) == n and out.claims:
-                break
-            out = None
-        if out is None:
-            raise ScriptError("the fact check returned an incomplete answer")
+        def problem(out: CheckedScript) -> str:
+            if not out.claims:
+                return "it listed no claims"
+            if len(out.narrations) != n:
+                if all(c.verdict in ("true", "storytelling") for c in out.claims):
+                    return ""  # nothing to fix: the original narrations are kept
+                return f"it had {len(out.narrations)} narrations instead of exactly {n}"
+            return ""
+
+        out = _ask(prompt, CheckedScript, problem)
+        if len(out.narrations) != n:  # every claim was true: keep the script as it was
+            out.narrations = [sc.narration for sc in script.scenes]
     except Exception as e:
         raise ScriptError(f"I couldn't fact-check the script ({str(e)[:200]}), so I didn't make the video. "
                           "Please try again in a few minutes.")

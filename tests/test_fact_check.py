@@ -138,3 +138,20 @@ def test_backup_planner_chat_offering_video_becomes_yes_button():
     assert planner._backup_fix(planner._clean(p, "why octopuses are so smart"), "why octopuses are so smart").intent == "unclear"
     p = planner.Plan(intent="chat", reply="Hi! Send me a topic.", topic="", language="English", gender="female", style="Minimal", seconds=45)
     assert planner._backup_fix(p, "hello there friend").intent == "chat"
+
+
+def test_incomplete_answer_is_retried_on_the_other_model(free, monkeypatch):
+    free["answers"]["checked"] = _checked(narrations=["only one"])  # Gemini keeps getting the count wrong
+    prompts = []
+    monkeypatch.setattr(fc, "cloudflare_ask", lambda prompt, schema, temperature=0.7: prompts.append(prompt) or _checked())
+    out = fc.fact_check(_script(), "1909 rally")
+    assert out.scenes[0].narration == "A group of girls joined a rally!"
+    assert "1 narrations instead of exactly 2" in prompts[0]  # the problem is pointed out
+
+
+def test_all_true_answer_with_wrong_count_keeps_the_script(free):
+    ok = _checked(narrations=["only one"])
+    ok.claims = [fc.Claim(claim="girls came to a rally", verdict="true")]
+    free["answers"]["checked"] = ok
+    out = fc.fact_check(_script(), "1909 rally")
+    assert [s.narration for s in out.scenes] == [s.narration for s in _script().scenes]
