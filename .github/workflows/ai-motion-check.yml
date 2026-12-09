@@ -21,6 +21,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       GH_TOKEN: ${{ github.token }}
+      BOT_STORE_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,30 +30,32 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-bot.txt
       - run: pip install -r requirements-bot.txt
-      - run: npm install -g @anthropic-ai/claude-code
       - name: Sample video with AI motion in the opening scene
         run: |
           echo "Hugging Face token set: $([ -n "$HF_TOKEN" ] && echo yes || echo no)"
           python - <<'PY'
-          import shutil, time
+          import os, shutil, time
+          from pathlib import Path
           from PIL import Image
-          import telegram_bot as bot
-          from videobot import images, ai_motion
-          from videobot.script_writer import write_script
-          from videobot.pipeline import make_video
+          from videobot import images, ai_motion, projects
+          from videobot.pipeline import make_video, reuse_key
           from videobot.voices import delivery
-          t = time.time()
-          script = write_script("Why your brain forgets dreams so fast", 40, 7, "English", "Minimal")
-          rows = [[s.narration, bot.with_character(s.visual, script.character)] for s in script.scenes]
-          voice, rate, pitch = delivery(script.mood, "English (US) - Emma, female", False)
+          # Remake a saved brain video (its script and pictures), so no Claude time is used.
+          vid = os.environ.get("VID") or "1a254b0b08f"
+          data = projects.load(vid, Path("proj"))
+          script, style = data["script"], data["style"]
+          rows = [[s["narration"], s["visual"]] for s in script["scenes"]]
+          reuse = {reuse_key(style, v): Path(p) for (_, v), p in zip(rows, data["image_paths"])}
+          voice, rate, pitch = delivery(script.get("mood"), data["voice"], False)
           logs = []
-          out = make_video(rows, script.title, "Minimal", voice, images.CLAUDE_ART, "720p (faster)",
-                           speed=rate, pitch=pitch, strict=True, mood=script.mood,
+          t = time.time()
+          out = make_video(rows, script["title"], style, voice, images.CLAUDE_ART, "720p (faster)",
+                           speed=rate, pitch=pitch, reuse=reuse, mood=script.get("mood"),
                            log=lambda m: (print(m, flush=True), logs.append(m)))
           print(out, out.stat().st_size, "bytes in", int(time.time() - t), "s")
           shutil.copy(out, "sample-ai-motion.mp4")
           moving = any(m.startswith("AI motion: done") for m in logs)
-          print("AI MOTION USED:", moving, "| last error:", ai_motion.LAST_ERROR[0][:500])
+          print("AI MOTION USED:", moving, "| last error:", ai_motion.LAST_ERROR[0][:800])
           from moviepy import VideoFileClip
           clip = VideoFileClip(str(out))
           sheet = Image.new("RGB", (288 * 5, 512), "white")
