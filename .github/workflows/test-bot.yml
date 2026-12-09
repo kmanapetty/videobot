@@ -434,19 +434,28 @@ jobs:
           from videobot.voices import delivery
           assert svg_art.available(), "Claude isn't set up here"
           t = time.time()
-          script = write_script("Why your brain uses 20% of your energy", 40, 9, "English", "Cartoon")
+          from videobot import picture_check
+          from videobot.knowledge import notes_for
+          topic = "How the Girl Guides began in 1910, led at first by Agnes Baden-Powell"  # K's real request
+          script = write_script(topic, 50, 11, "English", "Anime-like")
+          svg_art.set_context(notes_for(topic, "", script.title))
           print("Character:", script.character, "| mood:", script.mood)
+          for s in script.scenes:
+              print("-", s.narration, "||", s.visual)
           rows = [[s.narration, bot.with_character(s.visual, script.character)] for s in script.scenes]
-          voice, rate, pitch = delivery(script.mood, "English (US) - Emma, female", False)
+          voice, rate, pitch = delivery(script.mood, "English (US) - Ava, female", True)
           used = []
-          out = make_video(rows, script.title, "Cartoon", voice, images.CLAUDE_ART, "720p (faster)",
+          out = make_video(rows, script.title, "Anime-like", voice, images.CLAUDE_ART, "720p (faster)",
                            speed=rate, pitch=pitch, strict=True, used=used, mood=script.mood)
+          print("Picture checks:")
+          for c in picture_check.LAST_CHECKS:
+              print("  ", c)
           print(out, out.stat().st_size, "bytes in", int(time.time() - t), "s")
           shutil.copy(out, "sample-claude-art.mp4")
-          ims = [Image.open(p).convert("RGB").resize((288, 512)) for p in used[:10]]
-          sheet = Image.new("RGB", (288 * 5, 512 * 2), "white")
+          ims = [Image.open(p).convert("RGB").resize((288, 512)) for p in used[:12]]
+          sheet = Image.new("RGB", (288 * 6, 512 * 2), "white")
           for i, im in enumerate(ims):
-              sheet.paste(im, (288 * (i % 5), 512 * (i // 5)))
+              sheet.paste(im, (288 * (i % 6), 512 * (i // 6)))
           sheet.save("sample-claude-art.jpg", quality=85)
           PY
           gh release upload video-projects sample-claude-art.mp4 sample-claude-art.jpg --clobber
