@@ -233,6 +233,12 @@ def placeholder(style: str, index: int, size=(720, 1280)) -> Image.Image:
     return Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
 
 
+def _plan_limit(e: Exception) -> bool:
+    """True if Claude stopped because the plan's usage limit was reached."""
+    text = str(e).lower()
+    return "hit your" in text and "limit" in text
+
+
 class PictureError(RuntimeError):
     quota_used_up = False
 
@@ -326,7 +332,8 @@ def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Pa
                 return path, "ok"
             except Exception as e:
                 errors.append(f"{p}: {e}")
-                quota = quota or isinstance(e, QuotaUsedUp)
+                # Cloudflare's free pictures or the Claude plan's 5-hour limit ran out: offer to make it later.
+                quota = quota or isinstance(e, QuotaUsedUp) or _plan_limit(e)
                 log(f"Scene {index + 1}: {p} failed ({e}).")
         err = PictureError("Couldn't make the pictures. " + " | ".join(errors[-3:]))
         err.quota_used_up = quota or CF_OUT[0]

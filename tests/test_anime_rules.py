@@ -23,3 +23,27 @@ def test_redraw_puts_the_fixes_first(monkeypatch):
     monkeypatch.setattr(picture_check, "check", lambda *a, **k: next(verdicts))
     images._checked_cloudflare("Olave in Kenya", "Anime-like", 1, "Olave in Kenya", log=lambda *_: None)
     assert prompts[1].startswith("Make sure: she looks Japanese")
+
+
+def test_brain_videos_use_cloudflare_first(monkeypatch):
+    """K chose (Dec 10): brain (Minimal) pictures come from Cloudflare first, like Scout, to save the Claude plan."""
+    from videobot import config, images
+    monkeypatch.setattr(config, "CLOUDFLARE_ACCOUNT_ID", "a")
+    monkeypatch.setattr(config, "CLOUDFLARE_API_TOKEN", "t")
+    monkeypatch.setattr(images, "cloudflare_has_pictures", lambda: True)
+    monkeypatch.setattr(images, "CF_OUT", [False])
+    assert images.default_provider("Minimal") == images.CLOUDFLARE
+    assert "pastel" not in build_prompt("a cat", "Minimal")
+
+
+def test_claude_plan_limit_offers_to_make_it_later(monkeypatch, tmp_path):
+    """The yawning video stopped when Claude's 5-hour limit was hit; it should be saved for later instead."""
+    import pytest
+    from videobot import images
+
+    def limit(*a, **k):
+        raise RuntimeError("Claude didn't return an answer: You've hit your 5-hour limit · resets 4:30pm (UTC)")
+    monkeypatch.setattr(images, "_generate", limit)
+    with pytest.raises(images.PictureError) as e:
+        images.make_image("a cat", "Minimal", images.CLAUDE_ART, 0, tmp_path, strict=True, log=lambda *_: None)
+    assert e.value.quota_used_up

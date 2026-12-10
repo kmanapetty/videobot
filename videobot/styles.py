@@ -14,7 +14,8 @@ STYLES = {
         "colors": ((94, 53, 177), (236, 64, 122)),
     },
     "Minimal": {
-        "prompt": "minimalist flat vector illustration, simple geometric shapes, lots of empty space, soft pastel palette, clean design",
+        "prompt": ("bold modern flat vector illustration, simple clean shapes, bright saturated colours with strong contrast, "
+                   "friendly expressive characters with complete arms, hands and faces, clean uncluttered design"),
         "colors": ((224, 242, 241), (128, 203, 196)),
     },
     "Whiteboard": {
