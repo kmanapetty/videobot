@@ -155,3 +155,25 @@ def test_anime_uses_the_image_model_and_redraws_broken_pictures(monkeypatch):
     monkeypatch.setattr(picture_check, "check", lambda *a, **k: verdicts.pop(0))
     images._checked_cloudflare("Agnes waves", "Anime-like", 7, "Agnes waves")
     assert len(prompts) == 2 and prompts[1][1] != prompts[0][1] and "six fingers" in prompts[1][0]
+
+
+def test_cloudflare_running_out_switches_the_whole_video_to_claude(monkeypatch, tmp_path):
+    """K: Cloudflare first, and once it's used up, Claude."""
+    from videobot import images, pipeline
+    monkeypatch.setattr(config, "OUTPUT_DIR", tmp_path)
+    monkeypatch.setattr(svg_art, "available", lambda: True)
+    used = []
+
+    def fake(visual, style, provider, i, cache, **k):
+        used.append(provider)
+        if provider == images.CLOUDFLARE and i == 1:
+            e = images.PictureError("used up")
+            e.quota_used_up = True
+            raise e
+        return tmp_path / f"{provider[:5]}{i}.png", "ok"
+
+    monkeypatch.setattr(pipeline, "make_image", fake)
+    monkeypatch.setattr(pipeline, "_draw_ahead", lambda *a, **k: None)
+    paths = pipeline.make_pictures([["a", "x"], ["b", "y"], ["c", "z"]], "Anime-like", images.CLOUDFLARE, strict=True)
+    assert used == [images.CLOUDFLARE, images.CLOUDFLARE] + [images.CLAUDE_ART] * 3
+    assert all(p.name.startswith(images.CLAUDE_ART[:5]) for p in paths)
