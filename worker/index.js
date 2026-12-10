@@ -133,7 +133,10 @@ export default {
       return new Response("ok");
     }
     let reply;
-    if (videoIdOf(msg.reply_to_message) && !text.startsWith("/")) {
+    const stop = /^\s*(stop|stop it|cancel|cancel it|no|nope|wait|never ?mind|don'?t|abort|halt)\W*$/i;
+    if (stop.test(text)) {
+      reply = "🛑 Stopping…";
+    } else if (videoIdOf(msg.reply_to_message) && !text.startsWith("/")) {
       reply = "✏️ Got it! Changing your video. It'll be here in about 3 to 5 minutes.";
     } else if (text.startsWith("/youtube")) {
       reply = "🔑 One moment…";
