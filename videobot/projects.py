@@ -65,6 +65,37 @@ def _release(repo: str, headers: dict) -> dict:
     return r.json()
 
 
+RETRY_WAITS = (0, 2, 5, 10, 20)
+
+
+def _replace_asset(repo: str, headers: dict, rel: dict, name: str, blob: bytes, timeout: int) -> None:
+    """Uploads `name`, replacing any copy already there. GitHub sometimes fails a delete (500) and then
+    refuses the upload ("already_exists"), so the old copy is looked up again, deleted and re-uploaded."""
+    last = ""
+    for attempt, wait in enumerate(RETRY_WAITS):
+        if wait:
+            time.sleep(wait)
+        if attempt:  # look again: the first delete may not have happened
+            r = requests.get(f"{API}/repos/{repo}/releases/{rel['id']}", headers=headers, timeout=60)
+            if r.status_code == 200:
+                rel = r.json()
+        for same in [a for a in rel.get("assets", []) if a["name"] == name]:
+            requests.delete(f"{API}/repos/{repo}/releases/assets/{same['id']}", headers=headers, timeout=60)
+        upload = rel["upload_url"].split("{")[0]
+        try:
+            r = requests.post(f"{upload}?name={name}", data=blob, timeout=timeout,
+                              headers=dict(headers, **{"Content-Type": "application/zip"}))
+        except requests.RequestException as e:
+            last = str(e)
+            continue
+        if r.status_code < 300:
+            return
+        last = f"GitHub answered {r.status_code}: {r.text[:200]}"
+        if r.status_code not in (422, 429) and r.status_code < 500:
+            break
+    raise ProjectError(last)
+
+
 def save(vid: str, data: dict, images: list[Path], frames: list[Path] | None = None) -> None:
     """Saves the project. `data` must be JSON; images are stored by file name.
     `frames` are a few stills from the finished video, kept so the result can be checked later."""
@@ -82,14 +113,8 @@ def save(vid: str, data: dict, images: list[Path], frames: list[Path] | None = N
         return
     repo, headers = gh
     rel = _release(repo, headers)
-    for same in [a for a in rel.get("assets", []) if a["name"] == f"{vid}.zip"]:  # replace, don't clash
-        requests.delete(f"{API}/repos/{repo}/releases/assets/{same['id']}", headers=headers, timeout=60)
+    _replace_asset(repo, headers, rel, f"{vid}.zip", blob, timeout=300)
     rel["assets"] = [a for a in rel.get("assets", []) if a["name"] != f"{vid}.zip"]
-    upload = rel["upload_url"].split("{")[0]
-    r = requests.post(f"{upload}?name={vid}.zip", data=blob, timeout=300,
-                      headers=dict(headers, **{"Content-Type": "application/zip"}))
-    if r.status_code >= 300:
-        raise ProjectError(f"GitHub answered {r.status_code}: {r.text[:200]}")
     assets = sorted([a for a in rel.get("assets", []) if not a["name"].startswith("bot-")],
                     key=lambda a: a["created_at"])
     for old in assets[:max(0, len(assets) + 1 - KEEP)]:
@@ -188,13 +213,7 @@ def save_state(folder: Path) -> None:
         with zipfile.ZipFile(buf, "w") as z:
             for name in sorted(merged):
                 z.writestr(name, merged[name])
-        if asset:
-            requests.delete(f"{API}/repos/{repo}/releases/assets/{asset['id']}", headers=headers, timeout=60)
-        upload = rel["upload_url"].split("{")[0]
-        r = requests.post(f"{upload}?name={STATE_ASSET}", data=buf.getvalue(), timeout=60,
-                          headers=dict(headers, **{"Content-Type": "application/zip"}))
-        if r.status_code >= 300:
-            raise ProjectError(f"GitHub answered {r.status_code}")
+        _replace_asset(repo, headers, rel, STATE_ASSET, buf.getvalue(), timeout=60)
     except Exception as e:
         print(f"Could not save the bot's memory to GitHub: {e}")
 
