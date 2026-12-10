@@ -581,7 +581,7 @@ def test_messages_while_a_video_is_being_made(bot, monkeypatch):
 
     monkeypatch.setattr(planner, "plan_video", plan_for("stop"))
     bot.handle(1, "no")
-    assert stopped == ["100", "100"] and "stopped making" in fake.sent[-1][1]
+    assert stopped == ["100", "100"] and "I stopped what I was making" in fake.sent[-1][1]
     assert not bot.being_made(bot.last_request())  # nothing left to stop
     bot.handle(1, "no")
     assert "Nothing is being made" in fake.sent[-1][1]
@@ -593,3 +593,24 @@ def test_named_voice(bot):
                 voice_asked=True, voice_name="Ava")
     r = bot.parse_request("Scouting for Boys, ava voice", plan)
     assert r.voice == "English (US) - Ava, female" and r.voice_fixed
+
+
+def test_stop_cancels_everything_even_in_reply_to_a_change_question(bot, monkeypatch):
+    """K replied "stop" to "What should I change?": it was taken as a change, and a second edit kept running."""
+    fake = FakeTelegram([])
+    monkeypatch.setattr(bot, "tg", fake)
+    monkeypatch.setenv("GITHUB_RUN_ID", "300")
+    bot.OWNER_FILE.parent.mkdir(parents=True, exist_ok=True)
+    bot.OWNER_FILE.write_text("111")
+    stopped, edits = [], []
+    monkeypatch.setattr(bot, "other_runs", lambda: ["201", "202"])  # two changes being made
+    monkeypatch.setattr(bot, "stop_run", lambda run: stopped.append(run) or True)
+    monkeypatch.setattr(bot, "handle_edit", lambda *a, **k: edits.append(a))
+    question = {"message_id": 7, "text": "✏️ What should I change? Reply to this message (video abc123def45)"}
+    msg = {"message_id": 8, "chat": {"id": 111}, "from": {"id": 111}, "text": "stop", "reply_to_message": question}
+    bot.handle_update({"update_id": 1, "message": msg}, time.time())
+    assert edits == [] and stopped == ["201", "202"]
+    assert "stopped everything I was making" in fake.sent[-1][1]
+    monkeypatch.setattr(bot, "other_runs", lambda: [])
+    bot.handle(111, "cancel")
+    assert "Nothing is being made" in fake.sent[-1][1]
