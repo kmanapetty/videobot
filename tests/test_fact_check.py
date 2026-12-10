@@ -138,3 +138,57 @@ def test_backup_planner_chat_offering_video_becomes_yes_button():
     assert planner._backup_fix(planner._clean(p, "why octopuses are so smart"), "why octopuses are so smart").intent == "unclear"
     p = planner.Plan(intent="chat", reply="Hi! Send me a topic.", topic="", language="English", gender="female", style="Minimal", seconds=45)
     assert planner._backup_fix(p, "hello there friend").intent == "chat"
+
+
+def test_incomplete_answer_is_retried_on_the_other_model(free, monkeypatch):
+    free["answers"]["checked"] = _checked(narrations=["only one"])  # Gemini keeps getting the count wrong
+    prompts = []
+    monkeypatch.setattr(fc, "cloudflare_ask", lambda prompt, schema, temperature=0.7: prompts.append(prompt) or _checked())
+    out = fc.fact_check(_script(), "1909 rally")
+    assert out.scenes[0].narration == "A group of girls joined a rally!"
+    assert "1 narrations instead of exactly 2" in prompts[0]  # the problem is pointed out
+
+
+def test_all_true_answer_with_wrong_count_keeps_the_script(free):
+    ok = _checked(narrations=["only one"])
+    ok.claims = [fc.Claim(claim="girls came to a rally", verdict="true")]
+    free["answers"]["checked"] = ok
+    out = fc.fact_check(_script(), "1909 rally")
+    assert [s.narration for s in out.scenes] == [s.narration for s in _script().scenes]
+
+
+def test_unchecked_claims_are_looked_up_by_their_own_words(free, monkeypatch):
+    """The "hangry" video: the searches were empty and the topic found a Pokémon list, so true facts were cut."""
+    looked = []
+
+    def wiki(qs):
+        looked.append(list(qs))
+        return {"Brain": "The brain uses about 20% of the body's energy."} if len(looked) > 1 else {"Pokémon list": "x"}
+
+    monkeypatch.setattr(fc, "wikipedia", wiki)
+    weak = _checked()
+    weak.claims = [fc.Claim(claim="The brain uses a fifth of the body's energy.", verdict="unverified"),
+                   fc.Claim(claim="Glucose is the brain's main fuel.", verdict="unverified")]
+    answers = [weak, _checked()]
+    prompts = []
+
+    def ask(prompt, schema, temperature=0.9):
+        if schema is fc.Lookups:
+            return fc.Lookups(claims=[fc.Lookup(claim="The brain uses a fifth of the body's energy.", searches=[])])
+        prompts.append(prompt)
+        return answers.pop(0)
+
+    monkeypatch.setattr(fc, "gemini_ask", ask)
+    fc.fact_check(_script(), "Why you get hangry")
+    assert looked[0][0] == "brain uses fifth body energy"  # a claim with no searches uses its own words
+    assert looked[1] == ["brain uses fifth body energy", "Glucose brain main fuel"]
+    assert "=== Wikipedia: Brain ===" in prompts[1]  # judged again with the new page
+
+
+def test_scripts_use_the_strongest_model_first(monkeypatch):
+    monkeypatch.setattr(config, "CLAUDE_SCRIPT_MODEL", "opus")
+    monkeypatch.setattr(config, "CLAUDE_MODEL", "sonnet")
+    monkeypatch.setattr(config, "CLAUDE_FALLBACK_MODELS", ["haiku"])
+    claude_cli._SKIP.clear()
+    assert claude_cli.models(best=True) == ["opus", "sonnet", "haiku"]
+    assert claude_cli.models() == ["sonnet", "haiku"]  # drawings stay on Sonnet

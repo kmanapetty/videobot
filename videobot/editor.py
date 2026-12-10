@@ -52,7 +52,7 @@ def edit_video(current: dict, request: str) -> EditedVideo:
     prompt = _prompt(current, request)
     if available():
         try:
-            out = ask(prompt, EditedVideo)
+            out = ask(prompt, EditedVideo, timeout=420, best=True)
             LAST_EDITOR[0] = "Claude"
             return _clean(out, current, request)
         except Exception as e:

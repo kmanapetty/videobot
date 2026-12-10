@@ -54,24 +54,33 @@ Write a voiceover of about {words} words in total (about {seconds} seconds read 
 {n_scenes} scenes. Short scenes keep the video moving, so each scene is only 1 or 2 short spoken sentences.
 
 Story rules:
-- Pick ONE main character who lives the story. If the topic is a thing (the brain, a volcano, sticky tape,
-  the moon), that thing itself, brought to life, is the character and our guide through the story.
-  Otherwise a person or an animal that the topic is about. Do not invent a separate mascot.
+- Pick ONE main character who lives the story, the one that tells THIS story best. It can be a person, an
+  animal, an everyday object brought to life (a phone battery, a lunchbox, an alarm clock) or the topic itself
+  (a volcano, sticky tape, the moon). A brain topic does NOT need a brain character: use a brain only when the
+  story happens inside the head. "Why you get hangry" works better as a hungry kid, a grumpy bear or an empty
+  lunchbox; "why we yawn" as a sleepy cat. Vary it from video to video.
   Put its fixed look in "character": English, 6 to 12 words, simple shape and colours only, for example
-  "a cute cartoon brain in natural pinkish-grey with big round eyes". Always use the thing's natural,
-  real-life colours (a brain is pinkish-grey, the moon is grey, a carrot is orange). No shoes, clothes, hats or other accessories unless the
-  story needs them, because picture makers draw those instead of the scene.
+  "a cute cartoon brown bear cub with big round eyes". Always use the thing's natural,
+  real-life colours (a brain is pinkish-grey, the moon is grey, a carrot is orange). Animals and objects get
+  no shoes, clothes, hats or other accessories unless the story needs them. People, including babies, always
+  wear simple, modest everyday clothes (for example "a baby in a yellow onesie"), named in "character".
 - Scene 1 is the hook: a shocking fact, a bold claim or a burning question, said in under 10 words, that makes
   people stop scrolling. Put that sentence in "hook" too.
 - Then a story arc: the character faces a problem or a mystery, things escalate with concrete, surprising
   details (real numbers, vivid comparisons), there is a twist or "aha" moment, and a satisfying payoff.
+- If the title asks a question ("why...", "how..."), ANSWER IT plainly by the middle of the video, naming the
+  real thing (for example "your hippocampus, the brain's memory maker, isn't finished until about age 3"),
+  so the viewer learns the real answer, not only a metaphor for it.
+- Every scene adds something new: no two scenes with the same idea or the same image.
 - Speak like a great storyteller talking to one friend: present tense, short punchy sentences, emotion,
   no filler ("In this video", "Did you know" only if it truly hooks), no lists.
 - It is read aloud by a computer voice, and punctuation is how it shows excitement: use "!" on surprising
   lines, "?" on real questions, and a dash or "..." for a short pause right before a reveal. Mix very short
   lines with normal ones. Never sound like a textbook.
-- No stock phrases that make every video sound the same ("Wait.", "Here's the crazy part", "Did you know",
-  "Let that sink in"): find fresh words that fit this topic.
+- No stock phrases that make every video sound the same ("Wait.", "Here's the crazy part", "Here's the
+  twist", "Did you know", "Let that sink in"): find fresh words that fit this topic.
+- Words that fit every viewer's life: "your family" or "the people who cared for you", not "your mum and
+  dad"; don't assume anyone's family, home or body.
 - No stereotypes. Don't build the video on a stereotype about gender, race, religion, caste, region,
   nationality, age, body or disability, and don't repeat one as the hook or a line, even to debunk it
   (no "boys do X, girls do Y", no pink for girls and blue for boys). If the topic is a myth about a group,
@@ -89,13 +98,14 @@ Story rules:
 - The LAST scene warmly invites viewers to subscribe for more videos on this same topic, naming it in the
   narration language (for example "Subscribe for more brain facts like this!" or "Hit subscribe for more
   Scout and Guide stories!"). Friendly and short, never pushy or begging, and word it freshly each time.
-  A comment question may come just before it.
+  Only ONE call to action in the whole video: that subscribe line (no separate "comment below" scene),
+  unless the creator asked for more.
 - Language of the title, hook and narration: {script_lang}. Simple words, no emojis, no hashtags,
   no stage directions, no speaker labels.
 
 Picture rules ("visual", ALWAYS in English, one sentence):
-- Start each visual with what happens and where (the action and the setting), then the main character with
-  the SAME short look each time, DOING one specific thing (running, gasping, pointing, climbing, holding
+- Start each visual with what happens and where (the action and the setting), then (when they are in the
+  scene) the main character with the SAME short look each time, DOING one specific thing (running, gasping, pointing, climbing, holding
   something) with a clear emotion. Keep it to one simple idea a picture can show; no small details.
 - Change the place and camera shot from scene to scene (close-up, wide shot, low angle, from above) so the
   video feels like a moving story.
@@ -103,13 +113,16 @@ Picture rules ("visual", ALWAYS in English, one sentence):
   like a great explainer animation. Turn each fact into one vivid, imaginative image instead of an ordinary
   room: the brain at night is a city whose cleaning crew sprays rivers of fluid down the streets; memories
   are glowing film reels in a huge archive; nerves are alarm bells and wires; a habit is a well-worn path
-  through a jungle. Invent fresh metaphors that fit THIS topic, and give the video one bold imaginary world
+  through a jungle; low blood sugar is a phone flashing 1% battery. Real-life objects, cartoon animals and
+  everyday scenes make great metaphors too. Invent fresh metaphors that fit THIS topic, and give the video one bold imaginary world
   so it looks different from other videos. The character walks, rides, climbs or flies through that world,
   sometimes tiny in a huge wide shot, sometimes in a close-up. Mix in a few scenes that zoom into the real
   thing (cells, waves, the inside of the body) drawn in the same playful way. Avoid plain kitchens, hallways,
   bedrooms, offices and living rooms unless the fact is really about that place, and never repeat one
   gimmick in every scene (like the character on a sticky note, a poster or a screen each time).
 - HISTORY topics (a true story from the past): show the real places, people and events instead of metaphors.
+  The main character appears only in scenes where they really were; scenes of other people or events
+  (a rally they didn't attend, someone else's office) don't mention or show them.
 - The art style will be "{style}", so do not describe a different art style. No text, letters or logos.
 - Show the topic itself. If the story is set in the past, name the era and place in EVERY visual (for example
   "a 1900s Edwardian London street with horse carriages and people in long coats"), so nothing looks modern.
@@ -129,7 +142,7 @@ never name other apps such as TikTok, Instagram or Reels).
 def _claude(prompt: str) -> Script:
     from .claude_cli import ask
 
-    script = ask(prompt, Script)
+    script = ask(prompt, Script, timeout=420, best=True)
     if not script.scenes:
         raise ScriptError("Claude returned no scenes.")
     return script
@@ -147,7 +160,8 @@ def gemini_ask(prompt: str, schema: type[BaseModel] = None, temperature: float =
     from google.genai import types
 
     schema = schema or Script
-    client = genai.Client(api_key=config.GEMINI_API_KEY)
+    client = genai.Client(api_key=config.GEMINI_API_KEY, http_options=types.HttpOptions(
+        timeout=120_000, retry_options=types.HttpRetryOptions(attempts=1)))  # never hang; the callers retry
     cfg = types.GenerateContentConfig(
         response_mime_type="application/json",
         response_schema=schema,

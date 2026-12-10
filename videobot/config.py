@@ -27,6 +27,9 @@ CLAUDE_FALLBACK_MODELS = [m.strip() for m in get("CLAUDE_FALLBACK_MODELS", "clau
                           if m.strip()]
 # Small jobs (understanding your messages) use the smallest model, the lightest on your plan.
 CLAUDE_LIGHT_MODEL = get("CLAUDE_LIGHT_MODEL", "claude-haiku-5-5")
+# Scripts are one request per video but decide most of its quality, so they use the strongest model
+# (Sonnet wrote thin scripts, Dec 9). Drawings, the many requests, stay on CLAUDE_MODEL.
+CLAUDE_SCRIPT_MODEL = get("CLAUDE_SCRIPT_MODEL", "claude-opus-5-5")
 GEMINI_API_KEY = get("GEMINI_API_KEY") or get("GOOGLE_API_KEY")
 GEMINI_MODEL = get("GEMINI_MODEL", "gemini-3.8-flash")
 GEMINI_FALLBACK_MODEL = get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
@@ -50,6 +53,13 @@ MUSIC = get("VIDEOBOT_MUSIC", "1") not in ("0", "false", "no", "off")
 MOTION = get("VIDEOBOT_MOTION", "classic").strip().lower()
 # The free Pollinations pictures are much worse than Cloudflare's, so the bot doesn't use them unless this is "1".
 # Claude draws the pictures as cartoon vector art, using your Claude subscription (no daily limit).
+# Every picture is checked (Gemini's free tier, else Claude Haiku) and redrawn if arms, legs or faces are broken.
+PICTURE_CHECK = get("VIDEOBOT_PICTURE_CHECK", "1") not in ("0", "false", "no", "off")
+PICTURE_TRIES = int(get("VIDEOBOT_PICTURE_TRIES", "3"))  # drawings per scene at most (the best one is kept)
+PICTURE_MIN_SCORE = int(get("VIDEOBOT_PICTURE_MIN_SCORE", "7"))
+# Styles drawn by an image model (Cloudflare's free FLUX) instead of Claude's SVG drawings, because picture
+# code can't look like real anime or paintings (K chose this on Dec 9). Claude draws them if Cloudflare is out.
+IMAGE_MODEL_STYLES = {s.strip() for s in get("VIDEOBOT_IMAGE_MODEL_STYLES", "Anime-like,Realistic").split(",") if s.strip()}
 CLAUDE_PICTURES = get("VIDEOBOT_CLAUDE_PICTURES", "1") not in ("0", "false", "no", "off")
 CLAUDE_PICTURE_THREADS = int(get("VIDEOBOT_CLAUDE_PICTURE_THREADS", "4"))
 # Real AI motion for the opening scene from a free Hugging Face app (about 5 free GPU minutes a day).

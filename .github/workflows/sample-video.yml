@@ -1,0 +1,82 @@
+# Makes ONE sample video (script, fact check, checked pictures, voice) so a change can be judged before it is
+# merged. Run by hand only. Uses the Claude plan for one video, much less than the full "Test bot" run.
+name: Sample video
+
+on:
+  push:  # also when this file changes, so a branch can make a sample before it is merged
+    paths: [".github/sample-request.txt"]
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Topic of the sample video"
+        required: false
+        default: "How the Girl Guides began in 1910, led at first by Agnes Baden-Powell"
+      style:
+        description: "Art style"
+        required: false
+        default: "Anime-like"
+
+permissions:
+  contents: write  # to put the sample next to the saved videos
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUNBUFFERED: "1"
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      TOPIC: ${{ inputs.topic || 'How the Girl Guides began in 1910, led at first by Agnes Baden-Powell' }}
+      STYLE: ${{ inputs.style || 'Anime-like' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-bot.txt
+      - run: npm install -g @anthropic-ai/claude-code
+      - name: Make the sample video
+        run: |
+          python - <<'PY'
+          import os, time
+          from PIL import Image
+          import telegram_bot as bot
+          from videobot import fact_check, images, picture_check, svg_art
+          from videobot.knowledge import notes_for
+          from videobot.pipeline import make_video
+          from videobot.script_writer import LAST_WRITER, write_script
+          from videobot.voices import delivery
+          topic, style = os.environ["TOPIC"], os.environ["STYLE"]
+          t = time.time()
+          script = write_script(topic, 50, 11, "English", style)
+          svg_art.set_context(notes_for(topic, "", script.title))
+          svg_art.set_palette(script.title)
+          lines = [f"Written by: {LAST_WRITER[0]}", f"Title: {script.title}", f"Character: {script.character}",
+                   f"Mood: {script.mood}", ""]
+          lines += [f"{i}. {s.narration}\n   [picture: {s.visual}]" for i, s in enumerate(script.scenes, 1)]
+          lines += ["", f"Description: {script.description}", "", "Fact check:"]
+          lines += [f"  {c.verdict}: {c.claim} {('-> ' + c.fix) if c.fix else ''}" for c in fact_check.LAST_FACT_CHECK]
+          print("\n".join(lines))
+          rows = [[s.narration, bot.with_character(s.visual, script.character)] for s in script.scenes]
+          voice_label = "English (US) - Ava, female" if bot.channel_for(topic) == "scout" else "English (US) - Emma, female"
+          voice, rate, pitch = delivery(script.mood, voice_label, bot.channel_for(topic) == "scout")
+          used = []
+          out = make_video(rows, script.title, style, voice, images.CLAUDE_ART, "720p (faster)",
+                           speed=rate, pitch=pitch, strict=True, used=used, mood=script.mood)
+          lines += ["", "Picture checks:"] + [f"  {c}" for c in picture_check.LAST_CHECKS]
+          lines += ["", f"Made in {int(time.time() - t)} s"]
+          open("sample-video.txt", "w").write("\n".join(lines))
+          os.replace(out, "sample-video.mp4")
+          ims = [Image.open(p).convert("RGB").resize((288, 512)) for p in used[:12]]
+          sheet = Image.new("RGB", (288 * 6, 512 * 2), "white")
+          for i, im in enumerate(ims):
+              sheet.paste(im, (288 * (i % 6), 512 * (i // 6)))
+          sheet.save("sample-video.jpg", quality=88)
+          print("\n".join(lines[-20:]))
+          PY
+          gh release upload video-projects sample-video.mp4 sample-video.jpg sample-video.txt --clobber

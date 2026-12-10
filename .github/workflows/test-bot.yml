@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
+      PYTHONUNBUFFERED: "1"  # show each step's output as it happens (so a slow step can be seen)
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}  # the fact check (Gemini free tier + Wikipedia)
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}  # free pictures and the free backup writer
@@ -36,6 +37,10 @@ jobs:
           path: ~/.u2net
           key: rembg-isnet-general-use
       - name: Offline checks
+        env:  # offline: no real services, so the result doesn't depend on today's free allowances
+          CLOUDFLARE_ACCOUNT_ID: ""
+          CLOUDFLARE_API_TOKEN: ""
+          GEMINI_API_KEY: ""
         run: python -m pytest -q tests
       - name: Make a test video (Hindi voice, plain backgrounds, moving layers)
         run: |
@@ -86,7 +91,8 @@ jobs:
                   images._cloudflare("a curious red fox cub with a blue scarf waves hello", 1).save(path)
                   print("Cloudflare picture:", path, path.stat().st_size, "bytes")
                   assert path.stat().st_size > 10_000
-                  assert images.cloudflare_has_pictures()
+                  if not images.cloudflare_has_pictures():  # the free allowance ran out between the two requests
+                      print("::warning::Cloudflare's free allowance ran out right after this picture.")
               except images.QuotaUsedUp as e:
                   print("Cloudflare said:", e)
                   assert not images.cloudflare_has_pictures(), "the check for 'pictures back' disagrees"
@@ -112,6 +118,26 @@ jobs:
       - name: Install Claude Code
         if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
         run: npm install -g @anthropic-ai/claude-code
+      - name: The picture check rejects broken drawings (real frames K rejected)
+        if: env.GEMINI_API_KEY != '' || env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: |
+          python - <<'PY'
+          from PIL import Image
+          from videobot import picture_check
+          cases = {
+              "tests/fixtures/broken-baby.jpg": "Low angle shot of a cute chubby baby laughing and reaching up "
+                                                "toward two loving adults' hands in a sunny bubble-filled park.",
+              "tests/fixtures/agnes-in-campfire.jpg": "A 1910s English woodland campsite at sunset, Agnes "
+                  "Baden-Powell waving warmly to the camera beside smiling Guides in dark blue uniforms.",
+          }
+          for path, visual in cases.items():
+              v = picture_check.check(Image.open(path), visual, "Anime-like")
+              print(path, "->", v)
+              assert v is not None, "no picture checker could run"
+              assert not picture_check.good(v), f"{path} should be rejected"
+          print("Broken drawings are rejected: OK")
+          PY
+
       - name: Fact video sample (metaphors and bright colours, drawn by Claude)
         if: github.event_name == 'workflow_dispatch' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
         env:
@@ -122,10 +148,16 @@ jobs:
           from PIL import Image
           from videobot import svg_art
           from videobot.script_writer import write_script
-          s = write_script("Why your brain needs sleep to remember", 45, 8, "English", "Minimal")
+          from videobot import fact_check as fc
+          s = write_script("Why you get hangry when you're hungry", 45, 8, "English", "Minimal")
           print("Title:", s.title, "| character:", s.character)
           for i, sc in enumerate(s.scenes, 1):
               print(i, sc.narration, "||", sc.visual)
+          for c in fc.LAST_FACT_CHECK:
+              print(c.verdict, "|", c.claim, "|", c.fix, "|", c.source)
+          assert "brain" not in s.character.lower(), "a hunger story doesn't need a brain character"
+          weak = [c for c in fc.LAST_FACT_CHECK if c.verdict == "unverified"]
+          assert len(weak) * 2 < len(fc.LAST_FACT_CHECK), "most claims couldn't be checked: Wikipedia found the wrong pages"
           rooms = sum(any(w in sc.visual.lower() for w in ("kitchen", "hallway", "bedroom", "office", "living room"))
                       for sc in s.scenes)
           assert rooms <= 2, f"{rooms} scenes are plain rooms, not metaphors"
@@ -210,7 +242,13 @@ jobs:
         run: |
           python - <<'PY'
           from videobot import planner, script_writer as sw
-          s = sw.cloudflare_ask(sw._prompt("Why cats purr", 40, 8, "English", "Minimal"))
+          try:
+              s = sw.cloudflare_ask(sw._prompt("Why cats purr", 40, 8, "English", "Minimal"))
+          except sw.ScriptError as e:
+              if "daily free allocation" not in str(e):
+                  raise
+              print("::warning::Cloudflare's free allowance for today is used up; backup writer check skipped.")
+              raise SystemExit(0)
           print("Title:", s.title, "| character:", s.character)
           for i, sc in enumerate(s.scenes, 1):
               print(i, sc.narration, "||", sc.visual)
@@ -270,7 +308,7 @@ jobs:
           for scene in sc.scenes[:3]:
               print("Visual:", scene.visual)
           assert not any(w in sc.character.lower() for w in ("sneaker", "shoe", "hat", "scarf")), sc.character
-          assert "brain" in sc.character.lower(), "the topic itself should be the character"
+          assert sc.character.strip(), "the story needs one main character"  # K (Dec 9): it needn't be a brain
           assert sc.mood in ("warm", "energetic", "playful", "calm", "mysterious", "dramatic")
           p = planner.plan_video("why octopuses are so smart")
           assert p.gender == "female" or p.voice_asked is False, p
@@ -417,19 +455,28 @@ jobs:
           from videobot.voices import delivery
           assert svg_art.available(), "Claude isn't set up here"
           t = time.time()
-          script = write_script("Why your brain uses 20% of your energy", 40, 9, "English", "Cartoon")
+          from videobot import picture_check
+          from videobot.knowledge import notes_for
+          topic = "How the Girl Guides began in 1910, led at first by Agnes Baden-Powell"  # K's real request
+          script = write_script(topic, 50, 11, "English", "Anime-like")
+          svg_art.set_context(notes_for(topic, "", script.title))
           print("Character:", script.character, "| mood:", script.mood)
+          for s in script.scenes:
+              print("-", s.narration, "||", s.visual)
           rows = [[s.narration, bot.with_character(s.visual, script.character)] for s in script.scenes]
-          voice, rate, pitch = delivery(script.mood, "English (US) - Emma, female", False)
+          voice, rate, pitch = delivery(script.mood, "English (US) - Ava, female", True)
           used = []
-          out = make_video(rows, script.title, "Cartoon", voice, images.CLAUDE_ART, "720p (faster)",
+          out = make_video(rows, script.title, "Anime-like", voice, images.CLAUDE_ART, "720p (faster)",
                            speed=rate, pitch=pitch, strict=True, used=used, mood=script.mood)
+          print("Picture checks:")
+          for c in picture_check.LAST_CHECKS:
+              print("  ", c)
           print(out, out.stat().st_size, "bytes in", int(time.time() - t), "s")
           shutil.copy(out, "sample-claude-art.mp4")
-          ims = [Image.open(p).convert("RGB").resize((288, 512)) for p in used[:10]]
-          sheet = Image.new("RGB", (288 * 5, 512 * 2), "white")
+          ims = [Image.open(p).convert("RGB").resize((288, 512)) for p in used[:12]]
+          sheet = Image.new("RGB", (288 * 6, 512 * 2), "white")
           for i, im in enumerate(ims):
-              sheet.paste(im, (288 * (i % 5), 512 * (i // 5)))
+              sheet.paste(im, (288 * (i % 6), 512 * (i // 6)))
           sheet.save("sample-claude-art.jpg", quality=85)
           PY
           gh release upload video-projects sample-claude-art.mp4 sample-claude-art.jpg --clobber

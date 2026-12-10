@@ -115,7 +115,21 @@ def _draw_ahead(scenes, style, provider, cache, seed, log, strict, reuse) -> Non
 
 def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, progress=None,
                   strict: bool = False, reuse: dict[str, Path] | None = None) -> list[Path]:
-    """Makes one picture per scene. `reuse` maps reuse_key(style, visual) to a picture made before."""
+    """Makes one picture per scene. `reuse` maps reuse_key(style, visual) to a picture made before.
+    If Cloudflare's free pictures run out part-way, Claude draws the whole video instead (one look per video)."""
+    from . import svg_art
+    from .images import CLOUDFLARE, CLAUDE_ART, PictureError
+    try:
+        return _make_pictures(rows, style, provider, seed, log, progress, strict, reuse)
+    except PictureError as e:
+        if not (provider == CLOUDFLARE and e.quota_used_up and svg_art.available()):
+            raise
+        log("Cloudflare's free pictures ran out, so Claude is drawing this video's pictures instead")
+        return _make_pictures(rows, style, CLAUDE_ART, seed, log, progress, strict, reuse)
+
+
+def _make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, progress=None,
+                   strict: bool = False, reuse: dict[str, Path] | None = None) -> list[Path]:
     scenes = clean_rows(rows)
     if not scenes:
         raise ValueError("The scene table is empty. Write a script first, or type your scenes in.")

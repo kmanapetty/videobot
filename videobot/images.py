@@ -34,8 +34,12 @@ POLLINATIONS_SIZE = (576, 1024)  # Pollinations allows up to 768x768 pixels in a
 _last_pollinations_call = 0.0
 
 
-def default_provider() -> str:
+def default_provider(style: str = "") -> str:
+    """The picture maker for a whole video (one per video, so all its pictures look alike)."""
     from . import svg_art
+    cf = config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN
+    if style in config.IMAGE_MODEL_STYLES and cf and not CF_OUT[0] and cloudflare_has_pictures():
+        return CLOUDFLARE
     if svg_art.available():
         return CLAUDE_ART
     if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN:
@@ -257,12 +261,33 @@ def _generate(provider: str, prompt: str, style: str, seed: int, index: int, log
             log(f"Scene {index + 1}: Claude's drawing failed ({e}), drawing it again")
             return svg_art.scene(scene_text, character, style)
     if provider == CLOUDFLARE:
-        return _cloudflare(prompt + f". Avoid: {NEGATIVE}", seed)
+        return _checked_cloudflare(prompt, style, seed, visual or prompt, log)
     if provider == HF:
         return _huggingface(prompt + f". Avoid: {NEGATIVE}", seed)
     if provider == POLLINATIONS:
         return _pollinations(prompt, seed, log=log)
     return placeholder(style, index)
+
+
+def _checked_cloudflare(prompt: str, style: str, seed: int, visual: str, log=print) -> Image.Image:
+    """A Cloudflare picture that the picture check has looked at; redrawn (new seed, problems named) if
+    arms, hands or faces are broken. The best one is kept."""
+    from . import picture_check
+
+    tries, fixes = [], ""
+    attempts = max(1, config.PICTURE_TRIES if config.PICTURE_CHECK else 1)
+    for attempt in range(attempts):
+        img = _cloudflare(prompt + fixes + f". Avoid: {NEGATIVE}", seed + 1000 * attempt)
+        if not config.PICTURE_CHECK:
+            return img
+        v = picture_check.check(img, visual, style)
+        log(f"Picture check, try {attempt + 1}: " + ("not checked" if v is None else
+            f"score {v.score}" + (", " + "; ".join(v.problems) if v.problems else ", no problems")))
+        tries.append((img, v))
+        if picture_check.good(v):
+            break
+        fixes = (". Make sure: " + "; ".join(v.problems)[:400]) if v and v.problems else fixes
+    return max(tries, key=lambda t: (0, 0) if t[1] is None else (-len(t[1].problems), t[1].score))[0]
 
 
 def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Path,
@@ -281,7 +306,7 @@ def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Pa
         # When Claude SVG is the primary, never fall back to image-generator services (Cloudflare,
         # HF, Pollinations): they look completely different from SVG art and would break visual
         # consistency across scenes. Only Claude SVG → retry → raise is the right path.
-        if provider == CLAUDE_ART:
+        if provider in (CLAUDE_ART, CLOUDFLARE):  # one look per video: no mixing picture makers
             order = [provider]
         else:
             order = [provider] + [p for p in available_providers() if p != provider]
