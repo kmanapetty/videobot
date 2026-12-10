@@ -62,4 +62,7 @@ PICTURE_MIN_SCORE = int(get("VIDEOBOT_PICTURE_MIN_SCORE", "7"))
 IMAGE_MODEL_STYLES = {s.strip() for s in get("VIDEOBOT_IMAGE_MODEL_STYLES", "Anime-like,Realistic").split(",") if s.strip()}
 CLAUDE_PICTURES = get("VIDEOBOT_CLAUDE_PICTURES", "1") not in ("0", "false", "no", "off")
 CLAUDE_PICTURE_THREADS = int(get("VIDEOBOT_CLAUDE_PICTURE_THREADS", "4"))
+# Real AI motion for the opening scene from a free Hugging Face app (about 5 free GPU minutes a day).
+# When that time is used up, the usual animation is used. VIDEOBOT_AI_MOTION=0 turns it off.
+AI_MOTION = get("VIDEOBOT_AI_MOTION", "1") not in ("0", "false", "no", "off")
 BACKUP_PICTURES = get("VIDEOBOT_BACKUP_PICTURES", "0") in ("1", "true", "yes", "on")

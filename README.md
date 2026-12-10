@@ -105,8 +105,11 @@ Finished videos are saved in the `output` folder and can be downloaded from the 
 | Writing the script | Google Gemini | Free tier (daily limit, plenty for personal use) | Yes, free |
 | Pictures (best) | Hugging Face (FLUX model) | Free monthly credit, small | Yes, free |
 | Pictures (backup) | Pollinations | Free, but one picture every ~45 seconds and a small logo in the corner | No |
+| Moving opening scene | Wan 2.2 on a public Hugging Face app (free daily GPU time, a few videos a day) | Free | No (a free Hugging Face token as the `HF_TOKEN` secret gives more daily time) |
 | Voice | Microsoft Edge voices (via the free `edge-tts` tool) | Free | No |
 | Video making | Done on your own computer | Free | No |
+
+The opening scene of each video is brought to life by AI (real movement, not just a camera move). When the free Hugging Face time for the day is used up, or the app is busy, that scene simply uses the usual animation, so the video is still made. To turn this off, add the secret `VIDEOBOT_AI_MOTION` with the value `0`. To see a sample, run the **AI motion check** workflow in the Actions tab.
 
 If you run out of free Hugging Face credit, switch "Picture source" to Pollinations. There is also "Placeholder (fast test)", which uses plain coloured backgrounds so you can test everything else quickly.
 

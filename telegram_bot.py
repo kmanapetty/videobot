@@ -443,14 +443,10 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
                        "\n\nScroll up to a video and use its buttons, or reply to it to change it.")
              if history() else "No videos yet. Send me a topic to make one!")
         return
+    if not confirmed and STOP_RE.fullmatch(text):  # "stop", "cancel", "no": stop whatever is being made
+        stop_everything(chat_id)
+        return
     if len(re.sub(r"#\w+", "", text).strip()) < 3:
-        if not confirmed and re.fullmatch(r"(?i)\s*no\W*", text):
-            if being_made(last_request()):
-                from types import SimpleNamespace
-                change_current(chat_id, text, SimpleNamespace(intent="stop"))  # "no" to the video being made
-                return
-            send(chat_id, "OK! Nothing is being made right now. Send me a topic whenever you like.")
-            return
         send(chat_id, "Please send a topic, for example: Why octopuses are so smart")
         return
     from videobot.planner import plan_video
@@ -460,7 +456,7 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         change_current(chat_id, text, plan)
         return
     if not confirmed and plan.intent == "stop":
-        send(chat_id, "OK! Nothing is being made right now. Send me a topic whenever you like.")
+        stop_everything(chat_id)
         return
     if not confirmed and plan.intent == "change_current":
         plan.intent = "change_last"  # the video already finished, so change it
@@ -794,14 +790,49 @@ def stop_run(run_id: str) -> bool:
         return False
 
 
+STOP_RE = re.compile(r"(?i)\s*(stop|stop it|cancel|cancel it|no|nope|wait|never ?mind|don'?t|abort|halt)\W*")
+
+
+def other_runs() -> list[str]:
+    """The bot's other runs that are still going (making videos or changes), newest first."""
+    from videobot.projects import API, _github
+    gh = _github()
+    if not gh:
+        return []
+    repo, headers = gh
+    me = os.environ.get("GITHUB_RUN_ID", "")
+    out = []
+    for status in ("in_progress", "queued"):
+        try:
+            r = requests.get(f"{API}/repos/{repo}/actions/workflows/telegram-bot.yml/runs",
+                             params={"status": status, "per_page": 20}, headers=headers, timeout=30)
+            out += [str(x["id"]) for x in r.json().get("workflow_runs", []) if str(x["id"]) != me]
+        except Exception as e:
+            print("Could not list the bot's runs:", e)
+    return out
+
+
+def stop_everything(chat_id: int) -> None:
+    """"stop": stops every video or change being made, and says so plainly."""
+    last = last_request() or {}
+    runs = list(dict.fromkeys(([last["run"]] if being_made(last) else []) + other_runs()))
+    stopped = [r for r in runs if stop_run(r)]
+    if last and not last.get("done"):
+        remember_request(last, done=True)
+    if stopped:
+        what = "everything I was making" if len(stopped) > 1 else "what I was making"
+        send(chat_id, f"🛑 OK, I stopped {what}. Nothing will be sent. Send me a topic whenever you like.")
+    else:
+        send(chat_id, "OK! Nothing is being made right now. Send me a topic whenever you like.")
+
+
 def change_current(chat_id: int, text: str, plan) -> None:
     """A message sent while a video is still being made: stop it, or restart it with the change."""
     last = last_request() or {}
     stop_run(last.get("run", ""))
     topic = (last.get("text", "") or "").strip()
     if plan.intent == "stop":
-        remember_request(last, done=True)
-        send(chat_id, f"🛑 OK, I stopped making “{topic[:80]}”. Send me a topic whenever you like.")
+        stop_everything(chat_id)
         return
     send(chat_id, f"🔁 OK! I stopped the first try and I'm making “{topic[:80]}” again with your change: {text[:200]}")
     handle(chat_id, f"{topic}\nChange: {text}", confirmed=True)
@@ -1140,7 +1171,9 @@ def handle_update(upd: dict, started: float) -> bool:
         return False
     text = msg.get("text") or msg.get("caption") or ""
     vid = video_id_of(msg.get("reply_to_message"))
-    if vid and not text.startswith("/"):
+    if vid and STOP_RE.fullmatch(text):  # "stop" in reply to "What should I change?" cancels, it isn't a change
+        stop_everything(chat_id)
+    elif vid and not text.startswith("/"):
         handle_edit(chat_id, vid, text)
     else:
         handle(chat_id, text)

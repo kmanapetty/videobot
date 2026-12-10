@@ -40,6 +40,7 @@ jobs:
       VIDEOBOT_LAYERS: ${{ secrets.VIDEOBOT_LAYERS }}
       VIDEOBOT_MOTION: ${{ secrets.VIDEOBOT_MOTION }}
       VIDEOBOT_BACKUP_PICTURES: ${{ secrets.VIDEOBOT_BACKUP_PICTURES }}
+      VIDEOBOT_AI_MOTION: ${{ secrets.VIDEOBOT_AI_MOTION }}
       BOT_STATE_DIR: .bot
       BOT_UPDATE: ${{ inputs.update }}
       BOT_STORE_TOKEN: ${{ github.token }}
