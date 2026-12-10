@@ -60,25 +60,42 @@ PART_RE = re.compile(r"\|\s*Part\s+(\d+)\s*$", re.I)
 
 
 def next_part(channel: str) -> int:
-    """The next part number for this channel: one more than the newest video's part (so a part number the
-    creator corrected is followed), else the saved count, else the channel's published videos."""
-    for h in history():
-        m = PART_RE.search(h.get("title", ""))
-        if m and channel_for(h.get("topic", ""), h.get("title", "")) == channel:
-            return int(m.group(1)) + 1
+    """The next part number for this channel: one more than the last PUBLISHED part, so videos that were made
+    but never published don't use up a number (K, Dec 10). Before anything was published through the bot,
+    it follows the channel's published videos."""
     try:
         parts = json.loads(PARTS_FILE.read_text())
     except Exception:
         parts = {}
-    if channel in parts:
-        return int(parts[channel]) + 1
+    if f"{channel}_posted" in parts:
+        return int(parts[f"{channel}_posted"]) + 1
     from videobot import youtube
     try:
         refresh = youtube.load_refresh_token(yt_token_file(channel), TOKEN) if youtube.configured() else None
-        return max(1, youtube.video_count(refresh) + 1 + PART_OFFSET.get(channel, 0)) if refresh else 1
+        if refresh:
+            return max(1, youtube.video_count(refresh) + 1 + PART_OFFSET.get(channel, 0))
     except Exception as e:
         print(f"Could not count the {channel} channel's videos: {e}")
-        return 1
+    for h in history():  # not connected to YouTube: follow the newest video's part
+        m = PART_RE.search(h.get("title", ""))
+        if m and channel_for(h.get("topic", ""), h.get("title", "")) == channel:
+            return int(m.group(1)) + 1
+    return int(parts.get(channel, 0)) + 1
+
+
+def posted_part(channel: str, title: str) -> None:
+    """Remembers the part number of a video that was just published, so the next video gets the next one."""
+    m = PART_RE.search(title or "")
+    if not m:
+        return
+    try:
+        parts = json.loads(PARTS_FILE.read_text())
+    except Exception:
+        parts = {}
+    parts[f"{channel}_posted"] = max(int(m.group(1)), int(parts.get(f"{channel}_posted", 0)))
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    PARTS_FILE.write_text(json.dumps(parts))
+    persist()
 
 
 def set_part(channel: str, number: int) -> None:
@@ -1048,6 +1065,7 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
                 return None
             refresh = youtube.load_refresh_token(token_file, TOKEN)
             link = youtube.upload(video, meta, refresh)
+        posted_part(channel, title)
         if publish_at:
             send(chat_id, f"✅ Uploaded to your {name} channel. It goes live by itself at "
                           f"{publish_at.strftime('%-I:%M %p')} India time: {link}")
