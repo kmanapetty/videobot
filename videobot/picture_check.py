@@ -44,6 +44,9 @@ List every SERIOUS problem you can see. Look closely at every person and animal:
 - The same person drawn twice in one frame by mistake; a person who is far too big or tiny for the scene.
 - A plain, empty or broken background; shapes that make no sense; a cluttered mess that doesn't read.
 - Anything that doesn't match the description (wrong action, wrong era, modern things in a historical scene).
+- The wrong people or the wrong place: a person whose ethnicity, age or gender is not the one described, or a
+  country, landmark or building that is wrong (for example Mount Fuji or Japanese buildings in a scene set in
+  Kenya or England). This is always a serious problem: score it 5 or lower.
 - Clothes that aren't modest, or anything suggestive; stereotypes.
 Small style choices are NOT problems. If the picture is fine, return no problems.
 Score it from 1 to 10 for how polished and appealing it is as a finished frame."""

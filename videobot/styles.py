@@ -8,7 +8,9 @@ STYLES = {
     "Anime-like": {
         "prompt": ("high quality anime key visual, like a frame from a modern anime film, clean line art, cel "
                    "shading, expressive natural faces, correct anatomy with complete hands and arms, soft "
-                   "dramatic lighting, detailed painted background, modest period-accurate clothing"),
+                   "dramatic lighting, detailed painted background, modest period-accurate clothing. Anime is only the "
+                   "drawing technique: people's ethnicity, age and the country, landmarks and buildings must be "
+                   "exactly as described, never Japanese unless the description says Japan"),
         "colors": ((94, 53, 177), (236, 64, 122)),
     },
     "Minimal": {
