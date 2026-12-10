@@ -4,6 +4,8 @@ emoji: 🎬
 colorFrom: yellow
 colorTo: red
 sdk: gradio
+sdk_version: 6.33.0
+python_version: "3.11"
 app_file: app.py
 pinned: false
 ---
@@ -200,12 +202,30 @@ Your web browser opens the app. If it doesn't, open <http://127.0.0.1:7860>. To 
 - **"The free voice service could not be reached"**: check your internet connection and try again in a minute.
 - **`python` is not recognised (Windows)**: reinstall Python and tick "Add python.exe to PATH".
 
-## Putting it online later (Hugging Face Spaces)
+## Putting it online (Hugging Face Spaces)
 
-1. On Hugging Face, click your profile picture, then **New Space**. Choose **Gradio** as the SDK and the free **CPU basic** hardware. Make it **Private** if you want it only for yourself.
-2. Upload all the files from this folder **except** `.env` and the `output` and `.venv` folders.
-3. In the Space, open **Settings > Variables and secrets** and add two **secrets**: `GEMINI_API_KEY` and `HF_TOKEN` with your keys.
-4. The Space builds and starts by itself. Videos take a little longer to make on the free hardware.
+GitHub keeps the master copy of the app and lets you approve every change. Hugging Face Spaces runs it as a website. Each time you merge a change on GitHub, a robot (a GitHub Action) copies the new version to your Space automatically, so you never upload files by hand.
+
+**Cost:** Hugging Face now needs a **PRO account ($9 a month)** to create a Space that runs an app like this one. PRO also gives $2 of picture credit each month. Hosting is otherwise free (2 CPUs, 16 GB memory).
+
+**Limits to know about:**
+- Your Space is **private**: only you can open it, when you are signed in to Hugging Face. This also stops strangers from using up your keys.
+- After 2 days without visits it goes to sleep. The next visit wakes it up, which takes a minute or two.
+- Videos take a few minutes to make, because the Space has no graphics card. One video is made at a time.
+- Videos are not kept on the Space for long: download each one when it's done.
+
+**One-time setup (about 10 minutes):**
+
+1. **Upgrade Hugging Face to PRO** at <https://huggingface.co/subscribe/pro>.
+2. **Make a Hugging Face token that can write.** Go to <https://huggingface.co/settings/tokens>, click **Create new token**, choose **Write**, name it `github-deploy`, create it and copy it (it starts with `hf_`).
+3. **Give GitHub your two keys.** In your GitHub repository, open **Settings**, then **Secrets and variables > Actions**, then click **New repository secret**. Add two secrets:
+   - Name `HF_TOKEN`, value: the token from step 2.
+   - Name `GEMINI_API_KEY`, value: your Google Gemini key.
+4. **Start the first deploy.** In your GitHub repository, open the **Actions** tab, click **Deploy to Hugging Face Space** on the left, then **Run workflow**. When it shows a green tick (about a minute), your Space is at `https://huggingface.co/spaces/YOUR-HF-USERNAME/videobot`. The first start takes a few more minutes while it installs.
+
+That's it. From now on, every merge on GitHub updates the Space by itself. The robot also copies your keys into the Space as hidden "secrets", so you never type them on Hugging Face. To change a key later, change it in GitHub and run the workflow again.
+
+*Optional:* to use a different Space name, add a repository **variable** (same page, **Variables** tab) named `HF_SPACE` with a value like `your-username/my-shorts-app`.
 
 ## For developers
 
@@ -215,3 +235,4 @@ Your web browser opens the app. If it doesn't, open <http://127.0.0.1:7860>. To 
 - `videobot/voice.py`: edge-tts voiceover with word timings.
 - `videobot/captions.py`: caption grouping and drawing (Noto fonts in `fonts/`, SIL Open Font License).
 - `videobot/render.py`: Ken Burns motion, cross-fades, captions and audio into an H.264/AAC MP4.
+- `.github/workflows/deploy-to-space.yml` + `scripts/deploy_to_space.py`: copies `main` to the Hugging Face Space and syncs its secrets.
