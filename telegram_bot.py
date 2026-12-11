@@ -1120,9 +1120,18 @@ def download_video(message: dict) -> Path:
     file_id = (message.get("video") or message.get("document") or {}).get("file_id")
     if not file_id:
         raise RuntimeError("I can't find the video in that message.")
-    info = tg("getFile", file_id=file_id)  # Telegram lets bots download files up to 20 MB
-    r = requests.get(f"https://api.telegram.org/file/bot{TOKEN}/{info['file_path']}", timeout=300)
-    r.raise_for_status()
+    for wait in (0, 3, 10, 30):  # Telegram sometimes drops the connection ("Connection reset by peer")
+        time.sleep(wait)
+        try:
+            info = tg("getFile", file_id=file_id)  # Telegram lets bots download files up to 20 MB
+            r = requests.get(f"https://api.telegram.org/file/bot{TOKEN}/{info['file_path']}", timeout=300)
+            r.raise_for_status()
+            break
+        except requests.RequestException as e:
+            print(f"Downloading the video from Telegram failed ({e}); trying again")
+    else:
+        raise RuntimeError("Telegram kept dropping the connection while I fetched the video. "
+                           "Please tap the button again in a few minutes.")
     path = config.OUTPUT_DIR / f"tg_{message['message_id']}.mp4"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(r.content)

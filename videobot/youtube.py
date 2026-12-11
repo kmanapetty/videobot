@@ -142,12 +142,52 @@ def upload(video: Path, metadata: dict, refresh_token: str) -> str:
     )
     if r.status_code != 200 or "Location" not in r.headers:
         raise YouTubeError(_explain(r))
-    with open(video, "rb") as f:
-        up = requests.put(r.headers["Location"], data=f,
-                          headers={"Authorization": f"Bearer {token}", "Content-Type": "video/mp4"}, timeout=600)
+    up = _send_file(r.headers["Location"], video, size, token)
     if up.status_code not in (200, 201):
         raise YouTubeError(_explain(up))
     return f"https://youtube.com/shorts/{up.json()['id']}"
+
+
+RETRY_WAITS = (0, 3, 10, 30, 60)
+
+
+def _send_file(location: str, video: Path, size: int, token: str) -> requests.Response:
+    """Sends the video to the upload session. If the connection drops (or YouTube answers 5xx), asks
+    YouTube how much arrived and sends the rest, as Google's resumable upload guide says."""
+    auth = {"Authorization": f"Bearer {token}"}
+    start, last = 0, None
+    for wait in RETRY_WAITS:
+        if wait:
+            time.sleep(wait)
+            try:  # how much did YouTube get?
+                q = requests.put(location, headers=dict(auth, **{"Content-Range": f"bytes */{size}"}), timeout=60)
+            except requests.RequestException as e:
+                last = e
+                continue
+            if q.status_code in (200, 201):
+                return q
+            if q.status_code != 308:
+                return q
+            got = q.headers.get("Range", "")
+            start = int(got.rsplit("-", 1)[1]) + 1 if got else 0
+        try:
+            with open(video, "rb") as f:
+                f.seek(start)
+                headers = dict(auth, **{"Content-Type": "video/mp4"})
+                if start:
+                    headers["Content-Range"] = f"bytes {start}-{size - 1}/{size}"
+                up = requests.put(location, data=f, headers=headers, timeout=600)
+        except requests.RequestException as e:
+            print(f"YouTube upload interrupted ({e}); trying again")
+            last = e
+            continue
+        if up.status_code < 500:
+            return up
+        last = up
+    if isinstance(last, requests.Response):
+        return last
+    raise YouTubeError(f"The connection to YouTube kept dropping, so the video wasn't posted ({last}). "
+                       "Please tap the button again in a few minutes.")
 
 
 def channel_name(refresh_token: str) -> str:
