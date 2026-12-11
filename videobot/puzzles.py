@@ -258,15 +258,16 @@ GUIDE = {
      usual meaning of a word (priming, mental sets, functional fixedness). Real, checkable science only.
   Last. The subscribe line.""",
     "trick": f"""A TRICK QUESTION, where the gut answer is wrong.
-- Use a well-known question that fools the fast, automatic brain: for example "How many months have 28
-  days?" (all 12), the bat-and-ball puzzle (5 cents), "How many of each animal did Moses take on the ark?"
-  (none: it was Noah), or the lily-pad puzzle (47 days). The answer must be certain.
+- Use a well-known WORD or LOGIC question that fools the fast, automatic brain, never a maths one: for
+  example "How many of each animal did Moses take on the ark?" (none: it was Noah), "Say 'white' five times.
+  What do cows drink?" (water), "Sam's mother has four children: Spring, Summer, Autumn and...?" (Sam), or
+  "Where do they bury the survivors of a plane crash?" (nowhere). The answer must be certain.
 - Scenes, exactly 5 or 6:
   1. Hook (under 10 words) that makes the viewer sure they'll get it. screen_text: a short dare.
   2. Ask the question. screen_text: the question word for word. countdown: {THINK_SECONDS}.
   3. "Most people say X..." then the right answer. screen_text: the right answer only. is_answer: true.
-  4. (and 5) WHY the brain falls for it: fast and slow thinking (System 1 and System 2), the cognitive
-     reflection test, the Moses illusion. Real, checkable science only; name studies only if you're sure.
+  4. (and 5) WHY the brain falls for it: fast and slow thinking (System 1 and System 2), the Moses
+     illusion, priming. Real, checkable science only; name studies only if you're sure.
   Last. The subscribe line.""",
     "memory": f"""A 5-SECOND MEMORY TEST.
 - Choose 6 different objects from this list (copy the names exactly) into "items":
@@ -303,8 +304,10 @@ Rules:
 - Speak to one friend, playful and warm: short punchy lines, "!" on exciting lines, a dash or "..." before
   the reveal. Never give the answer before the reveal scene (not in the title, hook, screen_text or
   description either).
+- NO MATHS: no sums, prices, money, ages, speeds or number puzzles (like the bat-and-ball or lily-pad
+  puzzles). Use words, pictures, memory and logic instead.
 - No made-up statistics ("only 1 in 100 get this") and no exaggerations. Say "most people" only for
-  puzzles where studies show most people get it wrong (like the bat-and-ball puzzle).
+  puzzles where studies show most people get it wrong (like the Moses illusion).
 - No stereotypes about any group, and words that fit every viewer.
 - Never write a part or episode number. Each video makes sense on its own.
 - The LAST scene invites viewers, warmly and briefly, to subscribe for more brain puzzles. Only that one call
