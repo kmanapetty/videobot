@@ -155,8 +155,9 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
                speed: str = "+0%", seed: int = 1, log=print, progress=None, strict: bool = False,
                reuse: dict[str, Path] | None = None, used: list | None = None,
                max_seconds: float = MAX_SECONDS, pitch: str = "+0Hz",
-               mood: str | None = None) -> Path:
-    """Makes the video. Pictures in `reuse` are kept; the pictures used are added to `used`."""
+               mood: str | None = None, extras: list[dict] | None = None) -> Path:
+    """Makes the video. Pictures in `reuse` are kept; the pictures used are added to `used`.
+    `extras` (puzzle videos) gives each scene its question card, memory grid and countdown."""
     scenes = clean_rows(rows)
     if not scenes:
         raise ValueError("The scene table is empty. Write a script first, or type your scenes in.")
@@ -185,6 +186,9 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
                                    pitch=p))
         return out
 
+    extras = list(extras or []) + [{}] * len(scenes)
+    thinking = sum(float(e.get("countdown", 0)) for e in extras[:len(scenes)])
+    max_seconds -= thinking  # the countdowns are silent time on top of the voice
     spoken = speak_all(speed)
     # YouTube Shorts must stay under 60 seconds. If the voice runs long, speak a little faster.
     speech = sum(s.duration for s in spoken)
@@ -195,13 +199,14 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
         spoken = speak_all(f"+{faster}%")
     # Still too long: leave out middle scenes (keeping the hook and the ending) until it fits.
     keep = list(range(len(spoken)))
-    while len(keep) > 2 and sum(spoken[i].duration for i in keep) > max_seconds - video_overhead(len(keep)):
+    puzzle = any(extras[:len(scenes)])  # every puzzle scene is needed, so none is left out
+    while not puzzle and len(keep) > 2 and sum(spoken[i].duration for i in keep) > max_seconds - video_overhead(len(keep)):
         dropped = keep.pop(len(keep) // 2)
         log(f"Still too long, so scene {dropped + 1} is left out.")
-    clips = [SceneClip(image=images[i], spoken=spoken[i]) for i in keep]
+    clips = [SceneClip(image=images[i], spoken=spoken[i], extras=extras[i] or None) for i in keep]
 
     from .images import cloudflare_out
-    if config.SECOND_SHOTS and config.MOTION == "lively" and provider != PLACEHOLDER and not cloudflare_out():  # backup pictures are slow
+    if not puzzle and config.SECOND_SHOTS and config.MOTION == "lively" and provider != PLACEHOLDER and not cloudflare_out():  # backup pictures are slow
         add_second_shots(clips, [scenes[i][1] for i in keep], style, provider, seed, log)
 
     if config.LAYERS:

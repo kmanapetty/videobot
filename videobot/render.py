@@ -35,6 +35,11 @@ class SceneClip:
     cutout2: Image.Image | None = None
     cut: float = 0.0
     video: Path | None = None  # optional AI-animated clip of this scene (replaces the camera moves)
+    extras: dict | None = None  # puzzle videos: text card, memory grid, countdown (see puzzles.scene_extras)
+
+    @property
+    def countdown(self) -> float:
+        return float((self.extras or {}).get("countdown", 0))
 
 
 def loudness(audio_path: Path, rate: int = 50) -> np.ndarray:
@@ -316,6 +321,46 @@ def _clip_index(since: float, n: int, fps: float, length: float) -> int:
     return k if k < n else period - k
 
 
+class PuzzleOverlay:
+    """Draws a puzzle scene's question card, memory grid and countdown timer on top of the picture."""
+
+    def __init__(self, extras: dict, w: int, h: int, countdown_at: float):
+        from . import puzzles
+
+        self.w, self.h = w, h
+        self.card = puzzles.text_card(extras["text"], w, extras.get("answer", False)) if extras.get("text") else None
+        self.grid = puzzles.grid(extras["items"], w, extras.get("hide"), extras.get("highlight")) \
+            if extras.get("items") else None
+        self.countdown = float(extras.get("countdown", 0))
+        self.countdown_at = countdown_at
+
+    def _pop(self, img: Image.Image, since: float) -> Image.Image:
+        s = 0.8 + 0.2 * _ease_out_back(since / 0.4)
+        if s >= 0.999:
+            return img
+        return img.resize((max(1, int(img.width * s)), max(1, int(img.height * s))), Image.BILINEAR)
+
+    def draw(self, frame: Image.Image, since: float) -> Image.Image:
+        from . import puzzles
+
+        out = frame.convert("RGBA")
+        w, h = self.w, self.h
+        top = int(h * 0.09)
+        if self.card is not None:
+            card = self._pop(self.card, since)
+            out.alpha_composite(card, ((w - card.width) // 2, top + (self.card.height - card.height) // 2))
+            top += self.card.height + int(h * 0.03)
+        if self.grid is not None:
+            grid = self._pop(self.grid, since - 0.1)
+            gy = max(top, int(h * 0.32))  # the same place in every scene when it fits
+            out.alpha_composite(grid, ((w - grid.width) // 2, gy + (self.grid.height - grid.height) // 2))
+        left = self.countdown - (since - self.countdown_at)
+        if self.countdown and since >= self.countdown_at and left > 0:
+            clock = puzzles.timer(w, left, self.countdown)
+            out.alpha_composite(clock, ((w - clock.width) // 2, int(h * 0.74) - clock.height // 2))
+        return out.convert("RGB")
+
+
 def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), progress=None,
                  mood: str | None = None) -> Path:
     from . import config
@@ -330,13 +375,17 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
     all_words: list[Word] = []
     for i, sc in enumerate(scenes):
         sc.start = t
-        sc.duration = sc.spoken.duration + GAP + (TAIL if i == len(scenes) - 1 else 0)
+        sc.duration = sc.spoken.duration + GAP + sc.countdown + (TAIL if i == len(scenes) - 1 else 0)
         sc.motion = MOTIONS[i % len(MOTIONS)]
         all_words += [Word(wd.text, t + wd.start, t + wd.end) for wd in sc.spoken.words]
         t += sc.duration
     total = t
 
     bases = [_cover(Image.open(sc.image).convert("RGB"), bw, bh) for sc in scenes]
+    from PIL import ImageEnhance
+    # Puzzle scenes: the picture is a little darker so the question card and timer stand out.
+    bases = [ImageEnhance.Brightness(b).enhance(0.72) if sc.extras else b for b, sc in zip(bases, scenes)]
+    overlays = [PuzzleOverlay(sc.extras, w, h, sc.spoken.duration + 0.1) if sc.extras else None for sc in scenes]
     layers = [Layers(b, sc.cutout, Layers.ENTRANCES[i % len(Layers.ENTRANCES)]) if sc.cutout is not None else None
               for i, (b, sc) in enumerate(zip(bases, scenes))]
     bases2 = [_cover(Image.open(sc.image2).convert("RGB"), bw, bh) if sc.image2 else None for sc in scenes]
@@ -397,6 +446,8 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
             frame = transition(kind, scene_frame(i - 1, t), frame, since / FADE)
         if sparkles is not None:
             frame = sparkles.draw(frame, t)
+        if overlays[i] is not None:
+            frame = overlays[i].draw(frame, since)
         cap = captions.image_at(t)
         if cap is not None:
             frame.paste(cap, (0, caption_y - cap.height // 2), cap)
@@ -406,6 +457,11 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
 
     video = VideoClip(make_frame, duration=total)
     audio_clips = [AudioFileClip(str(sc.spoken.audio_path)).with_start(sc.start) for sc in scenes]
+    for k, sc in enumerate(scenes):  # the countdown ticks while the viewer thinks
+        if sc.countdown:
+            from .puzzles import ticks
+            tick = ticks(int(sc.countdown), out_path.with_name(f"{out_path.stem}.ticks{k}.wav"))
+            audio_clips.append(AudioFileClip(str(tick)).with_start(sc.start + sc.spoken.duration + 0.1))
     if mood is not None and config.MUSIC:
         # Background music made by code for this video (free, no copyright claims), quiet under the voice.
         from .music import bed

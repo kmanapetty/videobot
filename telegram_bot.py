@@ -160,6 +160,9 @@ Under every video:
   ✏️ Make changes, then tell me what to change, like "make scene 3 funnier", "female voice"
      or "shorter". I keep the pictures you didn't ask to change. You can also just reply to a video.
 
+🧩 Puzzle videos for the Brain channel: ask for "a riddle", "a trick question" or "a memory test"
+(or just "a brain puzzle" and I'll take turns). Viewers get 5 seconds on a ticking timer to answer.
+
 🗓 Daily videos: send a list of ideas and a time, like "daily at 6 pm: 1. Why cats purr 2. ...".
 I make one each day, send it here first, and YouTube posts it at that time. /schedule shows the plan.
 
@@ -168,6 +171,7 @@ You can still choose with #tags if you like:
   Voice: #female #male
   Style: #cartoon #anime #minimal #whiteboard #3d
   Length: #30s up to #60s
+  Puzzle: #riddle #trick #memory #puzzle
 
 Example: Why octopuses are so smart #hindi #female #anime #40s
 
@@ -194,6 +198,35 @@ class Request:
     post: bool = False
     instructions: str = ""
     voice_fixed: bool = False  # they chose the voice, so the script's mood doesn't change it
+    puzzle: str = ""  # riddle, trick or memory: a puzzle video for the Brain channel
+
+
+PUZZLE_TAGS = {"riddle": "riddle", "trick": "trick", "memory": "memory", "puzzle": "any"}
+
+
+def pick_puzzle(kind: str) -> str:
+    """The puzzle kind; "any" takes turns, so the channel gets a mix (the kind made least recently)."""
+    from videobot.puzzles import KINDS
+    if kind in KINDS:
+        return kind
+    recent = [h.get("puzzle", "") for h in history()]
+    return max(KINDS, key=lambda k: recent.index(k) if k in recent else len(recent) + 1)
+
+
+def recent_puzzles() -> str:
+    return "; ".join(h.get("title", "") for h in history()[:15] if h.get("puzzle"))
+
+
+def write_for(req: "Request"):
+    """Writes the script: a puzzle for puzzle requests, a story for everything else (both fact-checked)."""
+    from videobot.script_writer import write_script
+    if req.puzzle:
+        from videobot.puzzles import write_puzzle
+        return write_puzzle(req.puzzle, req.topic, req.seconds, voice_language(req.voice), req.style,
+                            req.instructions, avoid=recent_puzzles())
+    n_scenes = max(6, min(14, round(req.seconds / 4.5)))
+    return write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style,
+                        req.instructions)
 
 
 def pick_voice(language: str, gender: str | None, avoid: str | None = None) -> str:
@@ -247,6 +280,11 @@ def parse_request(text: str, plan=None) -> Request:
         # K's standing choice: Minimal, except topics with their own style (Scouts and Guides: anime).
         from videobot.knowledge import style_for
         req.style = style_for(topic, req.instructions) or "Minimal"
+    kind = next((PUZZLE_TAGS[t] for t in tags if t in PUZZLE_TAGS), "") or (getattr(plan, "puzzle", "") or "")
+    if kind:
+        req.puzzle = pick_puzzle(kind)
+        if plan is None or not getattr(plan, "seconds", 0):
+            req.seconds = 40
     for t in tags:
         if t in STYLE_TAGS:
             req.style = STYLE_TAGS[t]
@@ -320,7 +358,10 @@ def history() -> list[dict]:
 
 
 def remember_video(vid: str | None, req: "Request", title: str) -> None:
-    items = [{"id": vid, "topic": req.topic, "title": title, "date": time.strftime("%d %b %H:%M")}] + history()
+    item = {"id": vid, "topic": req.topic, "title": title, "date": time.strftime("%d %b %H:%M")}
+    if req.puzzle:
+        item["puzzle"] = req.puzzle
+    items = [item] + history()
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     HISTORY_FILE.write_text(json.dumps(items[:15], ensure_ascii=False))
     persist()
@@ -488,12 +529,8 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
                   f"Voice: {req.voice} · Style: {req.style} · About {req.seconds}s"
                   + (f"\nYour wishes: {req.instructions}" if req.instructions else "")
                   + (BACKUP_NOTE if backup else "\nIt'll be here in about 5 minutes."))
-    from videobot.script_writer import write_script
-
     def job():
-        n_scenes = max(6, min(14, round(req.seconds / 4.5)))
-        script = write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style,
-                              req.instructions)
+        script = write_for(req)
         from videobot.script_writer import LAST_WRITER
         print(f"Script written by {LAST_WRITER[0]}: {script.title}")
         script = add_part(script, channel_for(req.topic, req.instructions, script.title), req.instructions)
@@ -728,13 +765,10 @@ def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str
     """Makes the video for one idea, sends it here, and uploads it to go live at its time."""
     from videobot import schedule as sch
     from videobot.planner import plan_video
-    from videobot.script_writer import write_script
 
     plan = plan_video(idea, history_text())
     req = parse_request(idea, plan)
-    n_scenes = max(6, min(14, round(req.seconds / 4.5)))
-    script = write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style,
-                          req.instructions)
+    script = write_for(req)
     script = add_part(script, channel_for(idea, req.topic), req.instructions)
     sent = make_and_send(chat_id, req, script, intro=f"🗓 Your scheduled video for {sch.pretty(key)}.")
     if not sent:
@@ -910,6 +944,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     from videobot.images import default_provider
     from videobot.pipeline import make_video, reuse_key
 
+    from videobot.puzzles import is_puzzle, scene_extras
     from videobot.voices import delivery
 
     # Checked notes (uniforms, people, era) for this topic, so Claude draws them right.
@@ -924,7 +959,8 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     print(f"Voice: {req.voice}, mood {getattr(script, 'mood', '?')}, speed {rate}, pitch {pitch}")
     video = make_video(rows, script.title, req.style, req.voice, default_provider(req.style),
                        "720p (faster)", speed=rate, pitch=pitch, log=print, strict=True, reuse=reuse,
-                       used=used, mood=getattr(script, "mood", "") or "energetic")
+                       used=used, mood=getattr(script, "mood", "") or "energetic",
+                       extras=scene_extras(script) if is_puzzle(script) else None)
     if video.stat().st_size > MAX_UPLOAD_BYTES:
         send(chat_id, "⚠️ The video came out bigger than Telegram allows (50 MB). "
                       "Try a shorter length, like #30s.")
@@ -995,7 +1031,8 @@ def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> 
         else:
             new_voice = voice  # a change to the words or pictures keeps the same voice (Scout videos stay Ava)
         req = Request(topic=data.get("topic", script.title), voice=new_voice, voice_fixed=True,
-                      style=edited.style, seconds=edited.seconds, instructions=data.get("instructions", ""))
+                      style=edited.style, seconds=edited.seconds, instructions=data.get("instructions", ""),
+                      puzzle=getattr(edited.script, "puzzle", "") or "")
         reuse = {key: Path(path) for (key, _), path in zip(data.get("pictures", []), data["image_paths"])}
         keys = [reuse_key(req.style, with_character(s.visual, edited.script.character))
                 for s in edited.script.scenes]
