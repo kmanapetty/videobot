@@ -27,6 +27,7 @@ class Plan(BaseModel):
     gender: Literal["male", "female"] = Field(description="Narrator voice: female unless they asked for a male voice.")
     voice_asked: bool = Field(default=False, description="True only if they asked for a particular voice (male, female, a named voice).")
     voice_name: str = Field(default="", description="The narrator's name if they named one (for example Ava, Emma, Andrew), else empty.")
+    puzzle: Literal["", "riddle", "trick", "memory", "any"] = Field(default="", description="For a video: the puzzle kind if they asked for a puzzle video (riddle, trick question, memory test; any = a puzzle without saying which kind). Empty for a normal story or fact video.")
     style: Style = Field(default="Minimal", description="Picture style: Minimal unless they named another style.")
     style_asked: bool = Field(default=False, description="True only if they named a picture style.")
     seconds: int = Field(description="Length in seconds, 30 to 60.")
@@ -100,7 +101,11 @@ If it is a video, decide the settings:
   particular voice, and put the narrator's name in "voice_name" if they named one (like "Ava").
 - style: Minimal, unless they named another style (Cartoon, Anime-like, Whiteboard, 3D or Realistic). Set "style_asked"
   to true only if they named one. (The bot picks the creator's preferred style for some topics itself.)
-- seconds: 30 to 60. Simple facts 30 to 40, explainers and stories 45 to 60. Use what they asked for if they said.
+- puzzle: only when they ask for a puzzle video. "riddle" for a riddle with a countdown, "trick" for a trick
+  question (the gut answer is wrong), "memory" for a memory test (remember objects, spot the missing one),
+  "any" for "a puzzle" or "brain teaser" without the kind. Leave it empty for every other video. For a
+  puzzle, "topic" is the theme they gave (for example "animals" or "a riddle about time"), or "brain puzzle".
+- seconds: 30 to 60. Puzzles 35 to 45. Simple facts 30 to 40, explainers and stories 45 to 60. Use what they asked for if they said.
 - topic: the subject of the video only, as a short title (under 8 words), spelling fixed, without any
   instructions. For example "create a video on the fisrt moon landing only facts" -> "The first moon landing".
 - instructions: everything else they asked for about the content, tone or calls to action, in English

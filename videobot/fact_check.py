@@ -59,6 +59,12 @@ class CheckedScript(BaseModel):
 
 LAST_FACT_CHECK: list[Claim] = []
 
+PUZZLE_NOTE = """
+4. This is a PUZZLE video (a riddle, trick question or memory test). The puzzle itself, its question, its
+   answer and the countdown lines are a game, not factual claims: keep them word for word (verdict
+   storytelling). Check only the facts about the brain and any study it names. Never reveal the answer
+   before the reveal scene."""
+
 
 def _script_json(script: Script) -> str:
     return json.dumps({"title": script.title, "hook": script.hook, "description": script.description,
@@ -183,7 +189,7 @@ THE SCRIPT (JSON):
    - Dramatised moments (what a character felt or did) are fine if they could have happened and the facts
      around them stay true. Don't give invented names to real but unnamed people.
 3. Return the corrected title, hook, description, exactly {n} narrations and exactly {n} visuals in scene
-   order (copy visuals exactly unless one shows something false). The hook must match scene 1's narration."""
+   order (copy visuals exactly unless one shows something false). The hook must match scene 1's narration.{PUZZLE_NOTE if script.puzzle else ""}"""
 
             def problem(out: CheckedScript) -> str:
                 if not out.claims:
@@ -220,6 +226,6 @@ THE SCRIPT (JSON):
         "title": out.title.strip() or script.title,
         "hook": out.hook.strip() or script.hook,
         "description": out.description.strip() or script.description,
-        "scenes": [Scene(narration=t.strip() or sc.narration, visual=v.strip() or sc.visual)
+        "scenes": [sc.model_copy(update={"narration": t.strip() or sc.narration, "visual": v.strip() or sc.visual})
                    for t, v, sc in zip(out.narrations, visuals, script.scenes)],
     })

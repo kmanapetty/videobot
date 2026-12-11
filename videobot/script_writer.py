@@ -13,6 +13,11 @@ from . import config
 class Scene(BaseModel):
     narration: str = Field(description="What the voice says in this scene, in the requested language.")
     visual: str = Field(description="English description of the picture for this scene, for an AI image generator: the main character (with their look) doing a specific action, the setting, and the camera shot.")
+    # Puzzle videos only (riddles, trick questions, memory tests). Story videos leave these empty.
+    screen_text: str = Field(default="", description="Puzzle videos only: big text shown on screen in this scene (the question, a dare or the answer). Empty for story videos.")
+    countdown: int = Field(default=0, description="Puzzle videos only: seconds of silent thinking time with a ticking timer after the narration (usually 5). 0 for story videos.")
+    show_items: Literal["", "all", "missing", "answer"] = Field(default="", description="Memory tests only: show the objects grid (all), the grid with one missing (missing), or the grid with the missing one revealed (answer). Empty otherwise.")
+    is_answer: bool = Field(default=False, description="Puzzle videos only: true for the scene that reveals the answer.")
 
 
 class Script(BaseModel):
@@ -23,6 +28,9 @@ class Script(BaseModel):
     scenes: list[Scene]
     description: str = Field(default="", description="YouTube description: 2 or 3 short sentences that make people want to watch, then one friendly line inviting them to subscribe for more on this topic, in the requested language, no hashtags.")
     hashtags: list[str] = Field(default_factory=list, description="5 to 8 relevant, popular YouTube hashtags without the # sign, no spaces inside a hashtag. Include Shorts.")
+    puzzle: Literal["", "riddle", "trick", "memory"] = Field(default="", description="Puzzle videos only: the kind of puzzle. Empty for story videos.")
+    items: list[str] = Field(default_factory=list, description="Memory tests only: the 6 objects to memorize. Empty otherwise.")
+    missing: str = Field(default="", description="Memory tests only: the object that disappears. Empty otherwise.")
     mood: Literal["warm", "energetic", "playful", "calm", "mysterious", "dramatic"] = Field(default="energetic", description="How the narrator should sound for this script. Pick energetic unless the topic clearly needs another: energetic (exciting, surprising facts, the usual choice), warm (friendly, heartfelt), energetic (exciting, fast facts, sports), playful (funny, kids, animals), calm (wellness, gentle explainers), mysterious (secrets, mind tricks, the unknown), dramatic (history, big stories, suspense).")
 
 
@@ -280,7 +288,8 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
         script = _gemini(prompt)
         LAST_WRITER[0] = LAST_BACKUP[0]
     from .fact_check import fact_check
-    return _ensure_subscribe(fact_check(script, topic, instructions, language), topic, language)
+    from .puzzles import strip
+    return _ensure_subscribe(fact_check(strip(script), topic, instructions, language), topic, language)
 
 
 def _ensure_subscribe(script: Script, topic: str, language: str) -> Script:
@@ -290,8 +299,8 @@ def _ensure_subscribe(script: Script, topic: str, language: str) -> Script:
     last = script.scenes[-1]
     if "subscri" not in last.narration.lower():
         label = topic.split("\n")[0].strip()[:40]
-        cta = f"Subscribe for more {label} facts!" if language == "English" else "Subscribe for more!"
-        script.scenes[-1] = Scene(narration=last.narration + f" {cta}", visual=last.visual)
+        cta = f"Subscribe for more {label}{'' if label.endswith('puzzles') else ' facts'}!" if language == "English" else "Subscribe for more!"
+        script.scenes[-1] = last.model_copy(update={"narration": last.narration + f" {cta}"})
     if "subscri" not in script.description.lower():
         script.description += f" Subscribe for more on {topic.split(chr(10))[0].strip()[:40]}."
     return script
