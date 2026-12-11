@@ -109,12 +109,19 @@ def set_part(channel: str, number: int) -> None:
     persist()
 
 
+# Only Scout and Guide videos are a numbered series (K, Dec 11): Brain videos (facts and puzzles) get no number.
+NUMBERED_CHANNELS = {"scout"}
+
+
 def add_part(script, channel: str, wishes: str = ""):
     """Starts the video with its part number on its channel ("Part 12!") and adds it to the title.
     A part number the creator gave ("this is part 5") wins over the bot's own count, and the number is never
     said twice (for example after "Welcome back to part 5")."""
     from videobot.script_writer import Scene
 
+    if channel not in NUMBERED_CHANNELS:
+        script.title = PART_RE.sub("", script.title).strip()
+        return script
     m = re.search(r"\bpart\s*(\d+)\b", wishes or "", re.I)
     n = int(m.group(1)) if m else next_part(channel)
     said = re.compile(rf"\bpart\s*{n}\b", re.I)

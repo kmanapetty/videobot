@@ -187,14 +187,17 @@ def test_part_numbers_count_per_channel(bot, monkeypatch):
                       scenes=[Scene(narration="Your brain takes out the trash!", visual="v"),
                               Scene(narration="Subscribe!", visual="w")])
 
-    s = bot.add_part(script(), "brain")  # the first numbered video follows the 11 already on the channel
-    assert s.scenes[0].narration == "Part 12! Your brain takes out the trash!"
-    assert s.title == "Your brain cleans itself | Part 12" and s.hook.startswith("Part 12!")
+    # Brain videos (facts and puzzles) are not numbered (K, Dec 11).
+    s = bot.add_part(script(), "brain")
+    assert s.scenes[0].narration == "Your brain takes out the trash!" and s.title == "Your brain cleans itself"
+    youtube.save_refresh_token(bot.yt_token_file("scout"), "r", bot.TOKEN)
+    s = bot.add_part(script(), "scout")  # the first numbered video follows the channel's videos (11 - the extra one)
+    assert s.scenes[0].narration == "Part 11! Your brain takes out the trash!"
+    assert s.title == "Your brain cleans itself | Part 11" and s.hook.startswith("Part 11!")
     # Not published yet, so the next video gets the same number (unpublished videos don't use one up).
-    assert bot.add_part(script(), "brain").scenes[0].narration.startswith("Part 12!")
-    assert bot.add_part(script(), "scout").scenes[0].narration.startswith("Part 1!")  # not connected: starts at 1
-    bot.posted_part("brain", "Your brain cleans itself | Part 12")  # published
-    assert bot.add_part(script(), "brain").title.endswith("| Part 13")
+    assert bot.add_part(script(), "scout").scenes[0].narration.startswith("Part 11!")
+    bot.posted_part("scout", "Your brain cleans itself | Part 11")  # published
+    assert bot.add_part(script(), "scout").title.endswith("| Part 12")
 
 
 def test_character_added_to_pictures(bot):

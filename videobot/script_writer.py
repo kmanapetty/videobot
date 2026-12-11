@@ -98,7 +98,7 @@ Story rules:
   split scenes into "his" and "her" sides. The character keeps its natural colour.
 - If they want a series, you may name it, but never say it is "back" or mention earlier episodes,
   because you can't know what came before. Don't write a part or episode number yourself (the bot adds
-  the right part number at the start), and each video must make sense to a first-time viewer.
+  one only for Scout and Guide videos), and each video must make sense to a first-time viewer.
 - Facts must be true, and so must the hook: no exaggerations like "secretly" or "nobody knows" unless they
   are literally true. If sources disagree on a number or detail, don't state it (say "a group", not a guess).
   Don't change what happened to make a better story (if the answer was "no", don't imply "yes").
