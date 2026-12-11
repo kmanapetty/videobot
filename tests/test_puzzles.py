@@ -79,3 +79,11 @@ def test_puzzle_video_renders(tmp_path: Path):
     out = render_video(clips, tmp_path / "v.mp4")
     assert out.stat().st_size > 20_000
     assert clips[1].duration >= 6.0  # 1s of voice + 5s to think
+
+
+def test_no_maths_puzzles():
+    """K, Dec 11: no maths puzzles in Brain videos."""
+    for kind in puzzles.KINDS:
+        p = puzzles.prompt(kind, "brain puzzle", 40, "English", "Minimal").lower()
+        assert "no maths" in p
+        assert "$1.10" not in p and "5 cents" not in p and "47 days" not in p
