@@ -233,6 +233,12 @@ def placeholder(style: str, index: int, size=(720, 1280)) -> Image.Image:
     return Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
 
 
+def _plan_limit(e: Exception) -> bool:
+    """True if Claude stopped because the plan's usage limit was reached."""
+    text = str(e).lower()
+    return "hit your" in text and "limit" in text
+
+
 class PictureError(RuntimeError):
     quota_used_up = False
 
@@ -277,7 +283,8 @@ def _checked_cloudflare(prompt: str, style: str, seed: int, visual: str, log=pri
     tries, fixes = [], ""
     attempts = max(1, config.PICTURE_TRIES if config.PICTURE_CHECK else 1)
     for attempt in range(attempts):
-        img = _cloudflare(prompt + fixes + f". Avoid: {NEGATIVE}", seed + 1000 * attempt)
+        # The fixes go FIRST: the image model pays most attention to the start of the prompt.
+        img = _cloudflare(fixes + prompt + f". Avoid: {NEGATIVE}", seed + 1000 * attempt)
         if not config.PICTURE_CHECK:
             return img
         v = picture_check.check(img, visual, style)
@@ -286,7 +293,7 @@ def _checked_cloudflare(prompt: str, style: str, seed: int, visual: str, log=pri
         tries.append((img, v))
         if picture_check.good(v):
             break
-        fixes = (". Make sure: " + "; ".join(v.problems)[:400]) if v and v.problems else fixes
+        fixes = ("Make sure: " + "; ".join(v.problems)[:400] + ". ") if v and v.problems else fixes
     return max(tries, key=lambda t: (0, 0) if t[1] is None else (-len(t[1].problems), t[1].score))[0]
 
 
@@ -316,14 +323,17 @@ def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Pa
             if p == PLACEHOLDER or (p == CLOUDFLARE and CF_OUT[0]):
                 continue
             try:
-                img = _generate(p, prompt, style, seed + index, index, log=log, visual=visual)
+                # Anime/Realistic: one seed for the whole video, so the same person keeps a closer face.
+                same = p == CLOUDFLARE and style in config.IMAGE_MODEL_STYLES
+                img = _generate(p, prompt, style, seed if same else seed + index, index, log=log, visual=visual)
                 img.convert("RGB").save(path)
                 if p != provider:
                     log(f"Scene {index + 1}: used {p} because {provider} failed.")
                 return path, "ok"
             except Exception as e:
                 errors.append(f"{p}: {e}")
-                quota = quota or isinstance(e, QuotaUsedUp)
+                # Cloudflare's free pictures or the Claude plan's 5-hour limit ran out: offer to make it later.
+                quota = quota or isinstance(e, QuotaUsedUp) or _plan_limit(e)
                 log(f"Scene {index + 1}: {p} failed ({e}).")
         err = PictureError("Couldn't make the pictures. " + " | ".join(errors[-3:]))
         err.quota_used_up = quota or CF_OUT[0]

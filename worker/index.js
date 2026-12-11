@@ -38,25 +38,39 @@ async function tg(env, method, body) {
 }
 
 async function startVideoMaker(env, update, chatId) {
-  const r = await fetch(
-    `https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/telegram-bot.yml/dispatches`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.GITHUB_TOKEN}`,
-        Accept: "application/vnd.github+json",
-        "User-Agent": "videobot-instant-replies",
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
-      body: JSON.stringify({ ref: "main", inputs: { update: JSON.stringify(update) } }),
-    },
-  );
-  if (!r.ok && chatId) {
-    await tg(env, "sendMessage", {
-      chat_id: chatId,
-      text: `⚠️ I couldn't start the video maker (GitHub answered ${r.status}). The GitHub token may have expired.`,
-    });
+  // GitHub sometimes answers 500/502/503 for a few seconds: try again before giving up.
+  let r = null;
+  for (const wait of [0, 2000, 5000, 10000]) {
+    if (wait) await new Promise((ok) => setTimeout(ok, wait));
+    try {
+      r = await fetch(
+        `https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/telegram-bot.yml/dispatches`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+            Accept: "application/vnd.github+json",
+            "User-Agent": "videobot-instant-replies",
+            "X-GitHub-Api-Version": "2022-11-28",
+          },
+          body: JSON.stringify({ ref: "main", inputs: { update: JSON.stringify(update) } }),
+        },
+      );
+    } catch (e) {
+      r = null;
+    }
+    if (r && (r.ok || (r.status < 500 && r.status !== 429))) break;
   }
+  if ((!r || !r.ok) && chatId) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: dispatchProblem(r ? r.status : 0) });
+  }
+}
+
+function dispatchProblem(status) {
+  if (status === 401 || status === 403) {
+    return `⚠️ I couldn't start the video maker: GitHub refused the key (answer ${status}). The GitHub token may have expired.`;
+  }
+  return `⚠️ GitHub (where I make videos) is having a problem right now (answer ${status || "none"}), and it still failed after 4 tries. Nothing is wrong with your request: please send it again in a few minutes.`;
 }
 
 // Simple public pages, used as the "homepage" and "privacy policy" links that Google asks for.

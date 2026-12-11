@@ -59,7 +59,7 @@ PICTURE_TRIES = int(get("VIDEOBOT_PICTURE_TRIES", "3"))  # drawings per scene at
 PICTURE_MIN_SCORE = int(get("VIDEOBOT_PICTURE_MIN_SCORE", "7"))
 # Styles drawn by an image model (Cloudflare's free FLUX) instead of Claude's SVG drawings, because picture
 # code can't look like real anime or paintings (K chose this on Dec 9). Claude draws them if Cloudflare is out.
-IMAGE_MODEL_STYLES = {s.strip() for s in get("VIDEOBOT_IMAGE_MODEL_STYLES", "Anime-like,Realistic").split(",") if s.strip()}
+IMAGE_MODEL_STYLES = {s.strip() for s in get("VIDEOBOT_IMAGE_MODEL_STYLES", "Anime-like,Realistic,Minimal,Cartoon,3D").split(",") if s.strip()}
 CLAUDE_PICTURES = get("VIDEOBOT_CLAUDE_PICTURES", "1") not in ("0", "false", "no", "off")
 CLAUDE_PICTURE_THREADS = int(get("VIDEOBOT_CLAUDE_PICTURE_THREADS", "4"))
 # Real AI motion for the opening scene from a free Hugging Face app (about 5 free GPU minutes a day).
