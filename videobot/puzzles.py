@@ -306,7 +306,7 @@ Rules:
 - No made-up statistics ("only 1 in 100 get this") and no exaggerations. Say "most people" only for
   puzzles where studies show most people get it wrong (like the bat-and-ball puzzle).
 - No stereotypes about any group, and words that fit every viewer.
-- Don't write a part number (the bot adds it). Each video makes sense on its own.
+- Never write a part or episode number. Each video makes sense on its own.
 - The LAST scene invites viewers, warmly and briefly, to subscribe for more brain puzzles. Only that one call
   to action, but it may ask them to say in the comments how fast they got it.
 - screen_text is short (under 20 words), written exactly as it should appear on screen, with no emojis.
