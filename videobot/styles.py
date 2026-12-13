@@ -6,12 +6,20 @@ STYLES = {
         "colors": ((255, 183, 77), (229, 57, 53)),
     },
     "Anime-like": {
-        "prompt": ("high quality anime key visual, like a frame from a modern anime film, clean line art, cel "
-                   "shading, expressive natural faces, correct anatomy with complete hands and arms, soft "
-                   "dramatic lighting, detailed painted background, modest period-accurate clothing. Anime is only the "
-                   "drawing technique: people's ethnicity, age and the country, landmarks and buildings must be "
-                   "exactly as described, never Japanese unless the description says Japan"),
+        # No "never Japanese" here: picture AIs ignore "never", so naming it pulled faces the wrong way (Part 9).
+        "prompt": ("anime-inspired illustration with semi-realistic faces, realistic eye size, true facial bone "
+                   "structure and skin tone of the people described, clean line art, soft cel shading, detailed "
+                   "painted period background, modest period-accurate clothing, complete hands and arms. People, "
+                   "country, landmarks and buildings exactly as described"),
         "colors": ((94, 53, 177), (236, 64, 122)),
+    },
+    "Storybook": {
+        # K chose this for Scout and Guide videos (Dec 13): it keeps people's ethnicity and age right far better
+        # than anime, which gives everyone the same default anime face.
+        "prompt": ("classic illustrated children's storybook painting, ink lines with watercolour and gouache, warm "
+                   "rich colours, characterful true-to-life faces and proportions, detailed period setting, exactly "
+                   "the people described and no extra people"),
+        "colors": ((191, 144, 0), (121, 85, 72)),
     },
     "Minimal": {
         "prompt": ("bold modern flat vector illustration, simple clean shapes, bright saturated colours with strong contrast, "

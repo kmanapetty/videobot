@@ -31,6 +31,9 @@ STYLE_NOTES = {
                    "Indian characters have South Asian features; modern Americans look contemporary American). "
                    "Never use generic large-eyed East-Asian anime faces when the setting is a different culture. "
                    "Never flat clip-art."),
+    "Storybook": ("classic children's storybook illustration: ink outlines with soft watercolour-like fills "
+                  "and gentle gradients, warm rich period colours, true-to-life proportions and faces with natural "
+                  "skin tones that match the place and era, detailed painted backgrounds, never flat clip-art"),
     "Minimal": ("minimalist flat vector, simple geometric shapes, clean space, and a BOLD, saturated colour "
                 "palette with strong contrast (never washed-out pastels, beige or grey)"),
     "Whiteboard": "hand-drawn whiteboard doodle look: black marker lines on white, a few accent colours",

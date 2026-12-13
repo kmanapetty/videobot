@@ -190,7 +190,7 @@ I check for messages every few minutes, and a video takes a few more minutes to 
 
 STYLE_TAGS = {
     "cartoon": "Cartoon", "anime": "Anime-like", "minimal": "Minimal",
-    "whiteboard": "Whiteboard", "3d": "3D", "realistic": "Realistic",
+    "whiteboard": "Whiteboard", "3d": "3D", "realistic": "Realistic", "storybook": "Storybook",
 }
 LANG_TAGS = {"english", "hindi", "malayalam", "tamil", "telugu"}
 # If the topic is typed in an Indian script, use that language without needing a tag.

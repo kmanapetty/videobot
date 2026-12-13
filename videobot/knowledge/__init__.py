@@ -3,7 +3,7 @@ picture style to use). Each topic is a Markdown file in this folder with a small
 
     ---
     keywords: scout, guide, baden-powell
-    style: Anime-like
+    style: Storybook
     voice: English (US) - Ava, female
     ---
     ...notes...

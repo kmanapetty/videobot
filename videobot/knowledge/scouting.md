@@ -1,6 +1,6 @@
 ---
 keywords: scout, scouts, scouting, guide, guides, guiding, baden-powell, baden powell, brownsea, mafeking, girl guide, cub, cubs, bulbul, bulbuls, rover, ranger, jamboree, wosm, wagggs, olave, agnes baden, bharat scouts, woggle, fleur-de-lis, trefoil
-style: Anime-like
+style: Storybook
 voice: English (US) - Ava, female
 ---
 FACTS (checked; use these, and don't invent other numbers or quotes):
@@ -41,12 +41,17 @@ GEOGRAPHY AND ETHNICITY:
   Indian dress (saris, kurtas, dhotis, British-Indian colonial uniform before 1947).
 - Stories in a mixed setting show the right mix (e.g. Brownsea camp had boys from different British backgrounds,
   not East-Asian anime faces).
+- In EVERY visual, give EVERY person their age, skin tone and hair (for example "a White British boy of about
+  12 with fair skin and light-brown hair", "two Indian boy Scouts of about 12 with brown skin and black hair").
+  Crowds too ("Scouts from many countries: African, South Asian, East Asian and European boys and girls").
 - NEVER apply generic East-Asian anime facial features to British, Indian or other non-Japanese characters.
 
 HOW THINGS LOOK (use in pictures):
-- Baden-Powell: a slim older man with a neat grey-white moustache, a wide-brimmed khaki campaign hat with
-  a pinched four-dent crown, a khaki shirt with pockets, a neckerchief, khaki shorts, long socks; in the
-  1899 army scenes, a khaki British Army officer's uniform.
+- Baden-Powell (born 1857), a slim White British man; draw his AGE BY THE YEAR of the scene:
+  1899 to 1900 (aged about 42): short dark-brown hair and a dark-brown moustache, a khaki British Army
+  officer's uniform. 1907 to 1910 (about 50): brown moustache starting to grey, receding hair. 1920s and
+  later (65+): an older man with a neat grey-white moustache. As Chief Scout: a wide-brimmed khaki campaign
+  hat with a pinched four-dent crown, a khaki shirt with pockets, a neckerchief, khaki shorts, long socks.
 - Lady Olave Baden-Powell: a smiling, warm woman with short wavy dark hair (white-grey when older), in a
   navy-blue Guide uniform with a brimmed hat, a tie or neckerchief and the trefoil badge.
 CHOOSE THE UNIFORM BY YEAR, AGE GROUP AND COUNTRY in the story (say it in every visual):
