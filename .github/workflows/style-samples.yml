@@ -3,8 +3,6 @@
 name: Style samples
 
 on:
-  push:
-    paths: [".github/workflows/style-samples.yml", "scripts/style_samples.py"]
   workflow_dispatch:
 
 permissions:
