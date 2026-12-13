@@ -25,7 +25,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements-bot.txt
-      - run: python scripts/style_samples.py
+      - run: PYTHONPATH=. python scripts/style_samples.py
       - name: Save the samples on the branch
         run: |
           mkdir -p samples && mv style-samples.jpg style-*.png samples/
