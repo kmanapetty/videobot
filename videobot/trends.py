@@ -1,0 +1,202 @@
+"""What people are searching for right now, so Brain videos pick topics and titles that get found.
+
+Two free sources, no sign-in or key needed:
+- Google Trends "Trending now" (the public RSS feed): the searches rising fastest today in India, the US
+  and the UK.
+- YouTube search suggestions (the words that pop up as you type in YouTube's search box): what people
+  actually type about a topic, most-searched first.
+
+A free AI (Gemini, then Cloudflare; never the Claude plan) links today's trends to brain and mind
+science, for example "daylight saving time" -> "What losing one hour of sleep does to your brain".
+Everything here is best-effort: if Google doesn't answer, videos are made exactly as before.
+"""
+from __future__ import annotations
+
+import html
+import json
+import re
+import time
+
+from pydantic import BaseModel, Field
+
+GEOS = {"IN": "India", "US": "the US", "GB": "the UK"}
+RSS = "https://trends.google.com/trending/rss?geo={geo}"
+SUGGEST = "https://suggestqueries.google.com/complete/search"
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+# What people type when they want brain and mind videos: their suggestions show what's popular right now.
+BRAIN_SEEDS = ["why does my brain", "brain facts", "psychology facts", "why do we", "why do i feel"]
+MIN_SCORE = 7  # out of 10: how strong and honest the link between a trend and a brain video must be
+
+LAST: dict = {}  # what the last lookups found, for the logs and the tests
+
+
+def _get(url: str, params: dict | None = None, timeout: int = 20) -> bytes:
+    import requests
+    r = requests.get(url, params=params, headers={"User-Agent": UA, "Accept-Language": "en"}, timeout=timeout)
+    r.raise_for_status()
+    return r.content
+
+
+def parse_rss(xml: str, geo: str = "") -> list[dict]:
+    """The trending searches in a Google Trends RSS feed: term, rough search count and news headlines."""
+    out = []
+    for item in re.findall(r"<item>(.*?)</item>", xml, re.S):
+        def tag(name, text=item):
+            m = re.search(rf"<{name}>(.*?)</{name}>", text, re.S)
+            return html.unescape(re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", m.group(1), flags=re.S)).strip() if m else ""
+        term = tag("title")
+        if not term:
+            continue
+        news = [tag("ht:news_item_title", n) for n in re.findall(r"<ht:news_item>(.*?)</ht:news_item>", item, re.S)]
+        out.append({"term": term, "traffic": tag("ht:approx_traffic"), "geo": geo, "news": [n for n in news if n][:2]})
+    return out
+
+
+def trending_now(geos=tuple(GEOS)) -> list[dict]:
+    """Today's fastest-rising Google searches in each country (empty if Google doesn't answer)."""
+    out = []
+    for geo in geos:
+        try:
+            out += parse_rss(_get(RSS.format(geo=geo)).decode("utf-8", "replace"), geo)
+        except Exception as e:
+            print(f"Google Trends ({geo}) didn't answer: {str(e)[:150]}")
+    return out
+
+
+def parse_suggest(raw: bytes) -> list[str]:
+    try:
+        data = json.loads(raw.decode("utf-8", "replace"))
+        return [s for s in data[1] if isinstance(s, str)]
+    except Exception:
+        return []
+
+
+def suggestions(query: str, country: str = "IN") -> list[str]:
+    """What people type into YouTube search starting with these words, most-searched first."""
+    try:
+        return parse_suggest(_get(SUGGEST, {"client": "firefox", "ds": "yt", "hl": "en", "gl": country,
+                                            "q": query}))
+    except Exception as e:
+        print(f"YouTube suggestions didn't answer: {str(e)[:150]}")
+        return []
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]+", text.lower()) if len(w) > 3}
+
+
+def search_hints(topic: str, limit: int = 8) -> list[str]:
+    """Real YouTube searches that match this topic, so the title and hashtags use the words people type."""
+    topic = re.sub(r"[^\w\s']", " ", (topic or "").split("\n")[0]).strip()
+    if not topic:
+        return []
+    key = _words(topic)
+    queries = [topic.lower(), " ".join(topic.lower().split()[:4])]
+    found: list[str] = []
+    for q in dict.fromkeys(queries):
+        for country in ("IN", "US"):
+            for s in suggestions(q, country):
+                if s not in found and (not key or _words(s) & key):
+                    found.append(s)
+        time.sleep(0.3)
+    LAST["hints"] = found[:limit]
+    return found[:limit]
+
+
+def prompt_note(hints: list[str]) -> str:
+    """The part of the script prompt that tells the writer what people search for."""
+    if not hints:
+        return ""
+    return ("What people type into YouTube search about this topic right now (most-searched first): "
+            + "; ".join(f'"{h}"' for h in hints) + ".\n"
+            "Use the closest of these phrases, word for word where it reads naturally, in the title, and put 2 or 3 "
+            "of their key words in the hashtags, ONLY when they honestly fit this video. The facts and the story "
+            "always come first: never add a claim, promise or topic just to match a search.\n")
+
+
+class TrendIdea(BaseModel):
+    trend: str = Field(description="The trending search, exactly as listed.")
+    idea: str = Field(description="The Brain video idea: an evergreen brain or mind science question, under 12 words, in English.")
+    why: str = Field(description="One short sentence on how the trend links to the idea.")
+    score: int = Field(description="1 to 10: how strong, natural and honest the link is, and how likely viewers are to click.")
+
+
+class TrendIdeas(BaseModel):
+    ideas: list[TrendIdea] = Field(default_factory=list)
+
+
+def _ideas_prompt(trends: list[dict], searches: list[str], avoid: list[str]) -> str:
+    lines = [f"- {t['term']} ({GEOS.get(t['geo'], t['geo'])}, {t['traffic'] or '?'} searches)"
+             + (f": {' / '.join(t['news'])}" if t["news"] else "") for t in trends]
+    return f"""You find video ideas for a YouTube Shorts channel about the brain and the mind (brain facts,
+psychology, sleep, memory, emotions, habits, senses, stress, learning, how the body and mind work).
+
+These searches are trending on Google today:
+{chr(10).join(lines) or "(none)"}
+
+People are also typing these into YouTube search right now:
+{chr(10).join("- " + s for s in searches) or "(none)"}
+
+Pick up to 3 trending searches above that link NATURALLY to brain or mind science, and turn each into one
+video idea: an evergreen science question people would click while the trend is hot. Examples:
+- "daylight saving time" -> "What losing one hour of sleep does to your brain"
+- a big football final -> "Why your brain feels other people's wins and losses"
+- "exam results" -> "Why your brain goes blank in an exam"
+
+Rules:
+- The idea must be about well-established brain or mind science that is true whatever happens in the news.
+  It must not depend on a news fact, a rumour, or what a real person said or did.
+- Skip deaths, accidents, disasters, crimes, war, illness outbreaks, politics, elections, religion and
+  anything sad or scary about real people. No medical advice. No maths puzzles.
+- No stereotypes about gender, race, religion, caste, region, nationality, age, body or disability.
+- No idea already made: {"; ".join(avoid[:30]) or "(none yet)"}.
+- If nothing links naturally, return an empty list. A weak link is worse than none (score it 6 or less).
+"""
+
+
+def _ask(prompt: str) -> TrendIdeas:
+    """A free AI only: Gemini first (Cloudflare's free allowance is kept for pictures), then Cloudflare."""
+    from . import config
+    from .script_writer import cloudflare_ask, gemini_ask
+    errors = []
+    for name, fn, ok in (("Gemini", gemini_ask, config.GEMINI_API_KEY),
+                         ("Cloudflare", cloudflare_ask, config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN)):
+        if not ok:
+            continue
+        try:
+            return fn(prompt, TrendIdeas, temperature=0.4)
+        except Exception as e:
+            errors.append(f"{name}: {str(e)[:150]}")
+    raise RuntimeError("No free AI could answer (" + "; ".join(errors or ["none set up"]) + ")")
+
+
+def brain_ideas(avoid: list[str] | None = None, limit: int = 3) -> list[TrendIdea]:
+    """Brain video ideas linked to today's Google trends, best first (empty if there is no good link)."""
+    trends = trending_now()
+    searches: list[str] = []
+    for seed in BRAIN_SEEDS:
+        searches += [s for s in suggestions(seed) if s not in searches]
+    LAST.update(trends=trends, searches=searches)
+    if not trends:
+        return []
+    try:
+        ideas = _ask(_ideas_prompt(trends[:60], searches[:25], avoid or [])).ideas
+    except Exception as e:
+        print(f"Trend ideas: {e}")
+        return []
+    known = {t["term"].lower() for t in trends}
+    seen = {a.lower() for a in (avoid or [])}
+    good = [i for i in ideas if i.score >= MIN_SCORE and i.trend.lower() in known
+            and i.idea.strip() and i.idea.lower() not in seen]
+    good.sort(key=lambda i: -i.score)
+    LAST["ideas"] = good
+    print("Trend ideas: " + ("; ".join(f"{i.trend} -> {i.idea} ({i.score})" for i in good) or "none today"))
+    return good[:limit]
+
+
+def where(trend: str) -> str:
+    """ "India" etc.: where a trend from the last lookup was trending."""
+    for t in LAST.get("trends", []):
+        if t["term"].lower() == trend.lower():
+            return GEOS.get(t["geo"], t["geo"])
+    return ""

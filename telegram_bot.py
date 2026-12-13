@@ -173,6 +173,10 @@ Under every video:
 🗓 Daily videos: send a list of ideas and a time, like "daily at 6 pm: 1. Why cats purr 2. ...".
 I make one each day, send it here first, and YouTube posts it at that time. /schedule shows the plan.
 
+📈 Google Trends: /trends shows today's trending searches turned into Brain video ideas, with a button to
+make one. Daily Brain videos use a trending idea when one fits well, and every Brain video's title and
+hashtags use the words people actually search for on YouTube.
+
 You can still choose with #tags if you like:
   Language: #hindi #malayalam #tamil #telugu #english
   Voice: #female #male
@@ -232,8 +236,13 @@ def write_for(req: "Request"):
         return write_puzzle(req.puzzle, req.topic, req.seconds, voice_language(req.voice), req.style,
                             req.instructions, avoid=recent_puzzles())
     n_scenes = max(6, min(14, round(req.seconds / 4.5)))
+    hints = []
+    if voice_language(req.voice) == "English" and channel_for(req.topic, req.instructions) == "brain":
+        from videobot.trends import search_hints
+        hints = search_hints(req.topic)  # the words people type into YouTube, for a title that gets found
+        print("YouTube searches: " + ("; ".join(hints) or "none"))
     return write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style,
-                        req.instructions)
+                        req.instructions, hints=hints)
 
 
 def pick_voice(language: str, gender: str | None, avoid: str | None = None) -> str:
@@ -486,6 +495,12 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
     if text.startswith("/schedule"):
         send(chat_id, schedule_text())
         return
+    if TRENDS_OFF_RE.search(text) or TRENDS_ON_RE.search(text):
+        set_daily_trends(chat_id, not TRENDS_OFF_RE.search(text))
+        return
+    if TRENDS_RE.search(text):
+        show_trends(chat_id)
+        return
     if text.startswith("/videos"):
         send(chat_id, ("🎞 Your recent videos:\n" + history_text() +
                        "\n\nScroll up to a video and use its buttons, or reply to it to change it.")
@@ -544,6 +559,61 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         make_and_send(chat_id, req, script, post=req.post)
 
     run_job(chat_id, job, later={"kind": "video", "text": text})
+
+
+# ---- Google Trends: Brain video ideas linked to what people are searching for today ----
+
+TRENDS_RE = re.compile(r"^\s*/trends?\b|\btrending\b.*\b(videos?|topics?|ideas?|brain)\b|"
+                       r"\b(google )?trends?\b.*\b(ideas?|topics?|today)\b", re.I)
+
+
+TRENDS_OFF_RE = re.compile(r"\b(stop|no|turn off|switch off|don'?t use|without|disable)\b.{0,30}\b(google )?trend(s|ing)?\b", re.I)
+TRENDS_ON_RE = re.compile(r"^\s*(please\s+)?(use|turn on|switch on|start|enable|bring back)\b.{0,30}\b(google )?trend(s|ing)?\b"
+                          r".{0,30}\b(daily|schedule|again|back)\b", re.I)
+
+
+def set_daily_trends(chat_id: int, on: bool) -> None:
+    from videobot import schedule as sch
+    sched = sch.load(STATE_DIR)
+    sched["trends"] = on
+    sch.save(STATE_DIR, sched)
+    persist()
+    send(chat_id, "📈 OK! Daily Brain videos will use a Google trend when one fits well." if on else
+             "OK, daily videos will follow your list only, with no Google trends. "
+             "Say \"use trends again for daily videos\" to turn them back on.")
+
+
+def made_titles() -> list[str]:
+    return [h.get("title", "") for h in history()[:40] if h.get("title")]
+
+
+def show_trends(chat_id: int) -> None:
+    """Today's Brain video ideas from Google Trends, each with a button to make it."""
+    from videobot import trends
+    ideas = trends.brain_ideas(avoid=made_titles())
+    if not ideas:
+        send(chat_id, "📈 Nothing trending on Google today links well to the brain, so I won't force it. "
+                      "Ask me again tomorrow, or send me any topic.")
+        return
+    send(chat_id, "📈 Trending on Google today, turned into Brain video ideas. Tap one to make it:")
+    for i in ideas:
+        place = trends.where(i.trend)
+        tg_quiet("sendMessage", chat_id=chat_id,
+                 text=f"🔥 \"{i.trend}\" is trending{' in ' + place if place else ''}.\n{i.why}\n\n{CONFIRM_PREFIX}“{i.idea}”",
+                 reply_markup=json.dumps({"inline_keyboard": [[{"text": "🎬 Yes, make it", "callback_data": "mk"}]]}))
+
+
+def trend_for_slot(done: dict) -> tuple[str, str]:
+    """A trending Brain idea for a daily video, as (idea, trend), or ("", "") to use the next idea on the list."""
+    from videobot import trends
+    used = done.setdefault("trends_used", [])
+    ideas = [i for i in trends.brain_ideas(avoid=made_titles() + [u["idea"] for u in used])
+             if i.trend.lower() not in {u["trend"].lower() for u in used[-30:]}]
+    if not ideas:
+        return "", ""
+    best = ideas[0]
+    used.append({"trend": best.trend, "idea": best.idea, "time": time.time()})
+    return best.idea, best.trend
 
 
 def today() -> str:
@@ -664,6 +734,10 @@ def schedule_text(intro: str = "") -> str:
             lines.append("Coming up:\n" + "\n".join(f"• {sch.pretty(k)}: {i}" for k, i in nxt))
         elif not left:
             lines.append("The list is empty, so nothing is planned. Send more ideas anytime.")
+    if sched.get("trends", True):
+        lines.append("📈 On days when something trending on Google links well to the brain, the Brain video "
+                     "uses that instead, and your list idea moves to the next day. Say \"stop using trends\" "
+                     "to turn this off. Send /trends to see today's trending ideas.")
     lines.append("Each video comes here about 2 hours before it goes live, so you can watch it first. "
                  "Send /schedule to see this again.")
     missing = [n for k, n in CHANNELS.items()
@@ -733,7 +807,18 @@ def run_schedule() -> int:
     key, idea = due
     chat_id = sched["chat_id"]
     slots = done.setdefault("slots", {})
+    trend = ""
+    if key not in slots and sched.get("trends", True) and channel_for(idea) == "brain":
+        try:  # a Brain idea linked to today's Google trends goes first; the list idea waits for the next slot
+            trend_idea, trend = trend_for_slot(done)
+            if trend_idea:
+                print(f"Using a trending idea instead of \"{idea}\": {trend} -> {trend_idea}")
+                idea = trend_idea
+        except Exception as e:
+            print(f"Trends: {e}")
     slot = slots.setdefault(key, {"idea": idea, "state": "trying", "tries": 0})
+    if trend:
+        slot["trend"] = trend
     at = sch.slot_time(key, sched.get("tz", sch.TZ))
     print(f"Scheduled video for {key}: {idea}")
     backup_pictures()  # if Cloudflare is out, the slower free backup makes the pictures
@@ -777,7 +862,11 @@ def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str
     req = parse_request(idea, plan)
     script = write_for(req)
     script = add_part(script, channel_for(idea, req.topic), req.instructions)
-    sent = make_and_send(chat_id, req, script, intro=f"🗓 Your scheduled video for {sch.pretty(key)}.")
+    trend = sch.load_done(STATE_DIR).get("slots", {}).get(key, {}).get("trend", "")
+    intro = f"🗓 Your scheduled video for {sch.pretty(key)}."
+    if trend:
+        intro += f"\n📈 Picked because \"{trend}\" is trending on Google today. Your list idea is kept for next time."
+    sent = make_and_send(chat_id, req, script, intro=intro)
     if not sent:
         raise RuntimeError("the video was too big to send")
     return post_to_youtube(chat_id, sent, channel_for(idea, req.topic), publish_at=at), video_id_of(sent)
