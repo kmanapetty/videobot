@@ -16,7 +16,9 @@ Under every video:
 
 🧩 Puzzle videos: ask for "a riddle", "a trick question" or "a memory test" (or just "a brain puzzle").
 
-🗓 Daily videos: send a list of ideas and a time, like "daily at 6 pm: 1. Why cats purr 2. How volcanoes work". I make one each day, send it here first, and YouTube posts it at that time. /schedule shows the plan.`;
+🗓 Daily videos: send a list of ideas and a time, like "daily at 6 pm: 1. Why cats purr 2. How volcanoes work". I make one each day, send it here first, and YouTube posts it at that time. /schedule shows the plan.
+
+📈 Google Trends: /trends shows today's trending searches turned into Brain video ideas, with a button to make one. Daily Brain videos use a trending idea when one fits well, and Brain titles use the words people search for on YouTube.`;
 
 const CHANGE_QUESTION = (vid) =>
   "✏️ What should I change? Reply to this message, for example:\n" +

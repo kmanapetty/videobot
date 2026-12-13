@@ -1,0 +1,186 @@
+"""Checks for the Google Trends link: offline with saved answers, plus one live check (run with -m live)."""
+import importlib
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from videobot import schedule as sch  # noqa: E402
+from videobot import script_writer, trends  # noqa: E402
+
+RSS = """<?xml version="1.0" encoding="UTF-8"?><rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0">
+<channel><title>Daily Search Trends</title>
+<item><title>daylight saving time</title><ht:approx_traffic>500K+</ht:approx_traffic>
+<ht:news_item><ht:news_item_title>Clocks change this weekend &amp; what to know</ht:news_item_title></ht:news_item>
+<ht:news_item><ht:news_item_title><![CDATA[Why you feel tired after the time change]]></ht:news_item_title></ht:news_item>
+</item>
+<item><title>cricket final</title><ht:approx_traffic>2M+</ht:approx_traffic></item>
+</channel></rss>"""
+
+
+def test_parse_rss():
+    got = trends.parse_rss(RSS, "US")
+    assert got[0] == {"term": "daylight saving time", "traffic": "500K+", "geo": "US",
+                      "news": ["Clocks change this weekend & what to know", "Why you feel tired after the time change"]}
+    assert got[1]["term"] == "cricket final" and got[1]["news"] == []
+
+
+def test_parse_suggest():
+    raw = json.dumps(["why we yawn", ["why we yawn", "why we yawn when others yawn"]]).encode()
+    assert trends.parse_suggest(raw) == ["why we yawn", "why we yawn when others yawn"]
+    assert trends.parse_suggest(b"<html>blocked</html>") == []
+
+
+def test_search_hints_keep_matching_searches(monkeypatch):
+    answers = {"why we yawn": ["why we yawn", "why we yawn when others yawn", "minecraft"]}
+    monkeypatch.setattr(trends, "suggestions", lambda q, country="IN": answers.get(q, []))
+    monkeypatch.setattr(trends.time, "sleep", lambda s: None)
+    assert trends.search_hints("Why we yawn") == ["why we yawn", "why we yawn when others yawn"]
+    # Searches that only share "why your brain" are a different topic, so they're left out.
+    answers["why your brain hates saving money"] = ["why your brain hates saving money", "why your brain hates change",
+                                                    "why your brain hates mondays", "why saving money is hard"]
+    assert trends.search_hints("Why your brain hates saving money") == [
+        "why your brain hates saving money", "why saving money is hard"]
+    note = trends.prompt_note(["why we yawn"])
+    assert '"why we yawn"' in note and "facts and the story" in note
+    assert trends.prompt_note([]) == ""
+
+
+def test_hints_reach_the_script_prompt():
+    p = script_writer._prompt("Why we yawn", 45, 9, "English", "Minimal", hints=["why do we yawn"])
+    assert '"why do we yawn"' in p
+    assert "YouTube search" not in script_writer._prompt("Why we yawn", 45, 9, "English", "Minimal")
+
+
+def fake_ideas(monkeypatch, ideas):
+    monkeypatch.setattr(trends, "trending_now", lambda geos=None: trends.parse_rss(RSS, "US"))
+    monkeypatch.setattr(trends, "_ask", lambda prompt: trends.TrendIdeas(ideas=ideas))
+
+
+def test_brain_ideas_keep_only_strong_real_links(monkeypatch):
+    fake_ideas(monkeypatch, [
+        trends.TrendIdea(trend="cricket final", idea="Why your brain feels a team's win", why="fans", score=7),
+        trends.TrendIdea(trend="daylight saving time", idea="What losing an hour of sleep does to your brain",
+                         why="clocks change", score=9),
+        trends.TrendIdea(trend="made up trend", idea="Invented", why="x", score=10),  # not really trending
+        trends.TrendIdea(trend="cricket final", idea="Weak idea", why="x", score=4),  # weak link
+    ])
+    got = trends.brain_ideas()
+    assert [i.idea for i in got] == ["What losing an hour of sleep does to your brain", "Why your brain feels a team's win"]
+    assert trends.where("daylight saving time") == "the US"
+    # An idea already made isn't offered again.
+    assert len(trends.brain_ideas(avoid=["What losing an hour of sleep does to your brain"])) == 1
+
+
+def test_no_trends_means_no_ideas(monkeypatch):
+    monkeypatch.setattr(trends, "_ask", lambda prompt: pytest.fail("the AI shouldn't be asked"))
+    assert trends.brain_ideas() == []
+
+
+@pytest.fixture
+def bot(tmp_path, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "")
+    monkeypatch.setenv("BOT_STATE_DIR", str(tmp_path / "state"))
+    import telegram_bot
+    b = importlib.reload(telegram_bot)
+    from videobot import projects
+    monkeypatch.setattr(projects, "save_state", lambda folder: None)
+    b.SENT = []
+    monkeypatch.setattr(b, "send", lambda chat_id, text, **k: b.SENT.append(text))
+    b.TG = []
+    monkeypatch.setattr(b, "tg_quiet", lambda method, **k: b.TG.append(k))
+    return b
+
+
+def test_trends_command_offers_ideas_with_make_button(bot, monkeypatch):
+    fake_ideas(monkeypatch, [trends.TrendIdea(trend="daylight saving time", idea="What losing an hour of sleep does to your brain",
+                                              why="Clocks change this weekend.", score=9)])
+    bot.handle(1, "/trends")
+    assert "Trending" in bot.SENT[-1]
+    msg = bot.TG[-1]
+    assert "“What losing an hour of sleep does to your brain”" in msg["text"] and "in the US" in msg["text"]
+    assert json.loads(msg["reply_markup"])["inline_keyboard"][0][0]["callback_data"] == "mk"
+    # Tapping the button makes the idea, the same way as any "Yes, make it".
+    made = []
+    monkeypatch.setattr(bot, "handle", lambda chat_id, text, confirmed=False: made.append((text, confirmed)))
+    bot.handle_update({"update_id": 1, "callback_query": {"id": "c", "data": "mk", "from": {"id": 5},
+                       "message": {"chat": {"id": 1}, "text": msg["text"]}}}, 0)
+    assert made == [("What losing an hour of sleep does to your brain", True)]
+
+
+def test_trends_command_when_nothing_fits(bot):
+    bot.handle(1, "make a trending brain video")
+    assert "Nothing trending" in bot.SENT[-1]
+
+
+def test_messages_about_trends(bot):
+    assert bot.TRENDS_RE.search("show me google trends ideas")
+    assert not bot.TRENDS_RE.search("Why fashion trends repeat")  # a normal topic stays a topic
+    bot.handle(1, "stop using trends")
+    assert sch.load(bot.STATE_DIR)["trends"] is False
+    bot.handle(1, "use trends again for daily videos")
+    assert sch.load(bot.STATE_DIR)["trends"] is True
+
+
+def daily(bot, monkeypatch, ideas, sched_extra=None):
+    from tests.test_schedule import ts
+    sch.save(bot.STATE_DIR, dict({"ideas": ["Why cats purr", "Scout uniforms in 1910"], "times": ["18:00"],
+                                  "since": 0, "chat_id": 1}, **(sched_extra or {})))
+    now = ts("2026-12-06 16:00")
+    real_due = sch.due_slot
+    monkeypatch.setattr(sch, "due_slot", lambda s, d, n=None: real_due(s, d, now))
+    monkeypatch.setattr(bot, "pictures_out", lambda: False)
+    fake_ideas(monkeypatch, ideas)
+    made = []
+    monkeypatch.setattr(bot, "make_scheduled", lambda chat_id, idea, key, at: made.append(idea) or ("link", "v"))
+    bot.run_schedule()
+    return made
+
+
+SLEEP = trends.TrendIdea(trend="daylight saving time", idea="What losing an hour of sleep does to your brain",
+                         why="clocks change", score=9)
+
+
+def test_daily_brain_video_uses_a_trend_and_keeps_the_list_idea(bot, monkeypatch):
+    assert daily(bot, monkeypatch, [SLEEP]) == [SLEEP.idea]
+    done = sch.load_done(bot.STATE_DIR)
+    assert done["slots"]["2026-12-06 18:00"]["trend"] == "daylight saving time"
+    assert "Why cats purr" in sch.ideas_left(sch.load(bot.STATE_DIR), done)  # waits for the next day
+    assert done["trends_used"][0]["trend"] == "daylight saving time"
+
+
+def test_daily_video_follows_the_list_without_a_good_trend_or_when_off(bot, monkeypatch):
+    assert daily(bot, monkeypatch, []) == ["Why cats purr"]
+
+
+def test_daily_trends_can_be_turned_off(bot, monkeypatch):
+    assert daily(bot, monkeypatch, [SLEEP], {"trends": False}) == ["Why cats purr"]
+
+
+def test_scout_daily_videos_never_use_trends(bot, monkeypatch):
+    assert daily(bot, monkeypatch, [SLEEP], {"ideas": ["Scout uniforms in 1910 Baden-Powell"]}) == [
+        "Scout uniforms in 1910 Baden-Powell"]
+
+
+def test_brain_scripts_get_search_hints_scout_scripts_dont(bot, monkeypatch):
+    seen = []
+    monkeypatch.setattr(trends, "search_hints", lambda topic: seen.append(topic) or ["why do we yawn"])
+    got = {}
+    monkeypatch.setattr(script_writer, "write_script", lambda *a, **k: got.update(k) or "script")
+    bot.write_for(bot.Request(topic="Why we yawn"))
+    assert got["hints"] == ["why do we yawn"]
+    bot.write_for(bot.Request(topic="Baden-Powell and the first Scout camp"))
+    assert got["hints"] == [] and seen == ["Why we yawn"]
+
+
+@pytest.mark.live
+def test_live_google_answers():
+    """Needs the internet (GitHub Actions): Google's trending feed and YouTube suggestions still work."""
+    got = trends.trending_now(("US",))
+    assert len(got) >= 5 and all(t["term"] for t in got), got
+    assert trends.suggestions("why do we yawn"), "no YouTube suggestions"
+    print(json.dumps(got[:5], indent=1))
+    print(trends.search_hints("Why we yawn"))

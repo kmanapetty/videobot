@@ -44,7 +44,9 @@ class ScriptError(RuntimeError):
     pass
 
 
-def _prompt(topic: str, seconds: int, n_scenes: int, language: str, style: str, instructions: str = "") -> str:
+def _prompt(topic: str, seconds: int, n_scenes: int, language: str, style: str, instructions: str = "",
+            hints: list[str] | None = None) -> str:
+    from .trends import prompt_note
     wps = WORDS_PER_SECOND.get(language, 2.0)
     # Leave room for the short pauses between scenes, so the video stays under 60 seconds.
     words = int(max(10, seconds - n_scenes * 0.25 - 1.5) * wps)
@@ -57,7 +59,7 @@ def _prompt(topic: str, seconds: int, n_scenes: int, language: str, style: str, 
 gripping little STORY, not a list of facts.
 
 Topic: {topic}
-{f"The creator also asked for this, and it comes first: {instructions}" + chr(10) if instructions else ""}{_reference(topic, instructions)}
+{f"The creator also asked for this, and it comes first: {instructions}" + chr(10) if instructions else ""}{_reference(topic, instructions)}{prompt_note(hints or [])}
 Write a voiceover of about {words} words in total (about {seconds} seconds read aloud), split into exactly
 {n_scenes} scenes. Short scenes keep the video moving, so each scene is only 1 or 2 short spoken sentences.
 
@@ -262,7 +264,7 @@ def _gemini(prompt: str) -> Script:
 
 
 def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str = "English",
-                 style: str = "Cartoon", instructions: str = "") -> Script:
+                 style: str = "Cartoon", instructions: str = "", hints: list[str] | None = None) -> Script:
     topic = (topic or "").strip()
     if not topic:
         raise ScriptError("Please type a topic first.")
@@ -274,7 +276,7 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
             "No script writer is set up. Add CLAUDE_CODE_OAUTH_TOKEN (Claude), Cloudflare or GEMINI_API_KEY to "
             "your .env file or GitHub secrets (see the README), or type your own scenes into the table."
         )
-    prompt = _prompt(topic, seconds, n_scenes, language, style, instructions)
+    prompt = _prompt(topic, seconds, n_scenes, language, style, instructions, hints)
     script = None
     if use_claude:
         try:

@@ -41,7 +41,18 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ""
           CLOUDFLARE_API_TOKEN: ""
           GEMINI_API_KEY: ""
-        run: python -m pytest -q tests
+        run: python -m pytest -q -m "not live" tests
+      - name: Google Trends and YouTube searches (live, free, no Claude)
+        run: |
+          python -m pytest -q -s -m live tests/test_trends.py
+          python - <<'PY'
+          from videobot import trends
+          ideas = trends.brain_ideas()
+          print(f"{len(trends.LAST.get('trends', []))} trending searches, {len(trends.LAST.get('searches', []))} YouTube searches")
+          for i in ideas:
+              print(f"  {i.trend} ({trends.where(i.trend)}) -> {i.idea} [{i.score}/10] {i.why}")
+          print("YouTube searches for 'Why we yawn':", trends.search_hints("Why we yawn"))
+          PY
       - name: Make a test video (Hindi voice, plain backgrounds, moving layers)
         run: |
           python - <<'PY'
