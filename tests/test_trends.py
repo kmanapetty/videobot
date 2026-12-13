@@ -38,6 +38,11 @@ def test_search_hints_keep_matching_searches(monkeypatch):
     monkeypatch.setattr(trends, "suggestions", lambda q, country="IN": answers.get(q, []))
     monkeypatch.setattr(trends.time, "sleep", lambda s: None)
     assert trends.search_hints("Why we yawn") == ["why we yawn", "why we yawn when others yawn"]
+    # Searches that only share "why your brain" are a different topic, so they're left out.
+    answers["why your brain hates saving money"] = ["why your brain hates saving money", "why your brain hates change",
+                                                    "why your brain hates mondays", "why saving money is hard"]
+    assert trends.search_hints("Why your brain hates saving money") == [
+        "why your brain hates saving money", "why saving money is hard"]
     note = trends.prompt_note(["why we yawn"])
     assert '"why we yawn"' in note and "facts and the story" in note
     assert trends.prompt_note([]) == ""

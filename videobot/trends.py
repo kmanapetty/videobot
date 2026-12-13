@@ -81,8 +81,18 @@ def suggestions(query: str, country: str = "IN") -> list[str]:
         return []
 
 
+COMMON = {"why", "how", "what", "when", "who", "does", "do", "did", "the", "and", "for", "you", "your", "our",
+          "are", "can", "brain", "brains", "mind", "human", "humans", "people", "body", "with", "this", "that"}
+
+
 def _words(text: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z]+", text.lower()) if len(w) > 3}
+    """The words that say what a search is about ("why your brain hates saving money" -> hates, saving, money)."""
+    return {w for w in re.findall(r"[a-z]+", text.lower()) if len(w) > 2 and w not in COMMON}
+
+
+def _matches(search: str, key: set[str]) -> bool:
+    """A search fits the topic when it shares most of the topic's own words (not just "why your brain")."""
+    return not key or len(_words(search) & key) >= max(1, round(len(key) * 0.6))
 
 
 def search_hints(topic: str, limit: int = 8) -> list[str]:
@@ -96,7 +106,7 @@ def search_hints(topic: str, limit: int = 8) -> list[str]:
     for q in dict.fromkeys(queries):
         for country in ("IN", "US"):
             for s in suggestions(q, country):
-                if s not in found and (not key or _words(s) & key):
+                if s not in found and _matches(s, key):
                     found.append(s)
         time.sleep(0.3)
     LAST["hints"] = found[:limit]
