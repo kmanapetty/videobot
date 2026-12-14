@@ -31,7 +31,7 @@ def test_emblems_render_and_sit_in_the_middle():
         assert (r, g, b) != (20, 120, 230), colour
 
 
-def test_picture_maker_draws_only_the_background(monkeypatch):
+def test_emblem_close_ups_use_no_free_pictures(monkeypatch):
     seen = []
 
     def one(provider, prompt, style, seed, index, log=print, visual=""):
@@ -40,6 +40,23 @@ def test_picture_maker_draws_only_the_background(monkeypatch):
 
     monkeypatch.setattr(images, "_generate_one", one)
     out = images._generate(images.CLOUDFLARE, "p", "Storybook", 1, 0, log=lambda *a: None, visual=CLOSE)
-    assert "trefoil" not in seen[0].lower() and out.size == (576, 1024)
+    assert seen == [] and out.size == (1152, 2048)
     images._generate(images.CLOUDFLARE, "p", "Storybook", 1, 0, log=lambda *a: None, visual=WITH_GIRL)
-    assert seen[1] == WITH_GIRL
+    assert seen == [WITH_GIRL]
+
+
+def test_storybook_waits_instead_of_clip_art(monkeypatch):
+    """Dec 14: Cloudflare ran out at scene 9 and Claude redrew the Storybook video as clip-art ("looks awful")."""
+    import pytest
+
+    from videobot import pipeline, svg_art
+
+    def out(*a, **k):
+        e = images.PictureError("used up")
+        e.quota_used_up = True
+        raise e
+
+    monkeypatch.setattr(pipeline, "_make_pictures", out)
+    monkeypatch.setattr(svg_art, "available", lambda: True)
+    with pytest.raises(images.PictureError):
+        pipeline.make_pictures([("a", "b")], "Storybook", images.CLOUDFLARE)

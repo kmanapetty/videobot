@@ -130,13 +130,41 @@ def render(name: str, size: int = 1000) -> Image.Image:
     return Image.open(io.BytesIO(png)).convert("RGBA")
 
 
+def backdrop(name: str, size=(1152, 2048)) -> Image.Image:
+    """A soft, lit backdrop in the emblem's own colours: bright blue for the trefoil, warm khaki for the Scout
+    emblem (its purple is in the emblem itself)."""
+    import random
+
+    w, h = size
+    inner, outer = ((90, 175, 255), (10, 70, 180)) if name == TREFOIL else ((236, 222, 190), (150, 125, 85))
+    small = Image.new("RGB", (64, 114))
+    cx, cy = 32, 114 * 0.44
+    px = small.load()
+    for y in range(114):
+        for x in range(64):
+            d = min(1.0, (((x - cx) / 40) ** 2 + ((y - cy) / 70) ** 2) ** 0.5)
+            px[x, y] = tuple(int(a + (b - a) * d) for a, b in zip(inner, outer))
+    img = small.resize(size, Image.BICUBIC)
+    rnd = random.Random(7)  # a faint cloth-like grain, the same every time
+    grain = Image.new("L", (w // 8, h // 8))
+    grain.putdata([rnd.randint(118, 138) for _ in range(grain.width * grain.height)])
+    grain = grain.resize(size, Image.BICUBIC).filter(ImageFilter.GaussianBlur(2))
+    return Image.blend(img, Image.merge("RGB", (grain, grain, grain)), 0.06)
+
+
+def close_up_picture(name: str, size=(1152, 2048)) -> Image.Image:
+    return place(backdrop(name, size), name)
+
+
 def place(background: Image.Image, name: str, width_share: float = 0.62) -> Image.Image:
     """Puts the emblem in the middle of a background picture, with a soft shadow so it sits on the surface."""
     bg = background.convert("RGBA")
     w = int(bg.width * width_share)
-    mark = render(name, 1000).resize((w, w), Image.LANCZOS)
-    x, y = (bg.width - w) // 2, int(bg.height * 0.46 - w / 2)
-    shadow = Image.new("RGBA", mark.size, (0, 0, 0, 0))
+    mark = render(name, 1000)
+    mark = mark.crop(mark.getchannel("A").getbbox())  # the emblem itself, without the empty margin
+    mark = mark.resize((w, int(w * mark.height / mark.width)), Image.LANCZOS)
+    x, y = (bg.width - w) // 2, int(bg.height * 0.46 - mark.height / 2)
+    shadow = Image.new("RGBA", mark.size, (0, 0, 0, 0))  # noqa: E501
     shadow.putalpha(mark.getchannel("A").point(lambda a: int(a * 0.45)))
     shadow = shadow.filter(ImageFilter.GaussianBlur(w // 40))
     off = max(4, w // 45)
