@@ -96,10 +96,13 @@ USA: early 1910s: army-style campaign hat, khaki shirt or coat, knee breeches wi
 - World Trefoil (Guides): a gold three-leaf trefoil on bright blue. Its parts: three leaves (the three parts
   of the Promise), two stars (the Promise and the Law), a compass needle up the middle leaf (showing the way)
   and a flame at the base of the stalk (the love of humanity).
-- OFFICIAL EMBLEMS ARE DRAWN BY CODE (K, Dec 14: always use official symbols, properly). Picture makers can't
-  draw them (the trefoil came out as a clover or a flower). So show the World Trefoil or the World Scout
-  emblem ONLY in a close-up scene with nobody in it: write "no people" in that visual, and the exact emblem
-  is drawn on top. In EVERY other scene never mention an emblem or badge at all: flags are plain (bright
-  blue for Guides, purple for Scouts), and badges on uniforms are not described.
+- OFFICIAL EMBLEMS ARE NEVER DRAWN (K, Dec 14: always use official symbols, properly; WOSM says its emblem
+  "should never be reproduced or adapted"). A picture maker draws them wrong (the trefoil came out as a clover
+  or a flower). Show the World Trefoil or the World Scout Emblem only in a close-up scene with nobody in it
+  (write "no people"): the bot then uses the official file, unchanged, if it has one, and otherwise leaves the
+  mark out. In EVERY other scene never mention an emblem or badge.
+- The WAGGGS World Flag is not plain: the gold trefoil on bright blue, three gold blocks along the top (the
+  three-fold Promise) and a white blaze in the lower right corner (peace). Don't show it unless its official
+  file is available; show a flagpole with an unnamed flag far away instead.
 - Scout camps: canvas bell tents, a campfire with a cooking pot, a flagpole, knots and lashings, woods.
 - Draw only these real emblems, simply; never invent other badges or logos.

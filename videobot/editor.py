@@ -76,5 +76,6 @@ def _clean(out: EditedVideo, current: dict, request: str) -> EditedVideo:
     from .fact_check import fact_check
     topic = current.get("topic") or out.script.title
     wishes = "\n".join(x for x in (current.get("creator_wishes", ""), request) if x)
-    out.script = fact_check(out.script, topic, wishes, out.language)  # every changed script is checked too
+    from .visual_refs import check_looks
+    out.script = check_looks(fact_check(out.script, topic, wishes, out.language), topic, wishes)  # every changed script is checked too
     return out

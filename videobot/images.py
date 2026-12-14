@@ -260,10 +260,10 @@ def _generate(provider: str, prompt: str, style: str, seed: int, index: int, log
               visual: str = "") -> Image.Image:
     from . import emblems
 
-    name = emblems.close_up(visual or prompt) if provider != PLACEHOLDER else ""
-    if name:  # picture makers can't draw official emblems: the whole close-up is drawn by code (no free pictures used)
-        log(f"Scene {index + 1}: the official {name} is drawn exactly by code")
-        return emblems.close_up_picture(name)
+    mark = emblems.close_up(visual or prompt) if provider != PLACEHOLDER else None
+    if mark:  # official logos are never drawn: the close-up shows the official file, unchanged
+        log(f"Scene {index + 1}: the official {mark['name']} from its official file")
+        return emblems.close_up_picture(mark)
     return _generate_one(provider, prompt, style, seed, index, log, visual)
 
 

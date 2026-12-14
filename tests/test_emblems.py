@@ -1,54 +1,32 @@
-"""Official emblems are drawn by code, not guessed by the picture maker (Dec 14 trefoil video)."""
+"""Official marks are never drawn: close-ups use the official file; Storybook never falls back to clip-art."""
+import pytest
 from PIL import Image
 
 from videobot import emblems, images
 
-CLOSE = ("Extreme close-up of the main character, a small shiny gold three-leaf trefoil badge with no face, on a "
-         "bright blue background as its three leaves light up one after another with a soft golden glow, no people.")
-WITH_GIRL = ("Warm medium shot on a 1910s English country lane, where a White British Girl Guide of about 13 "
-             "wearing a small gold trefoil badge carries a basket, exactly 1 person.")
+
+def test_no_official_file_means_no_close_up(monkeypatch, tmp_path):
+    monkeypatch.setattr(emblems, "FOLDER", tmp_path)
+    assert emblems.official_files() == []
+    assert emblems.close_up("Close-up of a gold trefoil badge, no people") is None
 
 
-def test_only_close_ups_without_people_get_the_code_drawn_emblem():
-    assert emblems.close_up(CLOSE) == emblems.TREFOIL
-    assert emblems.close_up(WITH_GIRL) == ""
-    assert emblems.close_up("A white fleur-de-lis on a purple flag in the wind, no people") == emblems.SCOUT
-    assert emblems.close_up("A campfire at night, no people") == ""
-
-
-def test_background_prompt_leaves_the_emblem_out():
-    back = emblems.background_prompt(CLOSE)
-    assert "trefoil" not in back.lower() and "badge" in back.lower()  # only as "no badge"
-    assert "bright blue background" in back and "empty" in back
-
-
-def test_emblems_render_and_sit_in_the_middle():
-    for name, colour in ((emblems.TREFOIL, "gold"), (emblems.SCOUT, "purple")):
-        img = emblems.render(name, 300)
-        assert img.getchannel("A").getbbox() is not None
-        out = emblems.place(Image.new("RGB", (576, 1024), (20, 120, 230)), name)
-        r, g, b = out.getpixel((288, int(1024 * 0.46)))
-        assert (r, g, b) != (20, 120, 230), colour
-
-
-def test_emblem_close_ups_use_no_free_pictures(monkeypatch):
+def test_close_up_uses_no_free_pictures(monkeypatch, tmp_path):
+    Image.new("RGBA", (40, 40), (250, 200, 0, 255)).save(tmp_path / "t.png")
+    (tmp_path / "index.json").write_text('[{"name": "World Trefoil", "file": "t.png", "keywords": ["trefoil"]}]')
+    monkeypatch.setattr(emblems, "FOLDER", tmp_path)
     seen = []
-
-    def one(provider, prompt, style, seed, index, log=print, visual=""):
-        seen.append(visual)
-        return Image.new("RGB", (576, 1024), (20, 120, 230))
-
-    monkeypatch.setattr(images, "_generate_one", one)
-    out = images._generate(images.CLOUDFLARE, "p", "Storybook", 1, 0, log=lambda *a: None, visual=CLOSE)
+    monkeypatch.setattr(images, "_generate_one", lambda *a, **k: seen.append(1) or Image.new("RGB", (576, 1024)))
+    out = images._generate(images.CLOUDFLARE, "p", "Storybook", 1, 0, log=lambda *a: None,
+                           visual="Close-up of the gold trefoil on blue cloth, no people.")
     assert seen == [] and out.size == (1152, 2048)
-    images._generate(images.CLOUDFLARE, "p", "Storybook", 1, 0, log=lambda *a: None, visual=WITH_GIRL)
-    assert seen == [WITH_GIRL]
+    images._generate(images.CLOUDFLARE, "p", "Storybook", 1, 0, log=lambda *a: None,
+                     visual="A Guide of about 13 carrying a basket, exactly 1 person.")
+    assert seen == [1]
 
 
 def test_storybook_waits_instead_of_clip_art(monkeypatch):
     """Dec 14: Cloudflare ran out at scene 9 and Claude redrew the Storybook video as clip-art ("looks awful")."""
-    import pytest
-
     from videobot import pipeline, svg_art
 
     def out(*a, **k):
