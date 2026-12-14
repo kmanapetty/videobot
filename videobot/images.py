@@ -9,6 +9,8 @@ Providers, all free to start:
 """
 from __future__ import annotations
 
+import re
+
 import hashlib
 import io
 import time
@@ -258,6 +260,19 @@ def available_providers() -> list[str]:
 
 def _generate(provider: str, prompt: str, style: str, seed: int, index: int, log=print,
               visual: str = "") -> Image.Image:
+    from . import emblems
+
+    name = emblems.close_up(visual or prompt) if provider != PLACEHOLDER else ""
+    if name:  # picture makers can't draw official emblems: the background comes from them, the emblem from code
+        back = emblems.background_prompt(visual or prompt)
+        img = _generate_one(provider, build_prompt(back, style), style, seed, index, log, back)
+        log(f"Scene {index + 1}: the official {name} is drawn exactly by code")
+        return emblems.place(img, name)
+    return _generate_one(provider, prompt, style, seed, index, log, visual)
+
+
+def _generate_one(provider: str, prompt: str, style: str, seed: int, index: int, log=print,
+                  visual: str = "") -> Image.Image:
     if provider == CLAUDE_ART:
         from . import svg_art
         scene_text, character = svg_art.split_character(visual or prompt)
@@ -282,6 +297,8 @@ def _checked_cloudflare(prompt: str, style: str, seed: int, visual: str, log=pri
 
     tries, fixes = [], ""
     attempts = max(1, config.PICTURE_TRIES if config.PICTURE_CHECK else 1)
+    if config.PICTURE_CHECK and re.search(r"\bsign\b|\bsalute\b", visual, re.I):
+        attempts += 2  # hand signs are the hardest thing to draw: give them two more tries (Dec 14 Guide sign)
     for attempt in range(attempts):
         # The fixes go FIRST: the image model pays most attention to the start of the prompt.
         img = _cloudflare(fixes + prompt + f". Avoid: {NEGATIVE}", seed + 1000 * attempt)

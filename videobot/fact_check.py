@@ -42,7 +42,8 @@ class Claim(BaseModel):
         description="true: the evidence supports it. false: the evidence contradicts it. disputed: sources "
                     "disagree. misleading: true words but a wrong impression. unverified: the evidence doesn't "
                     "cover it. storytelling: clearly a dramatised moment, not a factual claim.")
-    source: str = Field(default="", description="The Wikipedia page title that supports the verdict, or empty.")
+    source: str = Field(default="", description="The Wikipedia page title that supports the verdict (or 'reference "
+                                                "notes' when the checked notes above support it), or empty.")
     fix: str = Field(default="", description="For false, disputed, misleading or unverified claims: what the "
                                              "script now says instead.")
 
@@ -123,6 +124,21 @@ def _wiki(params: dict) -> dict:
     return {}
 
 
+def relevant(search: str, title: str, text: str) -> bool:
+    """Whether a page is really about the search: at least half its main words appear in the page's title or
+    opening. (On Dec 14 a search for the Guide trefoil returned "Brussels Town Hall", and the check passed
+    against it.)"""
+    words = {w.lower() for w in _short(search).split() if len(w) >= 4 and w.lower() not in _VAGUE}
+    if not words:
+        return True
+    head = f"{title} {text[:3000]}".lower()
+    return sum(1 for w in words if re.search(rf"\b{re.escape(w)}", head)) * 2 >= len(words)
+
+
+_VAGUE = {"what", "why", "how", "who", "which", "where", "stand", "stands", "really", "with", "from", "into",
+          "first", "made", "make", "means", "mean", "meaning", "today", "story", "history", "behind", "there"}
+
+
 def wikipedia(searches: list[str]) -> dict[str, str]:
     """Plain text of the best Wikipedia page for each search: {title: text}. One request per search."""
     pages: dict[str, str] = {}
@@ -137,11 +153,21 @@ def wikipedia(searches: list[str]) -> dict[str, str]:
         print(f"Wikipedia search {q!r}: {[p.get('title') for p in data.get('query', {}).get('pages', {}).values()]}")
         for page in data.get("query", {}).get("pages", {}).values():
             text = (page.get("extract") or "").strip()
+            if text and not relevant(q, page.get("title", ""), text):
+                print(f"  (skipped {page.get('title')!r}: it isn't about {q!r})")
+                continue
             if text and page.get("title") not in pages:
                 pages[page["title"]] = text[:PAGE_CHARS]
         if len(pages) >= MAX_PAGES:
             break
     return pages
+
+
+def _cited(source: str, pages: dict[str, str]) -> bool:
+    """Whether a verdict names one of the pages that were read (or the checked reference notes)."""
+    src = (source or "").lower()
+    return bool(src) and (any(t.lower() in src or src in t.lower() for t in pages) or "reference" in src
+                          or "notes" in src)
 
 
 def fact_check(script: Script, topic: str, instructions: str = "", language: str = "English") -> Script:
@@ -156,13 +182,14 @@ places, numbers, who did what, how a story ended, and words like "crashed", "sec
 "hundreds", "everyone". Skip pure feelings and the subscribe line. For each, give 1 or 2 Wikipedia searches.
 Topic: {topic}
 
-{_script_json(script)}""", Lookups)
+{_script_json(script)}""", Lookups, lambda out: "" if len(out.claims) >= min(3, max(1, len(script.scenes) // 2)) else
+                     f"it listed only {len(out.claims)} claims; list every one")
         searches = []
         for c in found.claims:  # a claim with no searches is looked up by its own words
             searches += [q.strip() for q in c.searches[:2] if q.strip()] or [_short(c.claim)]
         searches = [q for q in dict.fromkeys(searches) if q][:MAX_PAGES]
-        if len(searches) < 3 and topic.strip():
-            searches.append(topic)
+        if len(searches) < 3 and _short(topic):  # the topic's own words, not a whole question (Dec 14)
+            searches.append(_short(topic))
         pages = wikipedia(searches)
         if not pages:
             raise ScriptError("Wikipedia found nothing to check the script against")
@@ -216,6 +243,12 @@ THE SCRIPT (JSON):
     except Exception as e:
         raise ScriptError(f"I couldn't fact-check the script ({str(e)[:200]}), so I didn't make the video. "
                           "Please try again in a few minutes.")
+    facts = [c for c in out.claims if c.verdict != "storytelling"]
+    # Every fact called true, yet none of them backed by a page that was read: nothing was really checked.
+    if facts and all(c.verdict == "true" for c in facts) and not any(_cited(c.source, pages) for c in facts) \
+            and not script.puzzle:
+        raise ScriptError("I couldn't fact-check the script (the pages found didn't back up any of its facts), "
+                          "so I didn't make the video. Please try again in a few minutes.")
     LAST_FACT_CHECK.extend(out.claims)
     bad = [c for c in out.claims if c.verdict in ("false", "disputed", "misleading", "unverified")]
     print(f"Fact check (Gemini + Wikipedia: {', '.join(pages)}): {len(out.claims)} claims, {len(bad)} fixed.")

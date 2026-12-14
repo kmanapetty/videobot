@@ -41,9 +41,12 @@ GEOGRAPHY AND ETHNICITY:
   Indian dress (saris, kurtas, dhotis, British-Indian colonial uniform before 1947).
 - Stories in a mixed setting show the right mix (e.g. Brownsea camp had boys from different British backgrounds,
   not East-Asian anime faces).
-- The Scout sign is easy to draw wrong (a V sign or thumbs up): show it from the front, close up, with
-  the right hand at shoulder height, palm forward, exactly THREE fingers straight up (index, middle, ring)
-  and the thumb holding down the little finger.
+- The Scout sign and the Guide sign (the same three-finger sign) are easy to draw wrong (one finger, a V sign
+  or thumbs up): show it from the front, close up, with the right hand at shoulder height, palm forward,
+  "showing the number three with her fingers": exactly THREE fingers straight up (index, middle, ring) and
+  the thumb holding down the little finger.
+- Keep each scene to AT MOST 4 described people (a picture maker drops or adds people beyond that). Show a
+  bigger group as "a crowd" in the background, or split it across two scenes.
 - In EVERY visual, give EVERY person their age, skin tone and hair (for example "a White British boy of about
   12 with fair skin and light-brown hair", "two Indian boy Scouts of about 12 with brown skin and black hair").
   Crowds too ("Scouts from many countries: African, South Asian, East Asian and European boys and girls").
@@ -88,6 +91,13 @@ USA: early 1910s: army-style campaign hat, khaki shirt or coat, knee breeches wi
   beret and a group-coloured scarf with a woggle; Guides wear a light-blue kameez with a deep sky-blue salwar
   and dupatta, a group-coloured scarf and a brown belt.
 - World Scout emblem: a white fleur-de-lis on purple, inside a white rope circle tied with a reef knot.
-- World Trefoil (Guides): a gold three-leaf trefoil on bright blue.
+- World Trefoil (Guides): a gold three-leaf trefoil on bright blue. Its parts: three leaves (the three parts
+  of the Promise), two stars (the Promise and the Law), a compass needle up the middle leaf (showing the way)
+  and a flame at the base of the stalk (the love of humanity).
+- OFFICIAL EMBLEMS ARE DRAWN BY CODE (K, Dec 14: always use official symbols, properly). Picture makers can't
+  draw them (the trefoil came out as a clover or a flower). So show the World Trefoil or the World Scout
+  emblem ONLY in a close-up scene with nobody in it: write "no people" in that visual, and the exact emblem
+  is drawn on top. In EVERY other scene never mention an emblem or badge at all: flags are plain (bright
+  blue for Guides, purple for Scouts), and badges on uniforms are not described.
 - Scout camps: canvas bell tents, a campfire with a cooking pot, a flagpole, knots and lashings, woods.
 - Draw only these real emblems, simply; never invent other badges or logos.
