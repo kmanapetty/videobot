@@ -79,3 +79,15 @@ def test_the_two_official_logos_are_ready():
     assert any("Trefoil" in n for n in names) and any("Scout Emblem" in n for n in names)
     assert emblems.close_up("Close-up of a white fleur-de-lis, no people")["file"] == "world-scout-emblem.png"
     assert emblems.close_up("Close-up of the World Trefoil, no people")["file"] == "wagggs-trefoil.png"
+
+
+def test_marks_never_stay_in_scenes_with_people():
+    """Live check, Dec 14: the model kept the trefoil on a Guide's neckerchief and on a flag."""
+    s = emblems.strip_marks("A Guide of about 12 in a dark blue blouse and neckerchief with a small gold trefoil "
+                            "badge, making the Guide sign, exactly 1 person.")
+    assert "trefoil" not in s and "neckerchief" in s and "Guide sign" in s
+    s = emblems.strip_marks("Five Guides around a flagpole flying a bright blue flag with a gold three-leaf trefoil, "
+                            "exactly 5 people.")
+    assert "trefoil" not in s and "flagpole" in s and "5 people" in s
+    close = "Close-up of the gold trefoil on blue cloth, no people."
+    assert emblems.strip_marks(close) == close

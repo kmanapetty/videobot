@@ -177,7 +177,9 @@ Return exactly {n} descriptions in scene order, and one entry in looks for every
     print(f"Visual lookup ({', '.join(pages) or 'no pages'}):")
     for lk in out.looks:
         print(f"  - {lk.name}: {'shown' if lk.shown else 'LEFT OUT'}; {lk.look[:160]} ({lk.source})")
-    return script.model_copy(update={"scenes": [sc.model_copy(update={"visual": v.strip() or sc.visual})
+    # A safety net under the model: marks are never left in a scene with people (Dec 14 live check: the model
+    # kept the trefoil on a Guide's neckerchief and on a flag).
+    return script.model_copy(update={"scenes": [sc.model_copy(update={"visual": emblems.strip_marks(v.strip() or sc.visual)})
                                                 for v, sc in zip(out.visuals, script.scenes)]})
 
 

@@ -34,6 +34,27 @@ def which(text: str) -> dict | None:
                 None)
 
 
+def strip_marks(visual: str) -> str:
+    """A scene with people can't show an official mark (a picture maker paints it wrong on a badge or flag), so
+    the parts of the description that mention one are taken out. Close-ups ("no people") are left as they are."""
+    if close_up(visual) or not which(visual):
+        return visual
+    keys = [k.lower() for e in official_files() for k in e.get("keywords", [])]
+    for k in keys:  # first just the phrase: "... neckerchief with a small gold trefoil badge" keeps the neckerchief
+        visual = re.sub(rf"\s*\b(?:with|wearing|bearing|showing)\s+(?:an?|the)\s+[^,;:]*?(?<![a-z]){re.escape(k)}(?![a-z])"
+                        r"(?:\s+(?:badge|emblem|logo|symbol|pin))?", "", visual, flags=re.I)
+    parts = re.split(r"(,\s*|;\s*|:\s*)", visual)
+    kept = []
+    for part in parts:
+        low = part.lower()
+        if any(re.search(rf"(?<![a-z]){re.escape(k)}(?![a-z])", low) for k in keys):
+            if kept and re.fullmatch(r",\s*|;\s*|:\s*", kept[-1]):
+                kept.pop()  # its comma goes too
+            continue
+        kept.append(part)
+    return "".join(kept).strip(" ,;:")
+
+
 def close_up(visual: str) -> dict | None:
     """The official mark a scene is ABOUT: a scene that names one and has no people in it."""
     scene = re.sub(r"\s*\bThe main character is .+$", "", visual or "", flags=re.S)
