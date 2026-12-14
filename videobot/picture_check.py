@@ -41,12 +41,18 @@ List every SERIOUS problem you can see. Look closely at every person and animal:
 - A body made of disconnected pieces; a head not joined to the body.
 - People or animals floating in the air when they should stand, standing inside fire, walls or furniture,
   or cut through by other objects; a figure pasted on top with no sense of being in the place.
+- An object in place of a person's head or face, or covering it or their body; a body with the wrong head; a
+  giant floating object pasted in front of people.
+- More or fewer people than the description says; people or children who aren't in the description at all.
+- A gesture or piece of uniform that isn't the one described (a two-finger V sign or thumbs up instead of the three-finger Scout sign, a tie
+  instead of a neckerchief).
 - The same person drawn twice in one frame by mistake; a person who is far too big or tiny for the scene.
 - A plain, empty or broken background; shapes that make no sense; a cluttered mess that doesn't read.
 - Anything that doesn't match the description (wrong action, wrong era, modern things in a historical scene).
 - The wrong people or the wrong place: a person whose ethnicity, age or gender is not the one described, or a
   country, landmark or building that is wrong (for example Mount Fuji or Japanese buildings in a scene set in
-  Kenya or England). This is always a serious problem: score it 5 or lower.
+  Kenya or England, or British or Indian people drawn with generic anime faces). This is always a serious
+  problem: score it 5 or lower.
 - Clothes that aren't modest, or anything suggestive; stereotypes.
 Small style choices are NOT problems. If the picture is fine, return no problems.
 Score it from 1 to 10 for how polished and appealing it is as a finished frame."""

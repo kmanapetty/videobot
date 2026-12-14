@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from . import config
 
 Language = Literal["English", "Hindi", "Malayalam", "Tamil", "Telugu"]
-Style = Literal["Cartoon", "Anime-like", "Minimal", "Whiteboard", "3D", "Realistic"]
+Style = Literal["Cartoon", "Anime-like", "Minimal", "Whiteboard", "3D", "Realistic", "Storybook"]
 
 SCRIPT_LANGS = [
     (r"[ऀ-ॿ]", "Hindi"), (r"[ഀ-ൿ]", "Malayalam"),
@@ -99,7 +99,7 @@ If it is a video, decide the settings:
   written in (Hinglish or romanised Hindi counts as Hindi). Only English, Hindi, Malayalam, Tamil, Telugu.
 - gender: female, unless they asked for a male voice. Set "voice_asked" to true only if they asked for a
   particular voice, and put the narrator's name in "voice_name" if they named one (like "Ava").
-- style: Minimal, unless they named another style (Cartoon, Anime-like, Whiteboard, 3D or Realistic). Set "style_asked"
+- style: Minimal, unless they named another style (Cartoon, Anime-like, Storybook, Whiteboard, 3D or Realistic). Set "style_asked"
   to true only if they named one. (The bot picks the creator's preferred style for some topics itself.)
 - puzzle: only when they ask for a puzzle video. "riddle" for a riddle with a countdown, "trick" for a trick
   question (the gut answer is wrong), "memory" for a memory test (remember objects, spot the missing one),

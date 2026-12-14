@@ -5,7 +5,7 @@ from videobot.styles import build_prompt
 
 def test_anime_keeps_the_described_people_and_place():
     p = build_prompt("Olave, a White British woman, at a grave in Nyeri, Kenya", "Anime-like")
-    assert "never Japanese unless" in p
+    assert "exactly as described" in p and "Japanese" not in p  # naming it pulled faces the wrong way
 
 
 def test_the_check_treats_a_wrong_place_or_people_as_serious():

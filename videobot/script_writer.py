@@ -142,7 +142,16 @@ Picture rules ("visual", ALWAYS in English, one sentence):
 - People in the scene must look like they belong to the geographical setting and historical period: a story
   set in Edwardian Britain shows British people of that era; a story set in India shows Indian people; a
   story in modern USA shows Americans. Match skin tone, facial features, hair and clothing to the real
-  place and time — never use a generic face that ignores geography.
+  place and time — never use a generic face that ignores geography. Picture AIs only draw what is written,
+  so in EVERY visual give EVERY person their age, skin tone and hair (for example "a White British boy of
+  about 12 with fair skin and light-brown hair"), crowds included.
+- Say exactly how many people are in the scene and show exactly that many. Don't add people the story doesn't
+  need (no unexplained bystanders); a scene with no people says "no people".
+- Gestures and uniforms are named exactly (for example "the Scout sign: three middle fingers raised, thumb
+  holding down the little finger"; "a neckerchief, not a tie").
+- HISTORY topics: the main character is a real person from the story, or a real object drawn as a real object
+  with no face. Never a talking or face-wearing mascot (it changes shape from picture to picture and got drawn
+  in place of a Scout's head). Never put an object on or in front of a person's head.
 
 Also write a catchy "title" (under 70 characters), a YouTube "description" (2 or 3 short sentences, same
 language as the narration) and 5 to 8 YouTube "hashtags" people really search for (without the # sign;

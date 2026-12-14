@@ -191,7 +191,7 @@ I check for messages every few minutes, and a video takes a few more minutes to 
 
 STYLE_TAGS = {
     "cartoon": "Cartoon", "anime": "Anime-like", "minimal": "Minimal",
-    "whiteboard": "Whiteboard", "3d": "3D", "realistic": "Realistic",
+    "whiteboard": "Whiteboard", "3d": "3D", "realistic": "Realistic", "storybook": "Storybook",
 }
 LANG_TAGS = {"english", "hindi", "malayalam", "tamil", "telugu"}
 # If the topic is typed in an Indian script, use that language without needing a tag.
@@ -409,11 +409,13 @@ def rebuild_history() -> None:
 CONFIRM_PREFIX = "🤔 Should I make a video about this?\n"
 
 
-def with_character(visual: str, character: str) -> str:
+def with_character(visual: str, character: str, history: bool = False) -> str:
     """Makes sure every picture prompt describes the main character the same way. The scene comes first,
-    because picture makers draw what comes first most faithfully; the character's look follows briefly."""
+    because picture makers draw what comes first most faithfully; the character's look follows briefly.
+    History videos (a topic with a reference pack, like Scouting) show the main character only where the
+    script's visual names it: adding it everywhere floated a giant compass in front of marching Scouts."""
     character = (character or "").strip().rstrip(".")
-    if not character:
+    if not character or history:
         return visual
     key = " ".join(character.lower().split()[:4])
     return visual if key in visual.lower() else f"{visual.rstrip('.')}. The main character is {character}"
@@ -1051,7 +1053,9 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     from videobot.knowledge import notes_for
     svg_art.set_context(notes_for(req.topic, req.instructions, script.title))
     svg_art.set_palette(script.title)
-    rows = [[s.narration, with_character(s.visual, script.character)] for s in script.scenes]
+    from videobot.knowledge import find as find_packs
+    history = bool(find_packs(req.topic, req.instructions, script.title))
+    rows = [[s.narration, with_character(s.visual, script.character, history)] for s in script.scenes]
     used: list[Path] = []
     # The voice's speed and pitch (and, for English, which voice) follow the script's mood.
     req.voice, rate, pitch = delivery(getattr(script, "mood", ""), req.voice, req.voice_fixed)
@@ -1133,7 +1137,9 @@ def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> 
                       style=edited.style, seconds=edited.seconds, instructions=data.get("instructions", ""),
                       puzzle=getattr(edited.script, "puzzle", "") or "")
         reuse = {key: Path(path) for (key, _), path in zip(data.get("pictures", []), data["image_paths"])}
-        keys = [reuse_key(req.style, with_character(s.visual, edited.script.character))
+        from videobot.knowledge import find as find_packs
+        history = bool(find_packs(req.topic, req.instructions, edited.script.title))
+        keys = [reuse_key(req.style, with_character(s.visual, edited.script.character, history))
                 for s in edited.script.scenes]
         kept = sum(k in reuse for k in keys)
         intro = f"✏️ {edited.summary}\nKept {kept} of {len(keys)} pictures."
