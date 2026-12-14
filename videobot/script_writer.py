@@ -304,7 +304,9 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
         LAST_WRITER[0] = LAST_BACKUP[0]
     from .fact_check import fact_check
     from .puzzles import strip
-    return _ensure_subscribe(fact_check(strip(script), topic, instructions, language), topic, language)
+    from .visual_refs import check_looks
+    checked = check_looks(fact_check(strip(script), topic, instructions, language), topic, instructions)
+    return _ensure_subscribe(checked, topic, language)
 
 
 def _ensure_subscribe(script: Script, topic: str, language: str) -> Script:

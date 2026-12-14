@@ -124,6 +124,8 @@ def make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, pro
     except PictureError as e:
         if not (provider == CLOUDFLARE and e.quota_used_up and svg_art.available()):
             raise
+        if style in config.NO_DRAWN_BACKUP_STYLES:  # Claude's drawings look like clip-art next to these (Dec 14):
+            raise  # the bot offers to make the video when the free pictures are back instead
         log("Cloudflare's free pictures ran out, so Claude is drawing this video's pictures instead")
         return _make_pictures(rows, style, CLAUDE_ART, seed, log, progress, strict, reuse)
 

@@ -13,7 +13,7 @@ Add a new file to teach the bot a new topic.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -27,6 +27,8 @@ class Pack:
     style: str
     notes: str
     voice: str = ""
+    other_voice: str = ""  # the narrator for stories that aren't about any of `voice_words`
+    voice_words: list[str] = field(default_factory=list)
 
 
 @lru_cache(maxsize=1)
@@ -44,6 +46,8 @@ def packs() -> list[Pack]:
             style=head.get("style", "").strip(),
             notes=m.group(2).strip(),
             voice=head.get("voice", "").strip(),
+            other_voice=head.get("other_voice", "").strip(),
+            voice_words=[k.strip().lower() for k in head.get("voice_words", "").split(",") if k.strip()],
         ))
     return out
 
@@ -70,5 +74,14 @@ def style_for(*texts: str) -> str | None:
 
 
 def voice_for(*texts: str) -> str | None:
-    """The narrator this topic should use (for English videos) when the creator didn't pick one."""
-    return next((p.voice for p in find(*texts) if p.voice), None)
+    """The narrator this topic should use (for English videos) when the creator didn't pick one.
+    A pack can name two: `voice` for stories about its `voice_words` and `other_voice` for the rest
+    (Scouts and Guides, K Dec 14: Ava for Guide stories, Andrew for Scout and Baden-Powell stories)."""
+    text = " ".join(t for t in texts if t).lower()
+    for p in find(*texts):
+        if p.other_voice and p.voice_words and not any(
+                re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", text) for w in p.voice_words):
+            return p.other_voice
+        if p.voice:
+            return p.voice
+    return None

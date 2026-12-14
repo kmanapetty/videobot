@@ -560,6 +560,10 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         script = write_for(req)
         from videobot.script_writer import LAST_WRITER
         print(f"Script written by {LAST_WRITER[0]}: {script.title}")
+        from videobot.visual_refs import left_out
+        if left_out():  # official marks with no official file, or looks that couldn't be confirmed
+            send(chat_id, "ℹ️ Not shown in the pictures, because I couldn't use the official version: "
+                          + ", ".join(left_out()))
         script = add_part(script, channel_for(req.topic, req.instructions, script.title), req.instructions)
         make_and_send(chat_id, req, script, post=req.post)
 

@@ -348,7 +348,9 @@ def write_puzzle(kind: str, topic: str, seconds: int = 40, language: str = "Engl
         LAST_WRITER[0] = LAST_BACKUP[0]
     script = fix(script, kind)
     from .fact_check import fact_check
-    return _ensure_subscribe(fact_check(script, topic, instructions, language), "brain puzzles", language)
+    from .visual_refs import check_looks
+    checked = check_looks(fact_check(script, topic, instructions, language), topic, instructions)
+    return _ensure_subscribe(checked, "brain puzzles", language)
 
 
 def fix(script, kind: str):

@@ -1,0 +1,12 @@
+[
+  {"name": "WAGGGS World Trefoil (official logo)", "file": "wagggs-trefoil.png",
+   "keywords": ["trefoil", "wagggs", "world trefoil", "guide emblem", "guide symbol", "guide logo"],
+   "backdrop": [32, 30, 77],
+   "description": "white outline trefoil inside a white circle: three curling leaves, a compass needle up the middle, two small stars, a curling stalk",
+   "source": "K's screenshot of the wagggs.org logo (Dec 14), traced as a vector"},
+  {"name": "World Scout Emblem (official logo)", "file": "world-scout-emblem.png",
+   "keywords": ["fleur-de-lis", "fleur de lis", "fleur-de-lys", "world scout emblem", "scout emblem", "scout badge", "scout symbol", "scout logo", "world scouting"],
+   "backdrop": [98, 37, 153],
+   "description": "a white circle with a fleur-de-lis cut out of it (the purple shows through), a line up the middle petal and a band across",
+   "source": "K's screenshot of the scout.org logo (Dec 14), traced as a vector"}
+]

@@ -258,6 +258,17 @@ def available_providers() -> list[str]:
 
 def _generate(provider: str, prompt: str, style: str, seed: int, index: int, log=print,
               visual: str = "") -> Image.Image:
+    from . import emblems
+
+    mark = emblems.close_up(visual or prompt) if provider != PLACEHOLDER else None
+    if mark:  # official logos are never drawn: the close-up shows the official file, unchanged
+        log(f"Scene {index + 1}: the official {mark['name']} from its official file")
+        return emblems.close_up_picture(mark)
+    return _generate_one(provider, prompt, style, seed, index, log, visual)
+
+
+def _generate_one(provider: str, prompt: str, style: str, seed: int, index: int, log=print,
+                  visual: str = "") -> Image.Image:
     if provider == CLAUDE_ART:
         from . import svg_art
         scene_text, character = svg_art.split_character(visual or prompt)

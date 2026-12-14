@@ -66,3 +66,9 @@ CLAUDE_PICTURE_THREADS = int(get("VIDEOBOT_CLAUDE_PICTURE_THREADS", "4"))
 # When that time is used up, the usual animation is used. VIDEOBOT_AI_MOTION=0 turns it off.
 AI_MOTION = get("VIDEOBOT_AI_MOTION", "1") not in ("0", "false", "no", "off")
 BACKUP_PICTURES = get("VIDEOBOT_BACKUP_PICTURES", "0") in ("1", "true", "yes", "on")
+
+# Styles that never switch to Claude's drawings when Cloudflare runs out mid-video: the drawings look like crude
+# clip-art next to them (K: the Dec 14 Storybook trefoil remake "looks awful"). The video waits for the free
+# pictures instead.
+NO_DRAWN_BACKUP_STYLES = {s.strip() for s in get("VIDEOBOT_NO_DRAWN_BACKUP_STYLES", "Storybook").split(",")
+                          if s.strip()}

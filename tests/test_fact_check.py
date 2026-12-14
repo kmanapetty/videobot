@@ -151,10 +151,48 @@ def test_incomplete_answer_is_retried_on_the_other_model(free, monkeypatch):
 
 def test_all_true_answer_with_wrong_count_keeps_the_script(free):
     ok = _checked(narrations=["only one"])
-    ok.claims = [fc.Claim(claim="girls came to a rally", verdict="true")]
+    ok.claims = [fc.Claim(claim="girls came to a rally", verdict="true", source="1909 Crystal Palace Scout Rally")]
     free["answers"]["checked"] = ok
     out = fc.fact_check(_script(), "1909 rally")
     assert [s.narration for s in out.scenes] == [s.narration for s in _script().scenes]
+
+
+def test_all_true_with_no_page_behind_it_is_not_a_fact_check(free):
+    """Dec 14 trefoil video: the free checker found the wrong page and still called every claim true."""
+    ok = _checked(narrations=["only one"])
+    ok.claims = [fc.Claim(claim="girls came to a rally", verdict="true", source="Brussels Town Hall")]
+    free["answers"]["checked"] = ok
+    with pytest.raises(sw.ScriptError, match="fact-check"):
+        fc.fact_check(_script(), "1909 rally")
+
+
+def test_pages_that_are_not_about_the_search_are_skipped():
+    assert not fc.relevant("The Guide trefoil and what its three leaves stand for", "Brussels Town Hall",
+                           "The Brussels Town Hall is a Gothic building in the Grand-Place of Brussels.")
+    assert fc.relevant("Guide trefoil", "World Association of Girl Guides and Girl Scouts",
+                       "The World Trefoil is the emblem of the Girl Guides ...")
+    assert fc._short("The Guide trefoil and what its three leaves stand for").startswith("Guide trefoil")
+
+
+def test_too_few_claims_are_asked_for_again(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "key")
+    monkeypatch.setattr(fc.time, "sleep", lambda s: None)
+    script = _script().model_copy(update={"scenes": _script().scenes * 5})
+    asked = []
+
+    def ask(prompt, schema, temperature=0.9):
+        if schema is fc.Lookups:
+            asked.append(prompt)
+            n = 0 if len(asked) == 1 else 3
+            return fc.Lookups(claims=[fc.Lookup(claim=f"c{i}", searches=["Crystal Palace"]) for i in range(n)])
+        raise sw.ScriptError("stop here")
+
+    monkeypatch.setattr(fc, "gemini_ask", ask)
+    monkeypatch.setattr(fc, "cloudflare_ask", ask)
+    monkeypatch.setattr(fc, "wikipedia", lambda qs: {"Crystal Palace": "text"})
+    with pytest.raises(sw.ScriptError):
+        fc.fact_check(script, "1909 rally")
+    assert len(asked) == 2 and "listed only 0 claims" in asked[1]
 
 
 def test_unchecked_claims_are_looked_up_by_their_own_words(free, monkeypatch):
