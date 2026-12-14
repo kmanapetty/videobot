@@ -118,9 +118,10 @@ def add_part(script, channel: str, wishes: str = ""):
     A part number the creator gave ("this is part 5") wins over the bot's own count, and the number is never
     said twice (for example after "Welcome back to part 5")."""
     from videobot.script_writer import Scene
+    from videobot.titles import clean_title
 
+    script.title = clean_title(PART_RE.sub("", script.title), brain=channel not in NUMBERED_CHANNELS)
     if channel not in NUMBERED_CHANNELS:
-        script.title = PART_RE.sub("", script.title).strip()
         return script
     m = re.search(r"\bpart\s*(\d+)\b", wishes or "", re.I)
     n = int(m.group(1)) if m else next_part(channel)
@@ -423,6 +424,8 @@ def caption_for(script) -> str:
     if "#shorts" not in tags.lower():
         tags = (tags + " #Shorts").strip()
     desc = (script.description or "").strip()
+    from videobot.titles import clean_title
+    script.title = clean_title(script.title, brain=False)  # never hashtags or emojis in a title (edits too)
     room = 1000 - len(script.title) - len(tags) - 10
     if len(desc) > room:
         desc = desc[:max(0, room - 1)].rstrip() + "…"

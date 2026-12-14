@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from typing import Literal
 
@@ -22,7 +23,7 @@ class Scene(BaseModel):
 
 class Script(BaseModel):
 
-    title: str = Field(description="Catchy YouTube Shorts title, under 70 characters, in the requested language.")
+    title: str = Field(description="Short, clean, curious YouTube Shorts title in plain words, in the requested language, with no hashtags or emojis.")
     hook: str = Field(description="The first sentence, which grabs attention in the first 3 seconds.")
     character: str = Field(default="", description="The story's main character and their fixed look, in English (for example: a curious red fox cub with a blue scarf).")
     scenes: list[Scene]
@@ -112,7 +113,7 @@ Story rules:
   unless the creator asked for more.
 - Language of the title, hook and narration: {script_lang}. Simple words, no emojis, no hashtags,
   no stage directions, no speaker labels.
-
+{title_rules(topic, instructions)}
 Picture rules ("visual", ALWAYS in English, one sentence):
 - Start each visual with what happens and where (the action and the setting), then (when they are in the
   scene) the main character with the SAME short look each time, DOING one specific thing (running, gasping, pointing, climbing, holding
@@ -165,6 +166,9 @@ def _claude(prompt: str) -> Script:
     if not script.scenes:
         raise ScriptError("Claude returned no scenes.")
     return script
+
+
+from .titles import BRAIN_TITLE_RULES, clean_title, is_brain, title_rules  # noqa: E402,F401
 
 
 def _reference(topic: str, instructions: str) -> str:

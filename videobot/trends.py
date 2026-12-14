@@ -119,8 +119,9 @@ def prompt_note(hints: list[str]) -> str:
         return ""
     return ("What people type into YouTube search about this topic right now (most-searched first): "
             + "; ".join(f'"{h}"' for h in hints) + ".\n"
-            "Use the closest of these phrases, word for word where it reads naturally, in the title, and put 2 or 3 "
-            "of their key words in the hashtags, ONLY when they honestly fit this video. The facts and the story "
+            "Let the title use the key words of the closest search (so people find it), but keep the title short, "
+            "clean and curious as the title rules say: plain words beat an exact search phrase. Put 2 or 3 of "
+            "their key words in the hashtags, ONLY when they honestly fit this video. The facts and the story "
             "always come first: never add a claim, promise or topic just to match a search.\n")
 
 

@@ -184,3 +184,39 @@ def test_live_google_answers():
     assert trends.suggestions("why do we yawn"), "no YouTube suggestions"
     print(json.dumps(got[:5], indent=1))
     print(trends.search_hints("Why we yawn"))
+
+
+# K's title rule (Dec 13): Brain titles are short, clean and curious, with no hashtags in the title.
+@pytest.mark.parametrize("before,after", [
+    ("Why Your Baby Memories Vanished | Part 12 #brain #memory #science #neuroscience #babies #funfacts",
+     "Why Your Baby Memories Vanished"),
+    ("Your Brain Takes Out the Trash While You Sleep! #sleepsolution", "Your Brain Takes Out the Trash While You Sleep!"),
+    ("5-Second Memory Test: Can You Spot What Vanished? #MemoryTest #BrainPuzzle #Puzzlef#MemoryGame",
+     "5-Second Memory Test: Can You Spot What Vanished?"),
+    ("Why Your Brain Hates Saving Money (It Thinks Future You Is a Stranger)", "Why Your Brain Hates Saving Money"),
+    ("🧠 Why We Yawn", "Why We Yawn"),
+])
+def test_brain_titles_are_cleaned(before, after):
+    assert script_writer.clean_title(before) == after
+
+
+def test_title_rules_reach_brain_prompts_only():
+    from videobot import puzzles
+    brain = script_writer._prompt("Why we yawn", 45, 9, "English", "Minimal")
+    assert "Why You Can't Remember Being a Baby" in brain
+    assert "Why You Can't Remember Being a Baby" in puzzles.prompt("memory", "x", 40, "English", "Minimal")
+    scout = script_writer._prompt("Baden-Powell and the first Scout camp", 45, 9, "English", "Anime-like")
+    assert "Why You Can't Remember Being a Baby" not in scout
+
+
+def test_titles_on_youtube_never_have_hashtags(bot):
+    s = script_writer.Script(title="Why We Yawn #brain #yawn", hook="h", scenes=[script_writer.Scene(narration="n", visual="v")],
+                             hashtags=["brain"])
+    s = bot.add_part(s, "brain")
+    assert s.title == "Why We Yawn"
+    title, _, tags = bot.parse_caption(bot.caption_for(s))
+    assert title == "Why We Yawn" and "brain" in tags
+    scout = script_writer.Script(title="The First Scout Camp #scouts", hook="h",
+                                 scenes=[script_writer.Scene(narration="n", visual="v")])
+    bot.next_part = lambda channel: 7
+    assert bot.add_part(scout, "scout").title == "The First Scout Camp | Part 7"

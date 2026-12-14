@@ -289,6 +289,7 @@ GUIDE = {
 def prompt(kind: str, topic: str, seconds: int, language: str, style: str, instructions: str = "",
            avoid: str = "") -> str:
     kind = kind if kind in KINDS else "riddle"
+    from .titles import BRAIN_TITLE_RULES
     talk = max(18, seconds - THINK_SECONDS * (2 if kind == "memory" else 1) - 3)
     words = int(talk * (2.5 if language == "English" else 2.0))
     return f"""You make PUZZLE YouTube Shorts for a brain-facts channel. Viewers play along, comment and
@@ -318,7 +319,7 @@ Rules:
   fits the puzzle (for example a curious cartoon owl thinking under a starry sky, a cosy puzzle room, a giant
   ticking clock). Keep the middle simple, because the question card and timer cover it. Same main character
   in each scene ("character"). Art style "{style}"; no text, letters or logos in the picture.
-- Title: catchy, under 70 characters, no answer in it. Description: 2 short sentences plus one line
+{BRAIN_TITLE_RULES}- No answer in the title. Description: 2 short sentences plus one line
   inviting viewers to subscribe for more brain puzzles. Hashtags: 5 to 8, include Shorts and puzzle tags.
 - mood: playful (or mysterious for a riddle that is spooky).
 """
