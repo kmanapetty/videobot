@@ -4,6 +4,11 @@ name: Style samples
 
 on:
   workflow_dispatch:
+    inputs:
+      probe_only:
+        description: "Only check whether today's free Cloudflare pictures are available"
+        required: false
+        default: "no"
 
 permissions:
   contents: write
@@ -23,8 +28,12 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements-bot.txt
-      - run: PYTHONPATH=. python scripts/style_samples.py
+      - name: Are free pictures available?
+        run: PYTHONPATH=. python -c "from videobot import images; print('Cloudflare pictures available:', images.cloudflare_has_pictures())"
+      - if: inputs.probe_only != 'yes'
+        run: PYTHONPATH=. python scripts/style_samples.py
       - name: Save the samples on the branch
+        if: inputs.probe_only != 'yes'
         run: |
           mkdir -p samples && mv style-samples.jpg style-*.png samples/
           git config user.name "videobot" && git config user.email "videobot@users.noreply.github.com"
