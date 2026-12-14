@@ -60,6 +60,7 @@ class Looked(BaseModel):
 
 
 LAST_LOOKS: list[Look] = []
+LAST_KINDS: dict[str, str] = {}
 
 
 def _official_site(title: str) -> str:
@@ -113,6 +114,7 @@ def check_looks(script: Script, topic: str, instructions: str = "") -> Script:
     """The script with every scene description matching how the real things look (see the module notes)."""
     from .fact_check import _ask
     LAST_LOOKS.clear()
+    LAST_KINDS.clear()
     n = len(script.scenes)
     if not n:
         return script
@@ -131,12 +133,17 @@ a generic girl or boy) and imaginary ones. Return an empty list if there are non
         if not things:
             print("Visual lookup: no real things to look up")
             return script
+        LAST_KINDS.update({t.name: t.kind for t in things})
         pages = evidence(things)
+        from .script_writer import _reference
+        notes = _reference(topic, instructions).strip()
+        if notes:  # the checked reference notes (for example uniforms by year) count as evidence too
+            pages["Checked reference notes"] = notes
         files = emblems.official_files()
         artwork = "\n".join(f"- {f['name']}: {f.get('description', '')} (official file available; shown by writing a "
                             f"close-up of the {f['keywords'][0]} with \"no people\")" for f in files) or "- none"
         listed = "\n".join(f"- {t.name} ({t.kind}), scenes {t.scenes}" for t in things)
-        page_text = "\n\n".join(f"=== {k} ===\n{v[:6000]}" for k, v in pages.items()) or "(nothing found)"
+        page_text = "\n\n".join(f"=== {k} ===\n{v[:9000 if k.startswith('Checked') else 6000]}" for k, v in pages.items()) or "(nothing found)"
         out = _ask(f"""You make sure a YouTube Shorts video shows real things EXACTLY as they really look.
 Topic: {topic}. Creator's wishes: {instructions or "none"}
 
@@ -176,4 +183,5 @@ Return exactly {n} descriptions in scene order, and one entry in looks for every
 
 def left_out() -> list[str]:
     """Names of real things the last check left out of the pictures (to tell the creator)."""
-    return [lk.name for lk in LAST_LOOKS if not lk.shown]
+    return [lk.name for lk in LAST_LOOKS
+            if not lk.shown and LAST_KINDS.get(lk.name, "logo") in ARTWORK | {"flag"}]
