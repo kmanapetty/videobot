@@ -2,6 +2,8 @@
 keywords: scout, scouts, scouting, guide, guides, guiding, baden-powell, baden powell, brownsea, mafeking, girl guide, cub, cubs, bulbul, bulbuls, rover, ranger, jamboree, wosm, wagggs, olave, agnes baden, bharat scouts, woggle, fleur-de-lis, trefoil
 style: Storybook
 voice: English (US) - Ava, female
+voice_words: guide, guides, guiding, girl, girls, girl guide, girl guides, girl scout, girl scouts, olave, agnes, juliette, trefoil, wagggs, bulbul, bulbuls, brownie, brownies, ranger, rangers, woman, women, lady, sister
+other_voice: English (US) - Andrew, male
 ---
 FACTS (checked; use these, and don't invent other numbers or quotes):
 - Robert Baden-Powell (1857 to 1941), British Army officer, founder of Scouting. Birthday 22 February.

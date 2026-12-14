@@ -28,11 +28,16 @@ def test_bot_uses_topic_style_unless_one_is_named():
     assert bot.parse_request("History of the Scouts #realistic").style == "Realistic"
 
 
-def test_scout_videos_use_ava():
+def test_scout_videos_pick_ava_or_andrew_by_story():
+    """K, Dec 14: Scout and Guide videos use Ava or Andrew, by what the story is about."""
     import telegram_bot as bot
     from videobot.voices import delivery
-    r = bot.parse_request("History of the Scouts")
+    r = bot.parse_request("The Guide trefoil and what its three leaves stand for")
     assert r.voice == "English (US) - Ava, female" and r.voice_fixed
     assert delivery("dramatic", r.voice, r.voice_fixed)[0] == "English (US) - Ava (lively), female"
+    r = bot.parse_request("History of the Scouts")
+    assert r.voice == "English (US) - Andrew, male" and r.voice_fixed
+    assert delivery("warm", r.voice, r.voice_fixed)[0] == "English (US) - Andrew (lively), male"
+    assert bot.parse_request("Juliette Gordon Low's first Girl Scout meeting").voice == "English (US) - Ava, female"
     assert bot.parse_request("Brain facts").voice == "English (US) - Emma, female"
-    assert bot.parse_request("History of the Scouts #male").voice != "English (US) - Ava, female"
+    assert bot.parse_request("History of the Scouts #female").voice != "English (US) - Andrew, male"
