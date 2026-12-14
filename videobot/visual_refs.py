@@ -179,7 +179,12 @@ Return exactly {n} descriptions in scene order, and one entry in looks for every
         print(f"  - {lk.name}: {'shown' if lk.shown else 'LEFT OUT'}; {lk.look[:160]} ({lk.source})")
     # A safety net under the model: marks are never left in a scene with people (Dec 14 live check: the model
     # kept the trefoil on a Guide's neckerchief and on a flag).
-    return script.model_copy(update={"scenes": [sc.model_copy(update={"visual": emblems.strip_marks(v.strip() or sc.visual)})
+    # And a close-up of a mark that has an official file stays exactly as written (the same check dropped the
+    # trefoil from every close-up once), so the official logo is shown there.
+    def final(v: str, sc) -> str:
+        return sc.visual if emblems.close_up(sc.visual) else emblems.strip_marks(v.strip() or sc.visual)
+
+    return script.model_copy(update={"scenes": [sc.model_copy(update={"visual": final(v, sc)})
                                                 for v, sc in zip(out.visuals, script.scenes)]})
 
 

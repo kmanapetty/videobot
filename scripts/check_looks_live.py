@@ -16,6 +16,10 @@ for i, (a, b) in enumerate(zip(script.scenes, out.scenes), 1):
     if "trefoil" in b.visual.lower() and not emblems.close_up(b.visual):
         bad.append(i)
 print("\nLeft out:", visual_refs.left_out())
+logos = [i for i, sc in enumerate(out.scenes, 1) if emblems.close_up(sc.visual)]
+print("Scenes showing the official logo:", logos)
+if not logos:
+    bad.append("no scene shows the official logo")
 if bad:
     sys.exit(f"Scenes {bad} still ask the picture maker to draw the trefoil")
 print("OK: no official mark is left to the picture maker")

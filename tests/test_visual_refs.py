@@ -91,3 +91,19 @@ def test_marks_never_stay_in_scenes_with_people():
     assert "trefoil" not in s and "flagpole" in s and "5 people" in s
     close = "Close-up of the gold trefoil on blue cloth, no people."
     assert emblems.strip_marks(close) == close
+
+
+def test_logo_close_ups_keep_the_official_logo(monkeypatch):
+    """Live check, Dec 14: the model once rewrote every trefoil close-up into a plain blue cloth."""
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "key")
+    monkeypatch.setattr(vr, "evidence", lambda things: {"WAGGGS": "x"})
+    from videobot import fact_check
+
+    def ask(prompt, schema, temperature=0.9):
+        if schema is vr.Things:
+            return vr.Things(things=[vr.Thing(name="World Trefoil", kind="emblem", scenes=[1], search="x")])
+        return vr.Looked(looks=[], visuals=["A plain blue cloth, no people.", "Five Guides around a flagpole."])
+
+    monkeypatch.setattr(fact_check, "gemini_ask", ask)
+    out = vr.check_looks(_script(), "The Guide trefoil")
+    assert emblems.close_up(out.scenes[0].visual)["file"] == "wagggs-trefoil.png"
