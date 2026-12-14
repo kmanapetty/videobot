@@ -36,7 +36,8 @@ def free(monkeypatch):
     return prompts
 
 
-def test_real_things_are_looked_up_and_marks_without_a_file_are_left_out(free):
+def test_real_things_are_looked_up_and_marks_without_a_file_are_left_out(free, monkeypatch, tmp_path):
+    monkeypatch.setattr(emblems, "FOLDER", tmp_path)  # no official files
     out = vr.check_looks(_script(), "The Guide trefoil")
     assert "trefoil" not in out.scenes[0].visual.lower()
     assert "white blaze" in out.scenes[1].visual
@@ -71,3 +72,10 @@ def test_official_files_are_used_unchanged(tmp_path, monkeypatch):
     assert emblems.close_up("A girl wearing the Test Mark") is None
     pic = emblems.close_up_picture(emblems.official_files()[0])
     assert pic.getpixel((576, int(2048 * 0.46))) == (200, 160, 0)  # the file's own colour, unchanged
+
+
+def test_the_two_official_logos_are_ready():
+    names = [e["name"] for e in emblems.official_files()]
+    assert any("Trefoil" in n for n in names) and any("Scout Emblem" in n for n in names)
+    assert emblems.close_up("Close-up of a white fleur-de-lis, no people")["file"] == "world-scout-emblem.png"
+    assert emblems.close_up("Close-up of the World Trefoil, no people")["file"] == "wagggs-trefoil.png"

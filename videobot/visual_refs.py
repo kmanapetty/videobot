@@ -133,7 +133,8 @@ a generic girl or boy) and imaginary ones. Return an empty list if there are non
             return script
         pages = evidence(things)
         files = emblems.official_files()
-        artwork = "\n".join(f"- {f['name']} (official file available)" for f in files) or "- none"
+        artwork = "\n".join(f"- {f['name']}: {f.get('description', '')} (official file available; shown by writing a "
+                            f"close-up of the {f['keywords'][0]} with \"no people\")" for f in files) or "- none"
         listed = "\n".join(f"- {t.name} ({t.kind}), scenes {t.scenes}" for t in things)
         page_text = "\n\n".join(f"=== {k} ===\n{v[:6000]}" for k, v in pages.items()) or "(nothing found)"
         out = _ask(f"""You make sure a YouTube Shorts video shows real things EXACTLY as they really look.

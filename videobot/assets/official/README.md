@@ -15,3 +15,6 @@ To add one, put the official file (PNG with a transparent background is best) in
 
 `keywords` are words in a scene description that mean this mark; `backdrop` is the colour behind it.
 Only add files the channel is allowed to use.
+
+The two files here (Dec 14) were traced as vectors from K's screenshots of the logos on wagggs.org and scout.org,
+without the wording. K: "when you create the image this should be the logo".
