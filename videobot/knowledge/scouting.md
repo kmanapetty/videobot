@@ -41,6 +41,9 @@ GEOGRAPHY AND ETHNICITY:
   Indian dress (saris, kurtas, dhotis, British-Indian colonial uniform before 1947).
 - Stories in a mixed setting show the right mix (e.g. Brownsea camp had boys from different British backgrounds,
   not East-Asian anime faces).
+- The Scout sign is easy to draw wrong (a V sign or thumbs up): show it from the front, close up, with
+  the right hand at shoulder height, palm forward, exactly THREE fingers straight up (index, middle, ring)
+  and the thumb holding down the little finger.
 - In EVERY visual, give EVERY person their age, skin tone and hair (for example "a White British boy of about
   12 with fair skin and light-brown hair", "two Indian boy Scouts of about 12 with brown skin and black hair").
   Crowds too ("Scouts from many countries: African, South Asian, East Asian and European boys and girls").

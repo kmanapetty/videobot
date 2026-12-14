@@ -42,7 +42,7 @@ STYLES = {
 
 STYLE_NAMES = list(STYLES)
 
-NEGATIVE = ("text, letters, words, watermark, caption, blurry, deformed, extra fingers, missing arms, "
+NEGATIVE = ("text, letters, words, watermark, signature, caption, blurry, deformed, extra fingers, missing arms, "
             "missing legs, cut-off limbs, cropped body, extra limbs")
 
 

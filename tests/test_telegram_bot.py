@@ -204,6 +204,8 @@ def test_character_added_to_pictures(bot):
     assert bot.with_character("sitting on a roof", "a sleepy orange cat") == "sitting on a roof. The main character is a sleepy orange cat"
     assert bot.with_character("A sleepy orange cat jumps", "a sleepy orange cat") == "A sleepy orange cat jumps"
     assert bot.with_character("x", "") == "x"
+    # Scout history: the compass mascot was pasted in front of marching Scouts (Part 9 remake, Dec 14).
+    assert bot.with_character("1908 Scouts march", "an old brass compass", history=True) == "1908 Scouts march"
 
 
 def test_strict_pictures_never_use_plain_backgrounds(tmp_path, monkeypatch):

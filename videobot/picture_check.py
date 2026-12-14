@@ -41,9 +41,10 @@ List every SERIOUS problem you can see. Look closely at every person and animal:
 - A body made of disconnected pieces; a head not joined to the body.
 - People or animals floating in the air when they should stand, standing inside fire, walls or furniture,
   or cut through by other objects; a figure pasted on top with no sense of being in the place.
-- An object in place of a person's head or face, or covering it; a body with the wrong head.
+- An object in place of a person's head or face, or covering it or their body; a body with the wrong head; a
+  giant floating object pasted in front of people.
 - More or fewer people than the description says; people or children who aren't in the description at all.
-- A gesture or piece of uniform that isn't the one described (thumbs up instead of the Scout sign, a tie
+- A gesture or piece of uniform that isn't the one described (a two-finger V sign or thumbs up instead of the three-finger Scout sign, a tie
   instead of a neckerchief).
 - The same person drawn twice in one frame by mistake; a person who is far too big or tiny for the scene.
 - A plain, empty or broken background; shapes that make no sense; a cluttered mess that doesn't read.
