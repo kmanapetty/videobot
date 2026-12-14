@@ -1,7 +1,13 @@
 name: Real-things lookup check
-# Dispatch only. Free services only (no Claude plan, no pictures).
+# Free services only (no Claude plan, no pictures). Runs when the lookup changes on a branch, or by hand.
 on:
   workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - videobot/visual_refs.py
+      - scripts/check_looks_live.py
+      - .github/workflows/looks-check.yml
 
 jobs:
   check:
