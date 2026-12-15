@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
 import time
 import urllib.parse
 from pathlib import Path
@@ -305,7 +306,42 @@ def _checked_cloudflare(prompt: str, style: str, seed: int, visual: str, log=pri
         if picture_check.good(v):
             break
         fixes = ("Make sure: " + "; ".join(v.problems)[:400] + ". ") if v and v.problems else fixes
-    return max(tries, key=lambda t: (0, 0) if t[1] is None else (-len(t[1].problems), t[1].score))[0]
+
+    def rank(t):
+        v = t[1]
+        return (0, 0, 0) if v is None else (-broken_body(v), -len(v.problems), v.score)
+
+    best = max(tries, key=rank)
+    if best[1] is None or not broken_body(best[1]):
+        return best[0]
+    # Every try still had broken or extra arms, hands or fingers (a girl with six arms reached a video,
+    # Dec 15, because the "best" of three bad tries was kept). Picture makers can't draw hands reliably,
+    # so the last tries hide them instead: arms at rest, then a wide shot where people are small and
+    # seen from behind. A wrong hand never reaches the video; the narration still tells the story.
+    for n, safe in enumerate(SAFE_POSES):
+        img = _cloudflare(safe + prompt + f". Avoid: {NEGATIVE}", seed + 7000 + 1000 * n)
+        v = picture_check.check(img, visual, style)
+        log(f"Picture check, safe pose {n + 1}: " + ("not checked" if v is None else
+            f"score {v.score}" + (", " + "; ".join(v.problems) if v.problems else ", no problems")))
+        tries.append((img, v))
+        if v is None or not broken_body(v):
+            return img
+    return max(tries, key=rank)[0]
+
+
+SAFE_POSES = [
+    "Both arms relaxed and resting at the sides, hands simple and partly hidden, NO raised hands, no hand "
+    "signs, no gestures, every person with exactly two arms. ",
+    "VERY WIDE SHOT: the people are small, far away and seen from behind, so no hands or faces can be seen; "
+    "the place fills the picture. ",
+]
+
+_BODY = re.compile(r"\b(arms?|hands?|fingers?|thumbs?|limbs?|legs?|feet|foot|sign|salute)\b", re.I)
+
+
+def broken_body(v) -> bool:
+    """True if the picture check found a problem with arms, hands, fingers or legs (or a wrong hand sign)."""
+    return bool(v and any(_BODY.search(p) for p in v.problems))
 
 
 def make_image(visual: str, style: str, provider: str, index: int, cache_dir: Path,
