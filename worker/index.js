@@ -94,9 +94,9 @@ function page(path) {
     { headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
-// ---- Free GitHub minutes (K, Dec 15) ----
+// ---- Free GitHub minutes (K, Dec 15: once a day, not hourly) ----
 // While the repo is private, GitHub gives about 2,000 free Actions minutes a month. When they run out,
-// GitHub refuses to start the bot ("spending limit"). Public repos run free. So, every hour:
+// GitHub refuses to start the bot ("spending limit"). Public repos run free. So, once a day (00:17 UTC):
 //  - private and the bot's last run was refused for minutes -> make the repo public, re-run that request;
 //  - public at 00:xx UTC on the 1st (the new month's minutes are back) -> make it private again.
 // Needs a GitHub token that may change the repo's settings (ADMIN_GITHUB_TOKEN, else GITHUB_TOKEN).

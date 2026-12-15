@@ -96,12 +96,12 @@ jobs:
           echo "SECRET=$secret" >> "$GITHUB_ENV"
           echo "OWNERS=$owners" >> "$GITHUB_ENV"
 
-      - name: Hourly free-minutes check (repo public when minutes run out, private on the 1st)
+      - name: Daily free-minutes check (repo public when minutes run out, private on the 1st)
         if: inputs.action != 'off'
         run: |
           cf="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}"
           curl -s -X PUT -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
-            --data '[{"cron":"17 * * * *"}]' "$cf/workers/scripts/${WORKER_NAME}/schedules" | jq '{success, errors}'
+            --data '[{"cron":"17 0 * * *"}]' "$cf/workers/scripts/${WORKER_NAME}/schedules" | jq '{success, errors}'
           # Can the token change the repo's visibility? (Sends the current value, so nothing changes.)
           tok=$(printf '%s' "${ADMIN_GITHUB_TOKEN:-$BOT_GITHUB_TOKEN}" | tr -d '[:space:]')
           api="https://api.github.com/repos/$GITHUB_REPOSITORY"
