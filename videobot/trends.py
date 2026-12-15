@@ -19,7 +19,23 @@ import time
 
 from pydantic import BaseModel, Field
 
-GEOS = {"IN": "India", "US": "the US", "GB": "the UK"}
+# K (15 Dec 2026): look well beyond India, the US and the UK. English-speaking countries, since the videos are in English.
+GEOS = {"IN": "India", "US": "the US", "GB": "the UK", "CA": "Canada", "AU": "Australia", "IE": "Ireland",
+        "NZ": "New Zealand", "SG": "Singapore", "PH": "the Philippines", "ZA": "South Africa", "NG": "Nigeria",
+        "MY": "Malaysia", "KE": "Kenya", "AE": "the UAE", "PK": "Pakistan"}
+COUNTRY_WORDS = {"india": "IN", "us": "US", "usa": "US", "america": "US", "uk": "GB", "britain": "GB",
+                 "england": "GB", "canada": "CA", "australia": "AU", "ireland": "IE", "new zealand": "NZ",
+                 "singapore": "SG", "philippines": "PH", "south africa": "ZA", "nigeria": "NG", "malaysia": "MY",
+                 "kenya": "KE", "uae": "AE", "dubai": "AE", "pakistan": "PK", "germany": "DE", "france": "FR",
+                 "japan": "JP", "brazil": "BR", "mexico": "MX", "indonesia": "ID", "spain": "ES", "italy": "IT"}
+OTHER_GEOS = {"DE": "Germany", "FR": "France", "JP": "Japan", "BR": "Brazil", "MX": "Mexico", "ID": "Indonesia",
+              "ES": "Spain", "IT": "Italy"}
+
+
+def geos_in(text: str) -> list[str]:
+    """Countries named in a message, as Google Trends codes (for "only Japan" or "also Germany")."""
+    low = f" {text.lower()} "
+    return [code for word, code in COUNTRY_WORDS.items() if re.search(rf"\b{re.escape(word)}\b", low)]
 RSS = "https://trends.google.com/trending/rss?geo={geo}"
 SUGGEST = "https://suggestqueries.google.com/complete/search"
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
@@ -53,13 +69,21 @@ def parse_rss(xml: str, geo: str = "") -> list[dict]:
 
 
 def trending_now(geos=tuple(GEOS)) -> list[dict]:
-    """Today's fastest-rising Google searches in each country (empty if Google doesn't answer)."""
-    out = []
+    """Today's fastest-rising Google searches in each country (empty if Google doesn't answer).
+    Each country's top terms are interleaved, so every country gets a fair share of the list."""
+    per = []
     for geo in geos:
         try:
-            out += parse_rss(_get(RSS.format(geo=geo)).decode("utf-8", "replace"), geo)
+            per.append(parse_rss(_get(RSS.format(geo=geo)).decode("utf-8", "replace"), geo))
         except Exception as e:
             print(f"Google Trends ({geo}) didn't answer: {str(e)[:150]}")
+    out, seen = [], set()
+    for rank in range(max((len(p) for p in per), default=0)):
+        for p in per:
+            if rank < len(p) and p[rank]["term"].lower() not in seen:
+                seen.add(p[rank]["term"].lower())
+                out.append(p[rank])
+    print(f"Google Trends: {len(out)} trending searches from {len(per)} of {len(list(geos))} countries")
     return out
 
 
@@ -133,7 +157,7 @@ class TrendIdea(BaseModel):
 
 
 class TrendIdeas(BaseModel):
-    ideas: list[TrendIdea] = Field(default_factory=list)
+    ideas: list[TrendIdea] = Field(description="Up to 3 ideas, best first. Empty only if nothing in either list fits.")
 
 
 def _ideas_prompt(trends: list[dict], searches: list[str], avoid: list[str]) -> str:
@@ -148,8 +172,8 @@ These searches are trending on Google today:
 People are also typing these into YouTube search right now:
 {chr(10).join("- " + s for s in searches) or "(none)"}
 
-Pick up to 3 trending searches above that link NATURALLY to brain or mind science, and turn each into one
-video idea: an evergreen science question people would click while the trend is hot. Examples:
+Pick up to 3 searches from EITHER list above that link NATURALLY to brain or mind science, and turn each into
+one video idea (put the search, exactly as listed, in "trend"): an evergreen science question people would click while the trend is hot. Examples:
 - "daylight saving time" -> "What losing one hour of sleep does to your brain"
 - a big football final -> "Why your brain feels other people's wins and losses"
 - "exam results" -> "Why your brain goes blank in an exam"
@@ -164,6 +188,8 @@ Rules:
 - What wins on this channel: an everyday feeling the viewer has had themselves, or a famous myth, about
   THEIR OWN brain, body or mind, worded to "you" (for example "Why your brain goes blank in an exam").
   The idea is never the trend itself: "Geminid meteor shower" or "saving money" is not a brain video.
+- The YouTube searches are already about the brain, so they almost always give at least one good idea:
+  if no Google trend fits, use them.
 - If nothing links naturally, return an empty list. A weak link is worse than none (score it 6 or less).
 """
 
@@ -192,21 +218,23 @@ def about_you(idea: str) -> bool:
     return bool(set(re.findall(r"[a-z']+", idea.lower())) & PERSONAL)
 
 
-def brain_ideas(avoid: list[str] | None = None, limit: int = 3) -> list[TrendIdea]:
-    """Brain video ideas linked to today's Google trends, best first (empty if there is no good link)."""
-    trends = trending_now()
+def brain_ideas(avoid: list[str] | None = None, limit: int = 3, geos=None) -> list[TrendIdea]:
+    """Brain video ideas linked to today's Google trends or to what people search on YouTube right now,
+    best first (empty if there is no good link)."""
+    trends = trending_now(tuple(geos) if geos else tuple(GEOS))
     searches: list[str] = []
     for seed in BRAIN_SEEDS:
         searches += [s for s in suggestions(seed) if s not in searches]
     LAST.update(trends=trends, searches=searches)
-    if not trends:
+    if not trends and not searches:
         return []
     try:
-        ideas = _ask(_ideas_prompt(trends[:60], searches[:25], avoid or [])).ideas
+        ideas = _ask(_ideas_prompt(trends[:150], searches[:30], avoid or [])).ideas
     except Exception as e:
         print(f"Trend ideas: {e}")
         return []
-    known = {t["term"].lower() for t in trends}
+    print("Trend ideas from the AI: " + ("; ".join(f"{i.trend} -> {i.idea} ({i.score})" for i in ideas) or "none"))
+    known = {t["term"].lower() for t in trends} | {q.lower() for q in searches}
     seen = {a.lower() for a in (avoid or [])}
     good = [i for i in ideas if i.score >= MIN_SCORE and i.trend.lower() in known
             and i.idea.strip() and i.idea.lower() not in seen and about_you(i.idea)]
@@ -220,5 +248,9 @@ def where(trend: str) -> str:
     """ "India" etc.: where a trend from the last lookup was trending."""
     for t in LAST.get("trends", []):
         if t["term"].lower() == trend.lower():
-            return GEOS.get(t["geo"], t["geo"])
+            return GEOS.get(t["geo"]) or OTHER_GEOS.get(t["geo"], t["geo"])
     return ""
+
+
+def is_youtube_search(trend: str) -> bool:
+    return trend.lower() in {q.lower() for q in LAST.get("searches", [])} and not where(trend)

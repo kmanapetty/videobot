@@ -54,7 +54,7 @@ def fallback_plan(topic: str) -> Plan:
     return Plan(topic=topic, language=_guess_language(topic), gender="male", style="Minimal", seconds=45)
 
 
-def _prompt(text: str, history: str = "", last: str = "") -> str:
+def _prompt(text: str, history: str = "", last: str = "", answer: str = "") -> str:
     return f"""Someone sent this message to their own Telegram bot that makes YouTube Shorts videos:
 
 \"\"\"{text}\"\"\"
@@ -63,7 +63,7 @@ Their recent videos (newest first):
 {history or "(none yet)"}
 
 Their last request to the bot: {last or "(none)"}
-
+{f"The bot's last answer to them (a few minutes ago): {answer}" + chr(10) if answer else ""}
 First decide "intent":
 - video: they ask for a video, or the message is a topic for one (for example "why octopuses are smart",
   "make a video on the moon landing").
@@ -75,7 +75,10 @@ First decide "intent":
   - stop: they say no, stop, cancel, wait, don't, or "wrong" without saying what to change.
   - change_current: they ask for a change to it ("ava voice", "make it anime", "shorter", "in Hindi",
     "add the 1908 date"). Put the change in "instructions" (and the voice, style or length in their fields).
-- change_last: they want their most recent video redone or changed, without naming a new topic. For example
+- If the message follows up the bot's last answer (above) rather than a video, it is chat, never
+  change_last.
+- change_last: they want their most recent video redone or changed, without naming a new topic, and the
+  message is clearly about that video (a voice, length, style, scene, ending or fact in it). For example
   "create in hindi", "make it shorter", "use a female voice", "redo it with more facts", "funnier ending".
 - schedule: they want videos made and posted automatically on future days. For example a list of ideas
   "for the coming days" or "one per day", "post every day at 6 pm", "change the posting time to 9 am",
@@ -127,7 +130,7 @@ def _backup_fix(plan: Plan, text: str) -> Plan:
     return plan
 
 
-def plan_video(text: str, history: str = "", last: str = "") -> Plan:
+def plan_video(text: str, history: str = "", last: str = "", answer: str = "") -> Plan:
     """Uses Claude or Gemini to choose good settings. Falls back to simple rules."""
     from .claude_cli import ask, available
 
@@ -136,13 +139,13 @@ def plan_video(text: str, history: str = "", last: str = "") -> Plan:
 
     if available():
         try:
-            return _clean(ask(_prompt(text, history, last), Plan, timeout=180, light=True), text)
+            return _clean(ask(_prompt(text, history, last, answer), Plan, timeout=180, light=True), text)
         except Exception as e:
             print(f"Planner with Claude failed: {e}")
     from .script_writer import backup_ask, has_backup
     if has_backup():
         try:
-            return _backup_fix(_clean(backup_ask(_prompt(text, history, last), Plan, temperature=0.2), text), text)
+            return _backup_fix(_clean(backup_ask(_prompt(text, history, last, answer), Plan, temperature=0.2), text), text)
         except Exception as e:
             print(f"Planner backup failed: {e}")
     return fallback_plan(text)

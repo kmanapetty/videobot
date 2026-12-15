@@ -550,8 +550,8 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
     if TRENDS_OFF_RE.search(text) or TRENDS_ON_RE.search(text):
         set_daily_trends(chat_id, not TRENDS_OFF_RE.search(text))
         return
-    if TRENDS_RE.search(text):
-        show_trends(chat_id)
+    if TRENDS_RE.search(text) or is_trends_follow_up(text):
+        show_trends(chat_id, text)
         return
     if text.startswith("/videos"):
         send(chat_id, ("🎞 Your recent videos:\n" + history_text() +
@@ -566,7 +566,8 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         return
     from videobot.planner import plan_video
 
-    plan = plan_video(text, history_text(), last_request_text())
+    answer = {"trends": "a list of trending Brain video ideas (or that none were found today)"}.get(last_answer(), "")
+    plan = plan_video(text, history_text(), last_request_text(), answer)
     if not confirmed and plan.intent in ("stop", "change_current") and being_made(last_request()):
         change_current(chat_id, text, plan)
         return
@@ -643,19 +644,65 @@ def made_titles() -> list[str]:
     return [h.get("title", "") for h in history()[:40] if h.get("title")]
 
 
-def show_trends(chat_id: int) -> None:
-    """Today's Brain video ideas from Google Trends, each with a button to make it."""
+LAST_ANSWER_FILE = STATE_DIR / "last_answer.json"  # what the bot last answered (not a video), for follow-ups
+TRENDS_FOLLOW_UP_MINUTES = 30
+TRENDS_FOLLOW_UP_RE = re.compile(r"\b(trend\w*|countr\w*|world|global|everywhere|other places|more places)\b", re.I)
+
+
+def remember_answer(kind: str) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    LAST_ANSWER_FILE.write_text(json.dumps({"kind": kind, "time": time.time()}))
+    persist()
+
+
+def last_answer(max_minutes: float = TRENDS_FOLLOW_UP_MINUTES) -> str:
+    """The kind of the bot's last non-video answer ("trends"), if it was recent."""
+    try:
+        a = json.loads(LAST_ANSWER_FILE.read_text())
+        return a["kind"] if time.time() - a.get("time", 0) < max_minutes * 60 else ""
+    except Exception:
+        return ""
+
+
+def is_trends_follow_up(text: str) -> bool:
+    """ "not just India, US, UK" or "check other countries" right after a trends answer is about trends,
+    never a change to their last video."""
+    from videobot.trends import geos_in
+    return last_answer() == "trends" and bool(geos_in(text) or TRENDS_FOLLOW_UP_RE.search(text))
+
+
+def trend_geos(text: str) -> list[str] | None:
+    """Which countries to check: the usual list, plus any they named ("only Japan" checks just Japan)."""
+    from videobot.trends import GEOS, geos_in
+    named = geos_in(text or "")
+    if named and re.search(r"\bonly\b|\bjust\b", text, re.I) and not re.search(r"\bnot (only|just)\b", text, re.I):
+        return named
+    return list(dict.fromkeys(list(GEOS) + named))
+
+
+def show_trends(chat_id: int, text: str = "") -> None:
+    """Today's Brain video ideas from Google Trends (many countries) and YouTube searches, each with a
+    button to make it."""
     from videobot import trends
-    ideas = trends.brain_ideas(avoid=made_titles())
+    geos = trend_geos(text)
+    ideas = trends.brain_ideas(avoid=made_titles(), geos=geos)
+    remember_answer("trends")
+    places = len({t["geo"] for t in trends.LAST.get("trends", [])})
     if not ideas:
-        send(chat_id, "📈 Nothing trending on Google today links well to the brain, so I won't force it. "
-                      "Ask me again tomorrow, or send me any topic.")
+        send(chat_id, f"📈 I checked today's Google trends in {places} countries and what people search on "
+                      "YouTube, and nothing links well to the brain, so I won't force it. Ask me again later, "
+                      "or send me any topic.")
         return
-    send(chat_id, "📈 Trending on Google today, turned into Brain video ideas. Tap one to make it:")
+    send(chat_id, f"📈 Today's Google trends ({places} countries) and YouTube searches, turned into Brain "
+                  "video ideas. Tap one to make it:")
     for i in ideas:
         place = trends.where(i.trend)
+        if trends.is_youtube_search(i.trend):
+            lead = f"🔎 People are searching YouTube for \"{i.trend}\"."
+        else:
+            lead = f"🔥 \"{i.trend}\" is trending{' in ' + place if place else ''}."
         tg_quiet("sendMessage", chat_id=chat_id,
-                 text=f"🔥 \"{i.trend}\" is trending{' in ' + place if place else ''}.\n{i.why}\n\n{CONFIRM_PREFIX}“{i.idea}”",
+                 text=f"{lead}\n{i.why}\n\n{CONFIRM_PREFIX}“{i.idea}”",
                  reply_markup=json.dumps({"inline_keyboard": [[{"text": "🎬 Yes, make it", "callback_data": "mk"}]]}))
 
 
