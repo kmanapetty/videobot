@@ -99,7 +99,7 @@ def test_first_user_owns_bot_and_video_is_sent(bot, monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "videobot.pipeline", fake_pipe)
     monkeypatch.setitem(sys.modules, "videobot.images", fake_images)
 
-    monkeypatch.setattr(bot, "add_part", lambda script, channel, wishes="": script)
+    monkeypatch.setattr(bot, "add_part", lambda script, channel, wishes="", topic="": script)
     fake = FakeTelegram([msg(111, "/start", 1), msg(111, "Why cats purr", 2), msg(222, "hi there", 3)])
     monkeypatch.setattr(bot, "tg", fake)
     import time
@@ -526,7 +526,7 @@ def test_try_again_redoes_the_last_request_not_the_last_video(bot, monkeypatch):
     monkeypatch.setattr(bot, "make_and_send", fail_then_work)
     from videobot import script_writer
     monkeypatch.setattr(script_writer, "write_script", lambda *a, **k: types.SimpleNamespace(title="t"))
-    monkeypatch.setattr(bot, "add_part", lambda script, channel, wishes="": script)
+    monkeypatch.setattr(bot, "add_part", lambda script, channel, wishes="", topic="": script)
     edits = []
     monkeypatch.setattr(bot, "handle_edit", lambda *a, **k: edits.append(a))
     bot.handle(111, "more videos like your brain is deleting this video")

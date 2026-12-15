@@ -216,7 +216,7 @@ def test_series_request_settings(bot, monkeypatch):
     assert seen["topic"].startswith("Morse code: A and N") and seen["seconds"] == 35
     assert req.style == "Minimal" and "Ava" in req.voice and not req.puzzle
     assert "Thu 17 Dec" in seen["intro"] and "Make changes" in seen["intro"]
-    assert "Part" not in seen["script"].title
+    assert "Part" not in seen["script"].title and "ONLY" in req.instructions
 
 
 def test_morse_now_fills_the_next_day(bot, monkeypatch):
@@ -233,3 +233,30 @@ def test_morse_now_fills_the_next_day(bot, monkeypatch):
     # The next one is still made the evening before, with the next idea.
     assert sch.series_due({}, done, ts("2026-12-16 17:00")) == [("post", "morse", "2026-12-16", None),
                                                              ("make", "morse", "2026-12-17", 1)]
+
+
+def test_series_wishes_keep_each_short_to_its_idea():
+    import telegram_bot as b
+    ideas = sch.series_ideas("morse")
+    w = b.series_wishes(ideas, 0)
+    assert "ONLY" in w and ideas[1] in w and "already know" not in w
+    assert ideas[3] in b.series_wishes(ideas, 5)
+
+
+def test_morse_videos_never_get_a_part_number():
+    import telegram_bot as b
+    s = Script(title="Can You Talk With Just Two Sounds?", hook="h", scenes=[Scene(narration="Hi", visual="v")])
+    s = b.add_part(s, "scout", "", "Morse code: What is Morse code?")
+    assert "Part" not in s.title and "Part" not in s.scenes[0].narration
+
+
+def test_morse_redo_replaces_the_coming_short(bot, monkeypatch):
+    sch.save_done(bot.STATE_DIR, {"series": {"morse": {"since": time.time() - 3600, "slots": {
+        "2026-12-16": {"n": 0, "state": "ready", "vid": "old", "msg": {"message_id": 1}}}}}})
+    made = []
+    monkeypatch.setattr(bot, "make_series_video", lambda chat_id, name, idea, day, live: made.append((idea, day)) or
+                        {"message_id": 3, "video": {"file_id": "N"}, "reply_markup": {"x": "edit:new"}})
+    bot.handle(111, "/morse redo")
+    assert made == [(sch.series_ideas("morse")[0], "2026-12-16")]
+    slot = sch.load_done(bot.STATE_DIR)["series"]["morse"]["slots"]["2026-12-16"]
+    assert slot["state"] == "ready" and slot["vid"] == "new"

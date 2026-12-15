@@ -13,6 +13,16 @@ interactive: get the viewer to tap along, say it out loud, or guess before you t
 35 to 45 seconds). End with a question or challenge for the comments and a friendly invite to subscribe so they
 don't miss the next letters.
 
+THE OPENING (K, Dec 16: "no one will stay to watch" a flat opening). The first line decides if people stay:
+- In the first 2 seconds, drop the viewer into a moment with stakes or a surprise, said to "you": "Your phone
+  is dead, you're lost, and the only thing you have is a torch." / "This beep pattern has saved ships at sea."
+  / "You can say help without making a single word." / "Can you hear what this light is saying?"
+- Start in the middle of the action, never with a greeting, a definition ("Morse code is...") or a question the
+  viewer can answer "no" to and scroll away. No "Part", no "today", no "in this video".
+- Put a Morse scene (with its beeps) in the first 3 scenes, so the viewer hears the code early.
+- The first picture is the most striking one: a close, dramatic moment (a torch flashing at night, a ship in a
+  storm, a Scout on a hilltop signalling), not a wide calm landscape.
+
 TEACHING (each video teaches a small, clear step):
 - Say the code as sounds: "dit" for a dot and "dah" for a dash (A = "di-dah"). Teach at most 2 new letters a
   video, and you can bring back letters from earlier videos in the series in the challenge.
@@ -28,6 +38,8 @@ MORSE CODE SCENES (the bot draws and plays the code, so it is always right):
   text with "morse_quiz" false, and the narration says the answer.
 - Use 2 to 4 Morse scenes per video, with one quiz (an intro video about history can have just one or two).
   Never write dots and dashes as symbols in the narration.
+- Never show dots and dashes inside a picture (on paper, signs or screens): picture makers draw them wrong.
+  Only the bot's Morse card shows code.
 - Pictures: real-life Scout and Guide moments (camp, torches, whistles, flags, radios), with people of many
   backgrounds and a global look. Keep the middle of the picture calm: the Morse card sits at the top.
 

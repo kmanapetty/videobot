@@ -154,7 +154,7 @@ def set_part(channel: str, number: int) -> None:
 NUMBERED_CHANNELS = {"scout"}
 
 
-def add_part(script, channel: str, wishes: str = ""):
+def add_part(script, channel: str, wishes: str = "", topic: str = ""):
     """Starts the video with its part number on its channel ("Part 12!") and adds it to the title.
     A part number the creator gave ("this is part 5") wins over the bot's own count, and the number is never
     said twice (for example after "Welcome back to part 5")."""
@@ -162,7 +162,7 @@ def add_part(script, channel: str, wishes: str = ""):
     from videobot.titles import clean_title
 
     script.title = clean_title(PART_RE.sub("", script.title), brain=channel not in NUMBERED_CHANNELS)
-    if channel not in NUMBERED_CHANNELS or is_morse(script.title, wishes):  # Morse lessons aren't numbered
+    if channel not in NUMBERED_CHANNELS or is_morse(script.title, wishes, topic):  # Morse lessons aren't numbered
         return script
     m = re.search(r"\bpart\s*(\d+)\b", wishes or "", re.I)
     n = int(m.group(1)) if m else next_part(channel)
@@ -747,7 +747,7 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         if left_out():  # official marks with no official file, or looks that couldn't be confirmed
             send(chat_id, "ℹ️ Not shown in the pictures, because I couldn't use the official version: "
                           + ", ".join(left_out()))
-        script = add_part(script, channel_for(req.topic, req.instructions, script.title), req.instructions)
+        script = add_part(script, channel_for(req.topic, req.instructions, script.title), req.instructions, req.topic)
         make_and_send(chat_id, req, script, post=req.post)
 
     run_job(chat_id, job, later={"kind": "video", "text": text})
@@ -1099,7 +1099,7 @@ def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str
     plan = plan_video(idea, history_text())
     req = parse_request(idea, plan)
     script = write_for(req)
-    script = add_part(script, channel_for(idea, req.topic), req.instructions)
+    script = add_part(script, channel_for(idea, req.topic), req.instructions, f"{idea} {req.topic}")
     trend = sch.load_done(STATE_DIR).get("slots", {}).get(key, {}).get("trend", "")
     intro = f"🗓 Your scheduled video for {sch.pretty(key)}."
     if trend:
@@ -1157,6 +1157,10 @@ def handle_series(chat_id: int, text: str, name: str = "morse") -> None:
         persist()
         send(chat_id, series_text(name))
         return
+    if re.search(r"/morse\s+(redo|again|remake)\b", low):  # make the coming Short again from scratch
+        send(chat_id, "📡 Making the coming Morse code Short again from scratch. It'll be here in about 20 minutes.")
+        run_series(force=name, chat_id=chat_id, redo=True)
+        return
     if re.search(r"/morse\s+(now|next|make)\b", low):
         send(chat_id, "📡 Making the next Morse code Short now. It'll be here in about 20 minutes.")
         run_series(force=name, chat_id=chat_id)
@@ -1172,7 +1176,7 @@ def owner_chat() -> int | None:
         return int(sorted(ALLOWED)[0]) if ALLOWED and sorted(ALLOWED)[0].isdigit() else None
 
 
-def run_series(force: str = "", chat_id: int | None = None) -> int:
+def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) -> int:
     """Makes a series video the evening before its day, and uploads the latest version (with any changes) on
     the day, set to go live at the series time. `force` makes the next one straight away. Returns 1 if it did
     something."""
@@ -1192,6 +1196,11 @@ def run_series(force: str = "", chat_id: int | None = None) -> int:
     due = sch.series_due(sched, done)
     if force:
         mk = next((d for d in due if d[0] == "make" and d[1] == force), None)
+        slots = sch.series_state(done, force)["slots"]
+        ready = sorted(k for k, v in slots.items() if v.get("state") == "ready")
+        if redo and ready:  # the coming Short, made again; the new one replaces it
+            mk = ("make", force, ready[0], slots[ready[0]]["n"])
+            slots[ready[0]].update(state="trying", tries=0)
         if not mk:
             day, n = next_series_day(force, done), sch.series_next(done, force)
             if n is None or not day:
@@ -1274,11 +1283,14 @@ def make_series_video(chat_id: int, name: str, idea: str, day: str, live: dateti
     from videobot import schedule as sch
 
     cfg = sch.SERIES[name]
+    ideas = sch.series_ideas(name)
+    k = ideas.index(idea) if idea in ideas else -1
     idea = sch.series_topic(name, idea)
     req = parse_request(idea)  # no planner needed: the topic's own notes pick the voice (Ava) and style
     req.seconds = 35  # plus the beeps and thinking time, so the Short stays around 45 seconds
+    req.instructions = series_wishes(ideas, k)
     script = write_for(req)
-    script = add_part(script, cfg["channel"], req.instructions)
+    script = add_part(script, cfg["channel"], req.instructions, req.topic)
     if "morse" not in f"{script.title} {script.description}".lower():  # so it's filed in the Morse playlist
         script.description += " Learn Morse code with us, one Short a day."
     intro = (f"📡 Your {cfg['name']} Short for {sch.pretty_day(day)}. It goes live by itself at "
@@ -1288,6 +1300,21 @@ def make_series_video(chat_id: int, name: str, idea: str, day: str, live: dateti
     if not sent:
         raise RuntimeError("the video was too big to send")
     return sent
+
+
+def series_wishes(ideas: list[str], k: int) -> str:
+    """Where this Short sits in the series, so it covers only its own idea (the first test Short, Dec 16,
+    taught E and T although it was the "What is Morse code?" intro)."""
+    if k < 0:
+        return ""
+    out = ["This Short is one of a daily series. Cover ONLY this Short's idea."]
+    if k:
+        out.append("Viewers may already know: " + "; ".join(ideas[max(0, k - 4):k]) + ".")
+    if k + 1 < len(ideas):
+        out.append(f"Don't teach what comes next yet (the next Short is: {ideas[k + 1]}). "
+                   "Only use letters already taught (or the ones this Short teaches) in its Morse scenes"
+                   + (", or a well-known signal like SOS." if k < 8 else "."))
+    return " ".join(out)
 
 
 def series_swap(chat_id: int, old_vid: str, sent: dict | None) -> None:
@@ -1579,7 +1606,7 @@ def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> 
                           style=data.get("style", "Minimal"), seconds=data.get("seconds", 45),
                           instructions=data.get("instructions", ""))
             fresh = write_for(req)
-            fresh = add_part(fresh, channel_for(req.topic, req.instructions, fresh.title), req.instructions)
+            fresh = add_part(fresh, channel_for(req.topic, req.instructions, fresh.title), req.instructions, req.topic)
             series_swap(chat_id, vid, make_and_send(chat_id, req, fresh, intro="✏️ A brand-new video on the same topic."))
             return
         edited = edit_video(current, request)
