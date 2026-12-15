@@ -1,4 +1,4 @@
-"""What wins views and subscribers on the Brain channel ("Brain Bites"), used as the default for its videos.
+"""What wins views and subscribers on the Brain channel, used as the default for its videos.
 
 Taken from the channel's own numbers on 15 Dec 2026 (scripts/channel_stats.py, .github/workflows/channel-stats.yml):
 - The top five (about 900 to 1,200 views each) were "What really causes brain freeze", "The 10% brain myth",
