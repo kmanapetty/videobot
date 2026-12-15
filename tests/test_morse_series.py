@@ -217,3 +217,19 @@ def test_series_request_settings(bot, monkeypatch):
     assert req.style == "Minimal" and "Ava" in req.voice and not req.puzzle
     assert "Thu 17 Dec" in seen["intro"] and "Make changes" in seen["intro"]
     assert "Part" not in seen["script"].title
+
+
+def test_morse_now_fills_the_next_day(bot, monkeypatch):
+    done = {"series": {"morse": {"since": ts("2026-12-16 00:30"), "slots": {}}}}
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(ts("2026-12-16 00:35"), tz)
+    monkeypatch.setattr(bot, "datetime", Clock)
+    assert bot.next_series_day("morse", done) == "2026-12-16"  # past midnight: today's 12 PM slot
+    done["series"]["morse"]["slots"]["2026-12-16"] = {"n": 0, "state": "ready"}
+    assert bot.next_series_day("morse", done) == "2026-12-17"
+    # The next one is still made the evening before, with the next idea.
+    assert sch.series_due({}, done, ts("2026-12-16 17:00")) == [("post", "morse", "2026-12-16", None),
+                                                             ("make", "morse", "2026-12-17", 1)]

@@ -1249,7 +1249,7 @@ def run_series(force: str = "", chat_id: int | None = None) -> int:
 
 
 def next_series_day(name: str, done: dict) -> str | None:
-    """The first day that has no video yet and can still be reviewed the evening before (for "/morse now")."""
+    """The first day that has no video yet and whose upload time hasn't passed (for "/morse now")."""
     from videobot import schedule as sch
     cfg = sch.SERIES[name]
     slots = done.get("series", {}).get(name, {}).get("slots", {})
@@ -1258,7 +1258,7 @@ def next_series_day(name: str, done: dict) -> str | None:
         day = now.date() + timedelta(days=k)
         if day.isoformat() in slots and slots[day.isoformat()].get("state") != "skipped":
             continue
-        if now <= sch._at(day - timedelta(days=1), cfg["review_by"]):  # still time to review it the evening before
+        if now < sch._at(day, cfg["time"]) - timedelta(hours=1):  # asked for now (K, Dec 16): the very next day
             return day.isoformat()
     return None
 
