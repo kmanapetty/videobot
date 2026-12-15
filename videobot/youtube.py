@@ -203,6 +203,24 @@ def channel_name(refresh_token: str) -> str:
     return items[0]["snippet"]["title"]
 
 
+def recent_uploads(refresh_token: str, limit: int = 50) -> dict[str, str]:
+    """Title -> link for the channel's latest uploads (to avoid posting the same video twice)."""
+    token = _access_token(refresh_token)
+    headers = {"Authorization": f"Bearer {token}"}
+    r = requests.get("https://www.googleapis.com/youtube/v3/channels", params={"part": "contentDetails", "mine": "true"},
+                     headers=headers, timeout=30)
+    items = r.json().get("items") or [] if r.status_code == 200 else []
+    if not items:
+        return {}
+    playlist = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    r = requests.get("https://www.googleapis.com/youtube/v3/playlistItems", headers=headers, timeout=30,
+                     params={"part": "snippet", "playlistId": playlist, "maxResults": min(50, limit)})
+    if r.status_code != 200:
+        return {}
+    return {i["snippet"]["title"]: f"https://youtube.com/shorts/{i['snippet']['resourceId']['videoId']}"
+            for i in r.json().get("items", [])}
+
+
 def video_count(refresh_token: str) -> int:
     """How many videos the channel has published."""
     token = _access_token(refresh_token)

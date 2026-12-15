@@ -61,11 +61,12 @@ def fake_ideas(monkeypatch, ideas):
 
 def test_brain_ideas_keep_only_strong_real_links(monkeypatch):
     fake_ideas(monkeypatch, [
-        trends.TrendIdea(trend="cricket final", idea="Why your brain feels a team's win", why="fans", score=7),
+        trends.TrendIdea(trend="cricket final", idea="Why your brain feels a team's win", why="fans", score=8),
+        trends.TrendIdea(trend="cricket final", idea="The cricket final explained", why="x", score=9),  # not about you
         trends.TrendIdea(trend="daylight saving time", idea="What losing an hour of sleep does to your brain",
                          why="clocks change", score=9),
         trends.TrendIdea(trend="made up trend", idea="Invented", why="x", score=10),  # not really trending
-        trends.TrendIdea(trend="cricket final", idea="Weak idea", why="x", score=4),  # weak link
+        trends.TrendIdea(trend="cricket final", idea="Why your brain loves weak ideas", why="x", score=7),  # weak link
     ])
     got = trends.brain_ideas()
     assert [i.idea for i in got] == ["What losing an hour of sleep does to your brain", "Why your brain feels a team's win"]

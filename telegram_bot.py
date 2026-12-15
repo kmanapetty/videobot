@@ -52,6 +52,7 @@ def yt_token_file(channel: str) -> Path:
 
 
 PARTS_FILE = STATE_DIR / "parts.json"  # the last part number used on each channel
+POSTED_FILE = STATE_DIR / "posted.json"  # videos already on each channel, so one is never uploaded twice
 
 
 # The Scout channel has one extra video that isn't part of the series, so its count is one too high (K, Dec 9).
@@ -95,6 +96,44 @@ def posted_part(channel: str, title: str) -> None:
     parts[f"{channel}_posted"] = max(int(m.group(1)), int(parts.get(f"{channel}_posted", 0)))
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     PARTS_FILE.write_text(json.dumps(parts))
+    persist()
+
+
+def _title_key(title: str) -> str:
+    return " ".join(re.sub(r"#\w+|[^\w\s]", " ", (title or "").lower()).split())
+
+
+def already_posted(channel: str, title: str, refresh: str | None = None) -> str | None:
+    """The YouTube link if a video with this title is already on this channel (YouTube buries repeats).
+    Looks at the bot's own list first, then at the channel's latest uploads on YouTube."""
+    key = _title_key(title)
+    if not key:
+        return None
+    try:
+        link = json.loads(POSTED_FILE.read_text()).get(channel, {}).get(key)
+        if link:
+            return link
+    except Exception:
+        pass
+    if refresh:
+        try:
+            from videobot import youtube
+            for t, link in youtube.recent_uploads(refresh).items():
+                if _title_key(t) == key:
+                    return link
+        except Exception as e:
+            print(f"Could not check the channel's uploads: {e}")
+    return None
+
+
+def remember_posted(channel: str, title: str, link: str) -> None:
+    try:
+        posted = json.loads(POSTED_FILE.read_text())
+    except Exception:
+        posted = {}
+    posted.setdefault(channel, {})[_title_key(title)] = link
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    POSTED_FILE.write_text(json.dumps(posted))
     persist()
 
 
@@ -238,12 +277,13 @@ def write_for(req: "Request"):
                             req.instructions, avoid=recent_puzzles())
     n_scenes = max(6, min(14, round(req.seconds / 4.5)))
     hints = []
-    if voice_language(req.voice) == "English" and channel_for(req.topic, req.instructions) == "brain":
+    channel = channel_for(req.topic, req.instructions)
+    if voice_language(req.voice) == "English" and channel == "brain":
         from videobot.trends import search_hints
         hints = search_hints(req.topic)  # the words people type into YouTube, for a title that gets found
         print("YouTube searches: " + ("; ".join(hints) or "none"))
     return write_script(req.topic, req.seconds, n_scenes, voice_language(req.voice), req.style,
-                        req.instructions, hints=hints)
+                        req.instructions, hints=hints, channel=channel)
 
 
 def pick_voice(language: str, gender: str | None, avoid: str | None = None) -> str:
@@ -308,6 +348,13 @@ def parse_request(text: str, plan=None) -> Request:
         m = re.fullmatch(r"(\d{2})s?", t)
         if m:
             req.seconds = min(55, max(30, int(m.group(1))))
+    # Brain facts: short videos won the most views and subscribers (videobot/brain_playbook.py), unless a
+    # length was asked for in words or as a #tag.
+    asked_length = any(re.fullmatch(r"\d{2}s?", t) for t in tags) or re.search(
+        r"\b\d+\s*(s|secs?|seconds?|min|mins|minutes?)\b|\bminute\b", text, re.I)
+    if not req.puzzle and not asked_length and channel_for(topic, req.instructions) == "brain":
+        from videobot.brain_playbook import BRAIN_SECONDS
+        req.seconds = BRAIN_SECONDS
     return req
 
 
@@ -1228,6 +1275,11 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
         if not video or not video.exists():
             video = download_video(message)
         title, description, hashtags = parse_caption(message.get("caption", ""))
+        earlier = already_posted(channel, title, refresh)
+        if earlier:
+            send(chat_id, f"✅ This video is already on your {name} channel, so I didn't upload it again "
+                          f"(YouTube hides repeats): {earlier}")
+            return earlier
         when = publish_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if publish_at else None
         meta = youtube.build_metadata(title, description, hashtags, publish_at=when)
         send(chat_id, f"📤 Posting to your {name} channel...")
@@ -1243,6 +1295,7 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
             refresh = youtube.load_refresh_token(token_file, TOKEN)
             link = youtube.upload(video, meta, refresh)
         posted_part(channel, title)
+        remember_posted(channel, title, link)
         if publish_at:
             send(chat_id, f"✅ Uploaded to your {name} channel. It goes live by itself at "
                           f"{publish_at.strftime('%-I:%M %p')} India time: {link}")
