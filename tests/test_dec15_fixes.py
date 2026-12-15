@@ -42,3 +42,35 @@ def test_logo_close_up_is_rebuilt_not_reused(tmp_path, monkeypatch):
                                     reuse=reuse)
     assert made == [logo]
     assert paths[1] == Path(old)
+
+
+def test_broken_hands_get_a_safe_pose(monkeypatch):
+    from videobot import config, images, picture_check
+    from videobot.picture_check import Verdict
+
+    monkeypatch.setattr(config, "PICTURE_CHECK", True)
+    prompts = []
+
+    def fake_cf(prompt, seed):
+        prompts.append(prompt)
+        return Image.new("RGB", (8, 8), "white")
+
+    verdicts = iter([Verdict(problems=["The girl has six arms instead of two"], score=3)] * config.PICTURE_TRIES
+                    + [Verdict(problems=[], score=9)])
+    monkeypatch.setattr(images, "_cloudflare", fake_cf)
+    monkeypatch.setattr(picture_check, "check", lambda *a, **k: next(verdicts))
+    images._checked_cloudflare("a girl waving", "Storybook", 1, "a girl waving", log=lambda *_: None)
+    assert prompts[-1].startswith(images.SAFE_POSES[0])
+    assert len(prompts) == config.PICTURE_TRIES + 1
+
+
+def test_good_picture_needs_no_safe_pose(monkeypatch):
+    from videobot import config, images, picture_check
+    from videobot.picture_check import Verdict
+
+    monkeypatch.setattr(config, "PICTURE_CHECK", True)
+    calls = []
+    monkeypatch.setattr(images, "_cloudflare", lambda p, s: calls.append(p) or Image.new("RGB", (8, 8)))
+    monkeypatch.setattr(picture_check, "check", lambda *a, **k: Verdict(problems=[], score=9))
+    images._checked_cloudflare("a girl", "Storybook", 1, "a girl", log=lambda *_: None)
+    assert len(calls) == 1
