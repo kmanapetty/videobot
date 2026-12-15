@@ -692,3 +692,8 @@ def test_same_video_is_never_posted_twice(bot, monkeypatch):
     monkeypatch.setattr(youtube, "recent_uploads", lambda refresh: {"Brain Freeze! #facts": "https://youtube.com/shorts/b"})
     assert bot.already_posted("brain", "Brain freeze", "refresh") == "https://youtube.com/shorts/b"
     assert bot.already_posted("brain", "Something new", "refresh") is None
+
+
+def test_every_brain_video_shows_a_brain():
+    from videobot.brain_playbook import prompt_note
+    assert "cartoon brain in its natural pinkish-grey" in prompt_note()

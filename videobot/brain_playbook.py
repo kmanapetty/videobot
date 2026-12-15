@@ -8,6 +8,8 @@ Taken from the channel's own numbers on 15 Dec 2026 (scripts/channel_stats.py, .
   2 to 14 views. A mascot with a name ("Tabby explains") got 126.
 - About 1 new subscriber per 700 views and almost no comments, so every video now ends by asking viewers one
   quick question and promising more of the same.
+- K asked (15 Dec 2026) for a cartoon brain in every Brain video, next to the story's other objects. The
+  early top videos had one.
 Change these rules when newer numbers say otherwise (run the "Channel stats" workflow).
 """
 
@@ -23,6 +25,11 @@ BRAIN CHANNEL PLAYBOOK (what gets this channel its views and subscribers; follow
 - Keep it tight: about {seconds} seconds. Give the real answer by the middle, then one extra surprising
   detail, then the payoff. Cut anything that doesn't move the story.
 - No named mascot and no "X explains" framing: the character is just the thing in the story.
+- A brain in every video (K's choice, 15 Dec 2026): besides the main character (a game controller, a coin,
+  a sleepy cat...), a cute cartoon brain in its natural pinkish-grey colour takes part in the story, like the
+  video-game video where the controller and the brain shared the scenes. Show it in the hook scene and in
+  at least half of the other visuals, reacting or doing something (watching, cheering, sweating, lighting
+  up), always with the same short look. If the main character already IS the brain, that's fine too.
 - Ending (this replaces the "only one call to action" rule above): the last scene asks the viewer ONE quick,
   easy question about their own life that fits the topic ("When did this last happen to you?"), then the
   friendly subscribe line promising more of the same ("Subscribe for a new brain fact like this every day!"
