@@ -260,3 +260,13 @@ def test_morse_redo_replaces_the_coming_short(bot, monkeypatch):
     assert made == [(sch.series_ideas("morse")[0], "2026-12-16")]
     slot = sch.load_done(bot.STATE_DIR)["series"]["morse"]["slots"]["2026-12-16"]
     assert slot["state"] == "ready" and slot["vid"] == "new"
+
+
+def test_morse_hold_stops_the_automatic_upload(bot):
+    sch.save_done(bot.STATE_DIR, {"series": {"morse": {"since": ts("2026-12-15 09:00"), "slots": {
+        "2026-12-16": {"n": 0, "state": "ready", "msg": {"message_id": 1}}}}}})
+    bot.handle(111, "/morse hold")
+    done = sch.load_done(bot.STATE_DIR)
+    assert done["series"]["morse"]["slots"]["2026-12-16"]["hold"]
+    assert not [d for d in sch.series_due({}, done, ts("2026-12-16 10:45")) if d[0] == "post"]
+    assert not [d for d in sch.series_due({}, done, ts("2026-12-17 10:45")) if d[0] == "post"]

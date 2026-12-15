@@ -1157,6 +1157,19 @@ def handle_series(chat_id: int, text: str, name: str = "morse") -> None:
         persist()
         send(chat_id, series_text(name))
         return
+    if re.search(r"/morse\s+(hold|wait)\b", low):  # K checks it first (K, Dec 16): no automatic upload
+        done = sch.load_done(STATE_DIR)
+        slots = sch.series_state(done, name)["slots"]
+        coming = sorted(k for k, v in slots.items() if v.get("state") in ("ready", "trying"))
+        if not coming:
+            send(chat_id, "There's no Morse code Short waiting to go live.")
+            return
+        slots[coming[0]]["hold"] = True
+        sch.save_done(STATE_DIR, done)
+        persist()
+        send(chat_id, f"⏸ OK, {sch.pretty_day(coming[0])}'s Morse code Short won't be uploaded by itself. When you're happy "
+                      "with it, tap \"Publish to Scout\" under it.")
+        return
     if re.search(r"/morse\s+(redo|again|remake)\b", low):  # make the coming Short again from scratch
         send(chat_id, "📡 Making the coming Morse code Short again from scratch. It'll be here in about 20 minutes.")
         run_series(force=name, chat_id=chat_id, redo=True)
@@ -1200,7 +1213,7 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
         ready = sorted(k for k, v in slots.items() if v.get("state") == "ready")
         if redo and ready:  # the coming Short, made again; the new one replaces it
             mk = ("make", force, ready[0], slots[ready[0]]["n"])
-            slots[ready[0]].update(state="trying", tries=0)
+            slots[ready[0]].update(state="trying", tries=0)  # a hold stays on the remade one
         if not mk:
             day, n = next_series_day(force, done), sch.series_next(done, force)
             if n is None or not day:

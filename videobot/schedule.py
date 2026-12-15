@@ -208,14 +208,15 @@ def series_due(sched: dict, done: dict, now: float | None = None) -> list[tuple[
         since = datetime.fromtimestamp(state.get("since", now_ts), ZoneInfo(tz))
         slots = state.get("slots", {})
         for key, s in sorted(slots.items()):  # a ready video whose day has passed (the bot was off): post it now
-            if key < now_dt.date().isoformat() and s.get("state") == "ready" and s.get("post_tries", 0) < MAX_TRIES:
+            if key < now_dt.date().isoformat() and s.get("state") == "ready" and s.get("post_tries", 0) < MAX_TRIES \
+                    and not s.get("hold"):
                 out.append(("post", name, key, None))
         for day in (now_dt.date(), now_dt.date() + timedelta(days=1)):
             key = day.isoformat()
             s = slots.get(key, {})
             live = _at(day, cfg["time"], tz)
             if s.get("state") == "ready" and now_dt >= _at(day, cfg["post_from"], tz) \
-                    and s.get("post_tries", 0) < MAX_TRIES:
+                    and s.get("post_tries", 0) < MAX_TRIES and not s.get("hold"):
                 out.append(("post", name, key, None))
                 continue
             before = day - timedelta(days=1)
