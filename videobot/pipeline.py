@@ -144,6 +144,9 @@ def _make_pictures(rows, style: str, provider: str, seed: int = 1, log=print, pr
         if progress:
             progress(i / len(scenes), desc=f"Picture {i + 1} of {len(scenes)}")
         old = (reuse or {}).get(reuse_key(style, visual))
+        from . import emblems
+        if emblems.close_up(visual):  # an official logo is always rebuilt from today's official file (free):
+            old = None  # an older video's logo picture may be an earlier, wrong drawing (Dec 15)
         if old and Path(old).exists():
             log(f"Picture {i + 1}: kept from before")
             paths.append(Path(old))

@@ -1143,6 +1143,10 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     return sent
 
 
+FRESH_RE = re.compile(r"\b(new|fresh|another|different|brand[- ]new)\s+(video|one|version|short)\b|"
+                      r"\b(from scratch|start (again|over)|remake|redo|re-do|make it again)\b", re.I)
+
+
 def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> None:
     """Changes a saved video as asked, keeping the pictures that don't need to change."""
     from videobot import projects
@@ -1178,6 +1182,15 @@ def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> 
         }
         if data.get("instructions"):
             current["creator_wishes"] = data["instructions"]
+        if FRESH_RE.search(request):  # "a new video on the same topic": write it fresh with all of today's rules,
+            # not as an edit of the old script (an edit kept the old setting and old pictures, Dec 15)
+            req = Request(topic=data.get("topic", script.title), voice=voice, voice_fixed=True,
+                          style=data.get("style", "Minimal"), seconds=data.get("seconds", 45),
+                          instructions=data.get("instructions", ""))
+            fresh = write_for(req)
+            fresh = add_part(fresh, channel_for(req.topic, req.instructions, fresh.title), req.instructions)
+            make_and_send(chat_id, req, fresh, intro="✏️ A brand-new video on the same topic.")
+            return
         edited = edit_video(current, request)
         print(f"Changes made by {LAST_EDITOR[0]}: {edited.summary}")
         if edited.other_voice or (edited.language, edited.gender) != (current["language"], current["gender"]):
