@@ -25,7 +25,7 @@ SUGGEST = "https://suggestqueries.google.com/complete/search"
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 # What people type when they want brain and mind videos: their suggestions show what's popular right now.
 BRAIN_SEEDS = ["why does my brain", "brain facts", "psychology facts", "why do we", "why do i feel"]
-MIN_SCORE = 7  # out of 10: how strong and honest the link between a trend and a brain video must be
+MIN_SCORE = 8  # raised from 7 on 15 Dec 2026 (off-topic trend videos got 2 to 14 views); out of 10: how strong and honest the link between a trend and a brain video must be
 
 LAST: dict = {}  # what the last lookups found, for the logs and the tests
 
@@ -161,6 +161,9 @@ Rules:
   anything sad or scary about real people. No medical advice. No maths puzzles.
 - No stereotypes about gender, race, religion, caste, region, nationality, age, body or disability.
 - No idea already made: {"; ".join(avoid[:30]) or "(none yet)"}.
+- What wins on this channel: an everyday feeling the viewer has had themselves, or a famous myth, about
+  THEIR OWN brain, body or mind, worded to "you" (for example "Why your brain goes blank in an exam").
+  The idea is never the trend itself: "Geminid meteor shower" or "saving money" is not a brain video.
 - If nothing links naturally, return an empty list. A weak link is worse than none (score it 6 or less).
 """
 
@@ -181,6 +184,14 @@ def _ask(prompt: str) -> TrendIdeas:
     raise RuntimeError("No free AI could answer (" + "; ".join(errors or ["none set up"]) + ")")
 
 
+PERSONAL = {"you", "your", "you're", "we", "our", "brain", "brains", "mind", "minds"}
+
+
+def about_you(idea: str) -> bool:
+    """Brain videos that won views talk about the viewer's own brain, body or mind."""
+    return bool(set(re.findall(r"[a-z']+", idea.lower())) & PERSONAL)
+
+
 def brain_ideas(avoid: list[str] | None = None, limit: int = 3) -> list[TrendIdea]:
     """Brain video ideas linked to today's Google trends, best first (empty if there is no good link)."""
     trends = trending_now()
@@ -198,7 +209,7 @@ def brain_ideas(avoid: list[str] | None = None, limit: int = 3) -> list[TrendIde
     known = {t["term"].lower() for t in trends}
     seen = {a.lower() for a in (avoid or [])}
     good = [i for i in ideas if i.score >= MIN_SCORE and i.trend.lower() in known
-            and i.idea.strip() and i.idea.lower() not in seen]
+            and i.idea.strip() and i.idea.lower() not in seen and about_you(i.idea)]
     good.sort(key=lambda i: -i.score)
     LAST["ideas"] = good
     print("Trend ideas: " + ("; ".join(f"{i.trend} -> {i.idea} ({i.score})" for i in good) or "none today"))

@@ -27,7 +27,7 @@ def test_parse_defaults(bot):
     r = bot.parse_request("Why octopuses are so smart")
     assert r.topic == "Why octopuses are so smart"
     assert r.voice == "English (US) - Emma, female"  # female unless they ask otherwise
-    assert r.style == "Minimal" and r.seconds == 45 and not r.voice_fixed  # K's default style
+    assert r.style == "Minimal" and r.seconds == 38 and not r.voice_fixed  # K's default style; short Brain videos
 
 
 def test_parse_tags(bot):
@@ -116,7 +116,7 @@ def test_tags_beat_planner(bot):
     from videobot.planner import Plan
     plan = Plan(topic="Why cats purr", language="Tamil", gender="female", style="3D", seconds=55)
     r = bot.parse_request("why cats purr in tamil", plan)
-    assert r.voice == "Tamil - Pallavi, female" and r.style == "3D" and r.seconds == 55
+    assert r.voice == "Tamil - Pallavi, female" and r.style == "3D" and r.seconds == 38  # Brain videos stay short unless a length is asked for
     assert r.topic == "Why cats purr"
     r = bot.parse_request("why cats purr #hindi #male #cartoon #30s #post", plan)
     assert r.voice == "Hindi - Madhur, male" and r.style == "Cartoon" and r.seconds == 30 and r.post
@@ -665,3 +665,35 @@ def test_stop_cancels_everything_even_in_reply_to_a_change_question(bot, monkeyp
     monkeypatch.setattr(bot, "other_runs", lambda: [])
     bot.handle(111, "cancel")
     assert "Nothing is being made" in fake.sent[-1][1]
+
+
+def test_brain_videos_default_to_the_winning_length(bot):
+    assert bot.parse_request("Why we yawn").seconds == 38  # short Brain videos won the most views
+    assert bot.parse_request("Why we yawn #50s").seconds == 50  # a length they asked for wins
+    assert bot.parse_request("Why we yawn, make it 55 seconds").seconds != 38
+    assert bot.parse_request("Baden-Powell and the first Scout camp").seconds != 38  # Scout videos unchanged
+
+
+def test_brain_playbook_reaches_brain_scripts_only():
+    from videobot.script_writer import _prompt
+    assert "BRAIN CHANNEL PLAYBOOK" in _prompt("Why we yawn", 38, 8, "English", "Minimal", channel="brain")
+    assert "BRAIN CHANNEL PLAYBOOK" not in _prompt("The first Scout camp", 50, 11, "English", "Storybook",
+                                                   channel="scout")
+
+
+def test_same_video_is_never_posted_twice(bot, monkeypatch):
+    from videobot import youtube
+    monkeypatch.setattr(bot, "persist", lambda: None)
+    bot.remember_posted("brain", "Why Words Get Stuck on the Tip of Your Tongue", "https://youtube.com/shorts/a")
+    assert bot.already_posted("brain", "why words get stuck on the tip of your tongue #brainfacts") == \
+        "https://youtube.com/shorts/a"
+    assert bot.already_posted("scout", "Why Words Get Stuck on the Tip of Your Tongue") is None
+    # Videos posted before the bot kept a list are found on the channel itself.
+    monkeypatch.setattr(youtube, "recent_uploads", lambda refresh: {"Brain Freeze! #facts": "https://youtube.com/shorts/b"})
+    assert bot.already_posted("brain", "Brain freeze", "refresh") == "https://youtube.com/shorts/b"
+    assert bot.already_posted("brain", "Something new", "refresh") is None
+
+
+def test_every_brain_video_shows_a_brain():
+    from videobot.brain_playbook import prompt_note
+    assert "cartoon brain in its natural pinkish-grey" in prompt_note()

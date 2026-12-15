@@ -318,7 +318,8 @@ Rules:
 - "visual" (English, one sentence) is the background picture behind the text: a bright, playful scene that
   fits the puzzle (for example a curious cartoon owl thinking under a starry sky, a cosy puzzle room, a giant
   ticking clock). Keep the middle simple, because the question card and timer cover it. Same main character
-  in each scene ("character"). Art style "{style}"; no text, letters or logos in the picture.
+  in each scene ("character"), and a cute cartoon brain in its natural pinkish-grey colour in most scenes
+  (K wants a brain in every Brain channel video). Art style "{style}"; no text, letters or logos in the picture.
 {BRAIN_TITLE_RULES}- No answer in the title. Description: 2 short sentences plus one line
   inviting viewers to subscribe for more brain puzzles. Hashtags: 5 to 8, include Shorts and puzzle tags.
 - mood: playful (or mysterious for a riddle that is spooky).

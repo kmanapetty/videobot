@@ -1,0 +1,27 @@
+# Read-only: prints views, likes and comments for both YouTube channels. Run by hand (about 1 minute).
+name: Channel stats
+
+on:
+  push:
+    paths: [".github/workflows/channel-stats.yml", "scripts/channel_stats.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          gh release download video-projects -p bot-state.zip -D /tmp
+          unzip -q /tmp/bot-state.zip -d state
+          pip install -q requests cryptography
+          python scripts/channel_stats.py
