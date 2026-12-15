@@ -92,7 +92,7 @@ def bot(tmp_path, monkeypatch):
 
 def test_idea_list_message_then_daily_video(bot, monkeypatch):
     from videobot import planner
-    monkeypatch.setattr(planner, "plan_video", lambda text, history="", last="": planner.Plan(
+    monkeypatch.setattr(planner, "plan_video", lambda text, history="", last="", answer="": planner.Plan(
         intent="schedule", schedule_action="add", ideas=["Why cats purr", "How volcanoes work"],
         times=["18:00"], topic="x", language="English", gender="male", style="Cartoon", seconds=40))
     bot.handle(111, "daily at 6 pm: 1. why cats purr 2. how volcanoes work")
@@ -141,7 +141,7 @@ def test_scheduled_video_uses_backup_then_waits_if_backup_fails(bot, monkeypatch
 
 def test_make_scheduled_uploads_for_its_time(bot, monkeypatch):
     from videobot import planner, script_writer
-    monkeypatch.setattr(planner, "plan_video", lambda text, history="", last="": planner.Plan(
+    monkeypatch.setattr(planner, "plan_video", lambda text, history="", last="", answer="": planner.Plan(
         topic="Cats", language="English", gender="male", style="Cartoon", seconds=40))
     monkeypatch.setattr(script_writer, "write_script", lambda *a, **k: "script")
     monkeypatch.setattr(bot, "add_part", lambda script, channel, wishes="": script)

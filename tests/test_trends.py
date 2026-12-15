@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from videobot import schedule as sch  # noqa: E402
 from videobot import script_writer, trends  # noqa: E402
 
+REAL_TRENDING_NOW = trends.trending_now  # the test setup swaps it out for offline runs
 RSS = """<?xml version="1.0" encoding="UTF-8"?><rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0">
 <channel><title>Daily Search Trends</title>
 <item><title>daylight saving time</title><ht:approx_traffic>500K+</ht:approx_traffic>
@@ -100,7 +101,7 @@ def test_trends_command_offers_ideas_with_make_button(bot, monkeypatch):
     fake_ideas(monkeypatch, [trends.TrendIdea(trend="daylight saving time", idea="What losing an hour of sleep does to your brain",
                                               why="Clocks change this weekend.", score=9)])
     bot.handle(1, "/trends")
-    assert "Trending" in bot.SENT[-1]
+    assert "Google trends" in bot.SENT[-1]
     msg = bot.TG[-1]
     assert "“What losing an hour of sleep does to your brain”" in msg["text"] and "in the US" in msg["text"]
     assert json.loads(msg["reply_markup"])["inline_keyboard"][0][0]["callback_data"] == "mk"
@@ -114,7 +115,7 @@ def test_trends_command_offers_ideas_with_make_button(bot, monkeypatch):
 
 def test_trends_command_when_nothing_fits(bot):
     bot.handle(1, "make a trending brain video")
-    assert "Nothing trending" in bot.SENT[-1]
+    assert "nothing links well to the brain" in bot.SENT[-1]
 
 
 def test_messages_about_trends(bot):
@@ -221,3 +222,37 @@ def test_titles_on_youtube_never_have_hashtags(bot):
                                  scenes=[script_writer.Scene(narration="n", visual="v")])
     bot.next_part = lambda channel: 7
     assert bot.add_part(scout, "scout").title == "The First Scout Camp | Part 7"
+
+
+def test_many_countries_and_named_ones(bot):
+    assert {"IN", "US", "GB", "AU", "CA"} <= set(trends.GEOS) and len(trends.GEOS) >= 10
+    assert set(bot.trend_geos("not just india us uk etc")) >= set(trends.GEOS)
+    assert bot.trend_geos("trends only in Japan") == ["JP"]
+    assert "DE" in bot.trend_geos("trends, also Germany")
+
+
+def test_trend_lists_take_turns_between_countries(monkeypatch):
+    feeds = {"IN": RSS, "US": RSS.replace("daylight saving time", "nba finals")}
+    monkeypatch.setattr(trends, "_get", lambda url, params=None, timeout=20: feeds[url.split("geo=")[1]].encode())
+    got = REAL_TRENDING_NOW(("IN", "US"))
+    assert [t["geo"] for t in got[:2]] == ["IN", "US"]
+
+
+def test_follow_up_to_trends_is_not_a_video_edit(bot, monkeypatch):
+    fake_ideas(monkeypatch, [])
+    asked = []
+    monkeypatch.setattr(bot, "handle_edit", lambda *a: asked.append("edit"))
+    import videobot.planner as planner
+    monkeypatch.setattr(planner, "plan_video", lambda *a, **k: asked.append("planner"))
+    bot.handle(1, "trend today")
+    bot.handle(1, "not just india us uk etc")
+    assert asked == [] and len(bot.SENT) == 2 and "countries" in bot.SENT[-1]
+    # Long after the trends answer, the same words go to the planner as usual.
+    bot.LAST_ANSWER_FILE.write_text(json.dumps({"kind": "trends", "time": 0}))
+    assert not bot.is_trends_follow_up("not just india us uk etc")
+
+
+def test_planner_hears_the_bots_last_answer():
+    from videobot.planner import _prompt
+    p = _prompt("not just india us uk etc", answer="a list of trending Brain video ideas")
+    assert "The bot's last answer to them" in p and "never\n  change_last" in p
