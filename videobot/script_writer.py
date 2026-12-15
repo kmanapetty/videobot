@@ -192,19 +192,60 @@ def gemini_ask(prompt: str, schema: type[BaseModel] = None, temperature: float =
     schema = schema or Script
     client = genai.Client(api_key=config.GEMINI_API_KEY, http_options=types.HttpOptions(
         timeout=120_000, retry_options=types.HttpRetryOptions(attempts=1)))  # never hang; the callers retry
-    cfg = types.GenerateContentConfig(
-        response_mime_type="application/json",
-        response_schema=schema,
-        temperature=temperature,
-    )
+    json_schema, blank_fields = _gemini_schema(schema)
+    if blank_fields:  # only schemas with an empty choice need the renamed copy; the rest stay as they were
+        cfg = types.GenerateContentConfig(response_mime_type="application/json", response_json_schema=json_schema,
+                                          temperature=temperature)
+    else:
+        cfg = types.GenerateContentConfig(response_mime_type="application/json", response_schema=schema,
+                                          temperature=temperature)
     last_err: Exception | None = None
     for model in dict.fromkeys([config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL]):
         try:
             resp = client.models.generate_content(model=model, contents=prompt, config=cfg)
-            return resp.parsed if isinstance(resp.parsed, schema) else schema(**json.loads(resp.text))
+            return schema(**_unblank(json.loads(resp.text), blank_fields))
         except Exception as e:  # try the fallback model
             last_err = e
     raise ScriptError(f"Gemini could not answer: {last_err}")
+
+
+NONE = "none"  # Gemini refuses an empty choice (""), so it picks "none" and we turn it back into ""
+
+
+def _gemini_schema(schema: type[BaseModel]) -> tuple[dict, set[str]]:
+    """The schema as JSON Schema for Gemini, with every empty choice ("") renamed "none" (Dec 15: Gemini
+    answered 400 "enum[0]: cannot be empty" for Script.puzzle, so every Gemini backup script failed).
+    Also returns the names of the fields that had an empty choice."""
+    blank: set[str] = set()
+
+    def fix(node, name=""):
+        if isinstance(node, dict):
+            out = {}
+            for k, v in node.items():
+                if k == "enum" and "" in v:
+                    blank.add(name)
+                    v = [NONE if x == "" else x for x in v]
+                elif k == "default" and v == "" and "" in node.get("enum", []):
+                    v = NONE
+                elif k == "properties":
+                    v = {field: fix(sub, field) for field, sub in v.items()}
+                    out[k] = v
+                    continue
+                out[k] = fix(v, name)
+            return out
+        if isinstance(node, list):
+            return [fix(v, name) for v in node]
+        return node
+
+    return fix(_inline_refs(schema.model_json_schema())), blank
+
+
+def _unblank(data, fields: set[str]):
+    if isinstance(data, dict):
+        return {k: ("" if k in fields and v == NONE else _unblank(v, fields)) for k, v in data.items()}
+    if isinstance(data, list):
+        return [_unblank(v, fields) for v in data]
+    return data
 
 
 def _inline_refs(schema: dict) -> dict:

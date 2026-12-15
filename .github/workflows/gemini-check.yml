@@ -1,0 +1,39 @@
+# Free and quick (about 1 minute, no Claude): asks the free Gemini backup writer for a tiny script, to check it
+# live after a change to how it is asked (Dec 15: Gemini refused every backup script with a 400 error).
+name: Gemini backup check
+
+on:
+  push:
+    paths: [".github/workflows/gemini-check.yml", "videobot/script_writer.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gemini:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q requests pydantic google-genai python-dotenv
+          python - <<'PY'
+          import time
+          from videobot.script_writer import gemini_ask
+          for wait in (0, 20, 60, 120):  # Gemini's free tier is sometimes busy (503)
+              time.sleep(wait)
+              try:
+                  s = gemini_ask("Write a 3-scene, 15-second fact video script about why cats purr. Not a puzzle.")
+                  break
+              except Exception as e:
+                  print(f"Gemini: {e}")
+                  if "INVALID_ARGUMENT" in str(e):
+                      raise
+          else:
+              raise SystemExit("Gemini stayed busy")
+          print(s.title, "| puzzle:", repr(s.puzzle), "|", [sc.narration for sc in s.scenes])
+          assert s.scenes and s.puzzle == ""
+          PY
