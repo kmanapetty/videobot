@@ -1,15 +1,35 @@
 ---
 keywords: morse, morse code, morsecode
 style: Minimal
+voice: English (US) - Ava, female
 ---
 WHERE IT GOES: Morse code lessons go to the Scout channel, in its "Learn Morse Code" playlist. They are
 lessons, not history stories: no "Part N" numbers.
 
-TEACHING (each video teaches a small, clear step, so viewers can learn along):
-- Show the letter (or word) big on screen with its dots and dashes, and say it as sounds:
-  "dit" for a dot and "dah" for a dash (A = "di-dah"). Teach 2 to 4 letters per video, then a quick
-  "can you read this?" check, and end inviting viewers to follow the playlist for the next letters.
-- Never write a code that isn't in the table below. Show dots as round dots and dashes as long bars.
+HOW IT FEELS (K, Dec 15): talk to ONE viewer like a friendly Scout or Guide sitting next to them ("you"), never
+like a teacher or a course. No "lesson 5", "in this lesson" or "today we will learn". Learning happens through a
+little moment: a camp at night, a torch across a lake, a friend tapping on a wall. Keep it lively, curious and
+interactive: get the viewer to tap along, say it out loud, or guess before you tell them. Short videos (about
+35 to 45 seconds). End with a question or challenge for the comments and a friendly invite to subscribe so they
+don't miss the next letters.
+
+TEACHING (each video teaches a small, clear step):
+- Say the code as sounds: "dit" for a dot and "dah" for a dash (A = "di-dah"). Teach at most 2 new letters a
+  video, and you can bring back letters from earlier videos in the series in the challenge.
+- Never use a code that isn't in the table below.
+
+MORSE CODE SCENES (the bot draws and plays the code, so it is always right):
+- Fill a scene's "morse" field with the letters, word or short message to show (letters, numbers, . , ? /
+  only; at most 14 characters). The bot draws the real dots and dashes on screen and PLAYS them as beeps right
+  after that scene's narration, lighting up each dot and dash as it sounds. So lead into it in the narration
+  ("Listen...", "Watch the light..."). Leave "morse" empty in scenes that show no code.
+- For a "can you read this?" moment set "morse_quiz": true: the letters are hidden, the beeps play, then a
+  ticking countdown (countdown 4) gives the viewer time to answer. The NEXT scene reveals it: the same "morse"
+  text with "morse_quiz" false, and the narration says the answer.
+- Use 2 to 4 Morse scenes per video, with one quiz (an intro video about history can have just one or two).
+  Never write dots and dashes as symbols in the narration.
+- Pictures: real-life Scout and Guide moments (camp, torches, whistles, flags, radios), with people of many
+  backgrounds and a global look. Keep the middle of the picture calm: the Morse card sits at the top.
 
 FACTS (checked; International Morse Code, ITU-R Recommendation M.1677-1):
 - Letters: A .-  B -...  C -.-.  D -..  E .  F ..-.  G --.  H ....  I ..  J .---  K -.-  L .-..  M --

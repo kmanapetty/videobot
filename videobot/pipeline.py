@@ -192,8 +192,8 @@ def make_video(rows, title: str, style: str, voice_label: str, provider: str, re
         return out
 
     extras = list(extras or []) + [{}] * len(scenes)
-    thinking = sum(float(e.get("countdown", 0)) for e in extras[:len(scenes)])
-    max_seconds -= thinking  # the countdowns are silent time on top of the voice
+    thinking = sum(float(e.get("countdown", 0)) + float(e.get("beeps", 0)) for e in extras[:len(scenes)])
+    max_seconds -= thinking  # the countdowns (and Morse beeps) are time on top of the voice
     spoken = speak_all(speed)
     # YouTube Shorts must stay under 60 seconds. If the voice runs long, speak a little faster.
     speech = sum(s.duration for s in spoken)
