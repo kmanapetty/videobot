@@ -103,3 +103,22 @@ def test_youtube_playlist_calls(monkeypatch):
     assert '"privacyStatus": "public"' in sent[0][1]
     youtube.add_to_playlist("r", "N", "vid")
     assert sent[1][0].endswith("/playlistItems") and '"videoId": "vid"' in sent[1][1]
+
+
+def test_a_brand_new_playlist_is_waited_for(monkeypatch):
+    """Dec 15: right after making a playlist, YouTube said it "cannot be found"."""
+    class R:
+        def __init__(self, code, body=None):
+            self.status_code, self._b, self.text = code, body or {}, ""
+
+        def json(self):
+            return self._b
+    missing = {"error": {"message": "The playlist identified with the request's playlistId parameter cannot be found.",
+                         "errors": [{"reason": "playlistNotFound"}]}}
+    monkeypatch.setattr(youtube, "_access_token", lambda r: "t")
+    monkeypatch.setattr(youtube.time, "sleep", lambda s: None)
+    monkeypatch.setattr(youtube.requests, "get", lambda *a, **k: R(404, missing))
+    assert youtube.playlist_videos("r", "PLnew") == set()
+    answers = iter([R(404, missing), R(404, missing), R(200, {})])
+    monkeypatch.setattr(youtube.requests, "post", lambda *a, **k: next(answers))
+    youtube.add_to_playlist("r", "PLnew", "vid")  # no error once YouTube catches up

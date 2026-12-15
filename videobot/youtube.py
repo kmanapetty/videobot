@@ -280,21 +280,36 @@ def playlist_id(refresh_token: str, title: str, description: str = "") -> str:
     return r.json()["id"]
 
 
+# A playlist YouTube has only just made answers "cannot be found" for a little while (K, Dec 15).
+NEW_PLAYLIST_WAITS = (5, 15, 30, 60)
+
+
 def playlist_videos(refresh_token: str, playlist: str) -> set[str]:
-    """The ids of the videos already in a playlist."""
+    """The ids of the videos already in a playlist (none yet if YouTube doesn't know the new playlist yet)."""
     token = _access_token(refresh_token)
-    return {i["contentDetails"]["videoId"]
-            for i in _pages(f"{API}/playlistItems", {"part": "contentDetails", "playlistId": playlist}, token)}
+    try:
+        return {i["contentDetails"]["videoId"]
+                for i in _pages(f"{API}/playlistItems", {"part": "contentDetails", "playlistId": playlist}, token)}
+    except YouTubeError as e:
+        if "cannot be found" in str(e) or "playlistNotFound" in str(e):
+            return set()
+        raise
 
 
 def add_to_playlist(refresh_token: str, playlist: str, video_id: str) -> None:
     token = _access_token(refresh_token)
-    r = requests.post(f"{API}/playlistItems", params={"part": "snippet"}, timeout=30,
-                      headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-                      data=json.dumps({"snippet": {"playlistId": playlist,
-                                                   "resourceId": {"kind": "youtube#video", "videoId": video_id}}}))
-    if r.status_code not in (200, 201):
-        raise YouTubeError(_explain(r))
+    for wait in (0,) + NEW_PLAYLIST_WAITS:
+        time.sleep(wait)
+        r = requests.post(f"{API}/playlistItems", params={"part": "snippet"}, timeout=30,
+                          headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                          data=json.dumps({"snippet": {"playlistId": playlist,
+                                                       "resourceId": {"kind": "youtube#video", "videoId": video_id}}}))
+        if r.status_code in (200, 201):
+            return
+        if r.status_code != 404:
+            break
+        print(f"YouTube doesn't know playlist {playlist} yet; trying again")
+    raise YouTubeError(_explain(r))
 
 
 def video_id(link: str) -> str:
