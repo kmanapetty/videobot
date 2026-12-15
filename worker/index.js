@@ -94,6 +94,76 @@ function page(path) {
     { headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
+// ---- Free GitHub minutes (K, Dec 15) ----
+// While the repo is private, GitHub gives about 2,000 free Actions minutes a month. When they run out,
+// GitHub refuses to start the bot ("spending limit"). Public repos run free. So, every hour:
+//  - private and the bot's last run was refused for minutes -> make the repo public, re-run that request;
+//  - public at 00:xx UTC on the 1st (the new month's minutes are back) -> make it private again.
+// Needs a GitHub token that may change the repo's settings (ADMIN_GITHUB_TOKEN, else GITHUB_TOKEN).
+const OUT_OF_MINUTES = /spending limit|payments have failed|billing/i;
+
+async function gh(env, path, opts = {}) {
+  const token = env.ADMIN_GITHUB_TOKEN || env.GITHUB_TOKEN;
+  const r = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}${path}`, {
+    ...opts,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "User-Agent": "videobot-instant-replies",
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(opts.body ? { "content-type": "application/json" } : {}),
+    },
+  });
+  return r;
+}
+
+async function tellOwners(env, text) {
+  for (const id of (env.OWNER_IDS || "").split(",").map((s) => s.trim()).filter(Boolean)) {
+    await tg(env, "sendMessage", { chat_id: id, text });
+  }
+}
+
+export async function lastRunOutOfMinutes(env) {
+  const runs = await (await gh(env, "/actions/runs?per_page=5&status=completed")).json();
+  const run = (runs.workflow_runs || [])[0];
+  if (!run || run.conclusion !== "failure") return null;
+  const jobs = await (await gh(env, `/actions/runs/${run.id}/jobs`)).json();
+  for (const job of jobs.jobs || []) {
+    if ((job.steps || []).length) continue; // it started, so it wasn't refused
+    const notes = await (await gh(env, `/check-runs/${job.id}/annotations`)).json();
+    if ((Array.isArray(notes) ? notes : []).some((n) => OUT_OF_MINUTES.test(n.message || ""))) return run;
+  }
+  return null;
+}
+
+export async function checkMinutes(env, now = new Date()) {
+  const repo = await (await gh(env, "")).json();
+  if (repo.private === undefined) return "unknown";
+  if (repo.private) {
+    const run = await lastRunOutOfMinutes(env);
+    if (!run) return "private, fine";
+    const r = await gh(env, "", { method: "PATCH", body: JSON.stringify({ private: false }) });
+    if (!r.ok) {
+      console.log(`Could not make the repo public: ${r.status} ${await r.text()}`);
+      return "out of minutes, could not switch";
+    }
+    await gh(env, `/actions/runs/${run.id}/rerun`, { method: "POST" });
+    await tellOwners(env, "⚠️ This month's free GitHub minutes ran out, so I made the videobot repo public " +
+      "(public repos run free). I'm finishing your last request now. It goes private again on the 1st.");
+    return "made public";
+  }
+  if (now.getUTCDate() === 1 && now.getUTCHours() === 0) {
+    const r = await gh(env, "", { method: "PATCH", body: JSON.stringify({ private: true }) });
+    if (!r.ok) {
+      console.log(`Could not make the repo private: ${r.status} ${await r.text()}`);
+      return "could not make private";
+    }
+    await tellOwners(env, "🔒 New month: the free GitHub minutes are back, so I made the videobot repo private again.");
+    return "made private";
+  }
+  return "public";
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method !== "POST") return page(new URL(request.url).pathname);
@@ -177,5 +247,8 @@ export default {
     await tg(env, "sendMessage", { chat_id: chatId, text: reply });
     ctx.waitUntil(startVideoMaker(env, update, chatId));
     return new Response("ok");
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(checkMinutes(env).then((what) => console.log(`Minutes check: ${what}`)));
   },
 };
