@@ -108,6 +108,7 @@ def test_series_timing():
     done["series"]["morse"]["slots"]["2026-12-17"] = {"n": 0, "state": "ready", "msg": {"message_id": 1}}
     assert sch.series_due({}, done, ts("2026-12-17 09:00")) == []
     assert sch.series_due({}, done, ts("2026-12-17 10:35")) == [("post", "morse", "2026-12-17", None)]
+    assert ("post", "morse", "2026-12-17", None) in sch.series_due({}, done, ts("2026-12-18 09:00"))  # late
     done["series"]["morse"]["slots"]["2026-12-17"]["state"] = "posted"
     assert sch.series_due({}, done, ts("2026-12-17 17:00")) == [("make", "morse", "2026-12-18", 1)]
     assert sch.series_due({"series": {"morse": {"paused": True}}}, done, ts("2026-12-17 17:00")) == []

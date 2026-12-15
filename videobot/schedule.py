@@ -207,6 +207,9 @@ def series_due(sched: dict, done: dict, now: float | None = None) -> list[tuple[
         state = done.get("series", {}).get(name, {})
         since = datetime.fromtimestamp(state.get("since", now_ts), ZoneInfo(tz))
         slots = state.get("slots", {})
+        for key, s in sorted(slots.items()):  # a ready video whose day has passed (the bot was off): post it now
+            if key < now_dt.date().isoformat() and s.get("state") == "ready" and s.get("post_tries", 0) < MAX_TRIES:
+                out.append(("post", name, key, None))
         for day in (now_dt.date(), now_dt.date() + timedelta(days=1)):
             key = day.isoformat()
             s = slots.get(key, {})
