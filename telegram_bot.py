@@ -53,6 +53,7 @@ def yt_token_file(channel: str) -> Path:
 
 PARTS_FILE = STATE_DIR / "parts.json"  # the last part number used on each channel
 POSTED_FILE = STATE_DIR / "posted.json"  # videos already on each channel, so one is never uploaded twice
+PLAYLISTS_FILE = STATE_DIR / "playlists.json"  # channels whose older videos were already sorted into playlists
 
 
 # The Scout channel has one extra video that isn't part of the series, so its count is one too high (K, Dec 9).
@@ -160,7 +161,7 @@ def add_part(script, channel: str, wishes: str = ""):
     from videobot.titles import clean_title
 
     script.title = clean_title(PART_RE.sub("", script.title), brain=channel not in NUMBERED_CHANNELS)
-    if channel not in NUMBERED_CHANNELS:
+    if channel not in NUMBERED_CHANNELS or is_morse(script.title, wishes):  # Morse lessons aren't numbered
         return script
     m = re.search(r"\bpart\s*(\d+)\b", wishes or "", re.I)
     n = int(m.group(1)) if m else next_part(channel)
@@ -177,10 +178,129 @@ def add_part(script, channel: str, wishes: str = ""):
     return script
 
 
+SCOUT_PACKS = {"scouting", "morse"}  # topics that belong on the Scout channel
+
+
 def channel_for(*texts: str) -> str:
-    """Scout and Guide topics go to the Scout channel; everything else to the Brain channel."""
+    """Scout and Guide topics (and Morse code lessons) go to the Scout channel; everything else to Brain."""
     from videobot.knowledge import find
-    return "scout" if any(p.name == "scouting" for p in find(*texts)) else "brain"
+    return "scout" if any(p.name in SCOUT_PACKS for p in find(*texts)) else "brain"
+
+
+def is_morse(*texts: str) -> bool:
+    from videobot.knowledge import find
+    return any(p.name == "morse" for p in find(*texts))
+
+
+# Playlists on each channel (K, Dec 15). Every video goes into exactly one; the first is the default.
+PLAYLISTS = {
+    "scout": {
+        "history": ("Scout & Guide History",
+                    "The story of Scouting and Guiding: Baden-Powell, Olave, the first camps, badges and symbols."),
+        "morse": ("Learn Morse Code", "Learn Morse code step by step, a few letters at a time."),
+    },
+}
+
+
+def playlist_for(channel: str, *texts: str) -> str | None:
+    """Which playlist a video belongs in on this channel (None if the channel has no playlists)."""
+    lists = PLAYLISTS.get(channel)
+    if not lists:
+        return None
+    return "morse" if is_morse(*texts) else next(iter(lists))
+
+
+PLAYLIST_RE = re.compile(r"^\s*/playlists?\b|\b(sort|organi[sz]e|segregate|separate|move|put|arrange|fix)\b.*\bplaylists?\b",
+                         re.I)
+
+
+def sort_into_playlists(channel: str, refresh: str) -> dict[str, int]:
+    """Puts every video on the channel that isn't in one of its playlists into the right one.
+    Returns how many went into each playlist."""
+    from videobot import youtube
+    lists = PLAYLISTS.get(channel) or {}
+    ids = {key: youtube.playlist_id(refresh, title, about) for key, (title, about) in lists.items()}
+    inside = set().union(*(youtube.playlist_videos(refresh, pid) for pid in ids.values())) if ids else set()
+    moved: dict[str, int] = {}
+    for v in reversed(youtube.all_uploads(refresh)):  # oldest first, so playlists play in order
+        if v["id"] in inside:
+            continue
+        key = playlist_for(channel, v["title"], v["description"])
+        youtube.add_to_playlist(refresh, ids[key], v["id"])
+        moved[key] = moved.get(key, 0) + 1
+    try:
+        done = json.loads(PLAYLISTS_FILE.read_text())
+    except Exception:
+        done = {}
+    done[channel] = True
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    PLAYLISTS_FILE.write_text(json.dumps(done))
+    persist()
+    return moved
+
+
+def playlists_sorted(channel: str) -> bool:
+    try:
+        return bool(json.loads(PLAYLISTS_FILE.read_text()).get(channel))
+    except Exception:
+        return False
+
+
+def add_to_its_playlist(channel: str, refresh: str, title: str, description: str, link: str) -> str:
+    """Puts a just-posted video into its playlist (and, the first time, sorts the channel's older videos).
+    Returns a line for the person, or "" if the channel has no playlists."""
+    from videobot import youtube
+    key = playlist_for(channel, title, description)
+    if not key:
+        return ""
+    name = PLAYLISTS[channel][key][0]
+    try:
+        if not playlists_sorted(channel):
+            sort_into_playlists(channel, refresh)  # this also files the new video
+        else:
+            youtube.add_to_playlist(refresh, youtube.playlist_id(refresh, *PLAYLISTS[channel][key]),
+                                    youtube.video_id(link))
+        return f"\n📂 Added to the playlist \"{name}\"."
+    except Exception as e:
+        print(f"Could not add the video to a playlist: {e}")
+        return f"\n⚠️ I couldn't add it to the playlist \"{name}\" ({e}). Send /playlists to try again."
+
+
+def sort_playlists(chat_id: int) -> None:
+    """/playlists: sorts every channel's videos into its playlists now."""
+    from videobot import youtube
+    if not youtube.configured():
+        send(chat_id, YT_SETUP_NEEDED)
+        return
+    for channel, lists in PLAYLISTS.items():
+        name = CHANNELS.get(channel, channel)
+        token_file = yt_token_file(channel)
+        refresh = youtube.load_refresh_token(token_file, TOKEN)
+        if not refresh:
+            send(chat_id, f"First connect your {name} channel: send /youtube {channel}. Then send /playlists again.")
+            continue
+        send(chat_id, f"📂 Sorting your {name} videos into playlists...")
+        for attempt in (1, 2):
+            try:
+                moved = sort_into_playlists(channel, refresh)
+                break
+            except youtube.SignInExpired:
+                token_file.write_bytes(b"")
+                persist()
+                send(chat_id, f"🔑 Your {name} channel sign-in has expired. Let's sign in again, then I'll sort it.")
+                if attempt == 2 or not connect_youtube(chat_id, channel):
+                    moved = None
+                    break
+                refresh = youtube.load_refresh_token(token_file, TOKEN)
+            except youtube.YouTubeError as e:
+                send(chat_id, f"⚠️ {e}")
+                moved = None
+                break
+        if moved is None:
+            continue
+        lines = [f"• {title}: {moved.get(key, 0)} video(s) added" for key, (title, _) in lists.items()]
+        send(chat_id, f"✅ {name} channel sorted.\n" + "\n".join(lines)
+             + "\nFrom now on, every video I post there goes into its playlist by itself.")
 HISTORY_FILE = STATE_DIR / "history.json"
 LAST_FILE = STATE_DIR / "last_request.json"  # the last video request, so "try again" knows what to redo
 QUEUE_FILE = STATE_DIR / "queue.json"  # requests waiting for tomorrow's free pictures
@@ -212,6 +332,10 @@ Under every video:
 
 🗓 Daily videos: send a list of ideas and a time, like "daily at 6 pm: 1. Why cats purr 2. ...".
 I make one each day, send it here first, and YouTube posts it at that time. /schedule shows the plan.
+
+📂 Playlists: on the Scout channel, every video I post goes into a playlist by itself: "Scout & Guide
+History", or "Learn Morse Code" for Morse code lessons (ask for one, like "Morse code lesson: A, E and T").
+/playlists sorts the videos already there.
 
 📈 Google Trends: /trends shows today's trending searches turned into Brain video ideas, with a button to
 make one. Daily Brain videos use a trending idea when one fits well, and every Brain video's title and
@@ -546,6 +670,9 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         return
     if text.startswith("/schedule"):
         send(chat_id, schedule_text())
+        return
+    if PLAYLIST_RE.search(text):
+        sort_playlists(chat_id)
         return
     if TRENDS_OFF_RE.search(text) or TRENDS_ON_RE.search(text):
         set_daily_trends(chat_id, not TRENDS_OFF_RE.search(text))
@@ -1356,11 +1483,12 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
             link = youtube.upload(video, meta, refresh)
         posted_part(channel, title)
         remember_posted(channel, title, link)
+        filed = add_to_its_playlist(channel, refresh, title, description, link)
         if publish_at:
             send(chat_id, f"✅ Uploaded to your {name} channel. It goes live by itself at "
-                          f"{publish_at.strftime('%-I:%M %p')} India time: {link}")
+                          f"{publish_at.strftime('%-I:%M %p')} India time: {link}" + filed)
         else:
-            send(chat_id, f"✅ Posted to your {name} channel: {link}")
+            send(chat_id, f"✅ Posted to your {name} channel: {link}" + filed)
         try:
             tg("editMessageReplyMarkup", chat_id=chat_id, message_id=message["message_id"],
                reply_markup=video_keyboard(video_id_of(message), youtube_link=link, channel=channel))

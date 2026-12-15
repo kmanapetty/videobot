@@ -232,6 +232,75 @@ def video_count(refresh_token: str) -> int:
     return int(items[0]["statistics"].get("videoCount", 0)) if items else 0
 
 
+API = "https://www.googleapis.com/youtube/v3"
+
+
+def _pages(url: str, params: dict, token: str, max_pages: int = 20):
+    """Every item of a YouTube list, page by page."""
+    params = dict(params, maxResults=50)
+    for _ in range(max_pages):
+        r = requests.get(url, params=params, headers={"Authorization": f"Bearer {token}"}, timeout=30)
+        if r.status_code != 200:
+            raise YouTubeError(_explain(r))
+        data = r.json()
+        yield from data.get("items", [])
+        if not data.get("nextPageToken"):
+            return
+        params["pageToken"] = data["nextPageToken"]
+
+
+def all_uploads(refresh_token: str) -> list[dict]:
+    """Every video on the channel, newest first: [{"id", "title", "description"}]."""
+    token = _access_token(refresh_token)
+    r = requests.get(f"{API}/channels", params={"part": "contentDetails", "mine": "true"},
+                     headers={"Authorization": f"Bearer {token}"}, timeout=30)
+    if r.status_code != 200:
+        raise YouTubeError(_explain(r))
+    items = r.json().get("items") or []
+    if not items:
+        return []
+    uploads = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    return [{"id": i["snippet"]["resourceId"]["videoId"], "title": i["snippet"].get("title", ""),
+             "description": i["snippet"].get("description", "")}
+            for i in _pages(f"{API}/playlistItems", {"part": "snippet", "playlistId": uploads}, token)]
+
+
+def playlist_id(refresh_token: str, title: str, description: str = "") -> str:
+    """The id of the channel's playlist with this title. Makes a public playlist if there isn't one yet."""
+    token = _access_token(refresh_token)
+    for p in _pages(f"{API}/playlists", {"part": "snippet", "mine": "true"}, token):
+        if p["snippet"].get("title", "").strip().lower() == title.strip().lower():
+            return p["id"]
+    r = requests.post(f"{API}/playlists", params={"part": "snippet,status"}, timeout=30,
+                      headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                      data=json.dumps({"snippet": {"title": title, "description": description},
+                                       "status": {"privacyStatus": "public"}}))
+    if r.status_code not in (200, 201):
+        raise YouTubeError(_explain(r))
+    return r.json()["id"]
+
+
+def playlist_videos(refresh_token: str, playlist: str) -> set[str]:
+    """The ids of the videos already in a playlist."""
+    token = _access_token(refresh_token)
+    return {i["contentDetails"]["videoId"]
+            for i in _pages(f"{API}/playlistItems", {"part": "contentDetails", "playlistId": playlist}, token)}
+
+
+def add_to_playlist(refresh_token: str, playlist: str, video_id: str) -> None:
+    token = _access_token(refresh_token)
+    r = requests.post(f"{API}/playlistItems", params={"part": "snippet"}, timeout=30,
+                      headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                      data=json.dumps({"snippet": {"playlistId": playlist,
+                                                   "resourceId": {"kind": "youtube#video", "videoId": video_id}}}))
+    if r.status_code not in (200, 201):
+        raise YouTubeError(_explain(r))
+
+
+def video_id(link: str) -> str:
+    return (link or "").rstrip("/").split("/")[-1].split("?v=")[-1]
+
+
 def _explain(r: requests.Response) -> str:
     try:
         err = r.json().get("error", {})
