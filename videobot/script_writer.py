@@ -145,6 +145,12 @@ Picture rules ("visual", ALWAYS in English, one sentence):
   place and time — never use a generic face that ignores geography. Picture AIs only draw what is written,
   so in EVERY visual give EVERY person their age, skin tone and hair (for example "a White British boy of
   about 12 with fair skin and light-brown hair"), crowds included.
+- Never move a story to a country it isn't about. A topic that names no country (a world symbol, a shared
+  idea, a world organisation) is shown where it really began, in its real era, or as children from many
+  countries together; never set in one country by default (not India, not the US). Don't add festival or
+  religious props (oil lamps, diyas, rangoli, temple bells, Christmas trees) the topic isn't about.
+- Vary the people: not the same child in the same pose in every scene. Mix close-ups, wide shots, groups,
+  places and objects.
 - Say exactly how many people are in the scene and show exactly that many. Don't add people the story doesn't
   need (no unexplained bystanders); a scene with no people says "no people".
 - Gestures and uniforms are named exactly (for example "the Scout sign: three middle fingers raised, thumb

@@ -18,11 +18,19 @@ from . import config
 
 
 class Verdict(BaseModel):
+    hands: str = Field(default="", description="Count first: for EACH person, how many hands and arms you can "
+                                               "see, and whose they are (for example \"girl: 2 hands; boy: 2 "
+                                               "hands; 1 extra hand near the lamp\"). A hand that belongs to "
+                                               "nobody, or a third hand, is a serious problem.")
     problems: list[str] = Field(description="Every serious problem you can see, each as a short instruction for "
                                             "the artist (for example \"the girl's left arm is detached from her "
                                             "shoulder: join it\"). Empty if the picture is good.")
     score: int = Field(description="Overall quality from 1 (unusable) to 10 (a polished, finished frame).")
 
+
+import re  # noqa: E402
+
+EXTRA_HAND = re.compile(r"(?<!no )(?<!not )(?<!without )\b(extra|third|3 hands|three hands|loose|floating|nobody'?s|unattached|detached)\b", re.I)
 
 LAST_CHECKS: list[str] = []  # what the checks said during this run (for the logs)
 
@@ -33,6 +41,9 @@ def _prompt(description: str, style: str, sheet: bool) -> str:
     return f"""You are a strict art director checking {what}
 Art style asked for: {style}.
 
+First COUNT the hands: go person by person and count the hands and arms that belong to each one, then
+count every hand in the picture. Every person has at most two; a third hand, a hand joined to nobody, or
+more hands in the picture than the people can have is always a serious problem (score it 5 or lower).
 List every SERIOUS problem you can see. Look closely at every person and animal:
 - Arms, hands, legs or feet that are missing, detached, floating, broken, bent the wrong way, too many, or
   coming out of the wrong place. A limb hidden behind something is fine.
@@ -109,6 +120,10 @@ def check(img: Image.Image, description: str, style: str, sheet: bool = False) -
         try:
             v = fn(img, prompt)
             v.problems = [p.strip() for p in v.problems if p.strip()][:8]
+            if EXTRA_HAND.search(v.hands or "") and not any("hand" in p.lower() for p in v.problems):
+                v.problems.append(f"extra or loose hand ({v.hands.strip()[:120]}): every person has two hands, "
+                                  "joined to their arms")  # the count found it even if the list forgot it
+                v.score = min(v.score, 5)
             LAST_CHECKS.append(f"{name}: score {v.score}, " + ("; ".join(v.problems) or "no problems"))
             return v
         except Exception as e:

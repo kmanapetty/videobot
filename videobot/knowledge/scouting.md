@@ -35,6 +35,16 @@ HISTORICAL ACCURACY AND NAMES:
   names like "Marguerite" or "Emily". Baden-Powell, Olave, Agnes, and other confirmed real figures may be named.
 - Do not add fictional dialogue for real historical figures beyond what is documented.
 
+PLACE AND TIME (K, Dec 15: "Focus on global things"):
+- Scouting and Guiding are worldwide. Show each story where and when it really happened. A topic that names
+  no country (the trefoil, the Scout sign, the motto, World Thinking Day, WAGGGS or WOSM) is shown where it
+  began (Britain in the 1900s to 1930s) or with Guides and Scouts from many countries together, each in their
+  own uniform. Never set it in one modern country.
+- Show India, Indian uniforms (kameez, salwar, Bharat Scouts and Guides) or Indian homes ONLY when the topic
+  is about Scouting or Guiding in India. The series reaches India late in the list; until then, no India.
+- No festival or religious props (diyas, oil lamps, rangoli, tulsi plants, temple scenes) unless the topic
+  is about them; they make a video look like a festival advert.
+
 GEOGRAPHY AND ETHNICITY:
 - Stories set in the UK (Brownsea Island, Crystal Palace, London, British Army) show White British people of
   the Edwardian or later eras: fair to medium European skin tones, typical British facial features.
