@@ -1,0 +1,32 @@
+# Free and quick (about 1 minute, no Claude): shows today's trend ideas, to check the /trends feature live.
+name: Trends check
+
+on:
+  push:
+    paths: [".github/workflows/trends-check.yml", "videobot/trends.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trends:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q requests pydantic google-genai python-dotenv
+          python - <<'PY'
+          from videobot import trends
+          ideas = trends.brain_ideas()
+          print(f"{len(trends.LAST.get('trends', []))} trending searches, {len(trends.LAST.get('searches', []))} YouTube searches")
+          print("YouTube searches:", trends.LAST.get("searches", [])[:30])
+          for i in ideas:
+              print(f"  {i.trend} ({trends.where(i.trend) or 'YouTube search'}) -> {i.idea} [{i.score}/10] {i.why}")
+          assert ideas, "no ideas"
+          PY

@@ -157,7 +157,7 @@ class TrendIdea(BaseModel):
 
 
 class TrendIdeas(BaseModel):
-    ideas: list[TrendIdea] = Field(default_factory=list)
+    ideas: list[TrendIdea] = Field(description="Up to 3 ideas, best first. Empty only if nothing in either list fits.")
 
 
 def _ideas_prompt(trends: list[dict], searches: list[str], avoid: list[str]) -> str:
@@ -188,6 +188,8 @@ Rules:
 - What wins on this channel: an everyday feeling the viewer has had themselves, or a famous myth, about
   THEIR OWN brain, body or mind, worded to "you" (for example "Why your brain goes blank in an exam").
   The idea is never the trend itself: "Geminid meteor shower" or "saving money" is not a brain video.
+- The YouTube searches are already about the brain, so they almost always give at least one good idea:
+  if no Google trend fits, use them.
 - If nothing links naturally, return an empty list. A weak link is worse than none (score it 6 or less).
 """
 
