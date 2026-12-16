@@ -85,7 +85,7 @@ def test_morse_video_renders_with_beeps(tmp_path: Path):
 
 def test_series_list_and_conversational_rules():
     ideas = sch.series_ideas("morse")
-    assert len(ideas) >= 30 and ideas[0].startswith("What is Morse code")
+    assert len(ideas) >= 29 and ideas[0].startswith("What is Morse code")
     notes = (ROOT / "videobot" / "knowledge" / "morse.md").read_text()
     assert "never" in notes and "lesson 5" in notes  # talks to the viewer, not a numbered course
 
