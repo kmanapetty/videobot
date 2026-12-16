@@ -1339,6 +1339,18 @@ def series_wishes(ideas: list[str], k: int) -> str:
     return " ".join(out)
 
 
+# When a published video goes live, whatever time K taps Publish (K, Dec 17). Morse Shorts: see SERIES.
+GO_LIVE = {"brain": "19:30"}
+
+
+def next_at(hhmm: str) -> datetime:
+    """The next time it's hhmm in India (today, or tomorrow if that's less than 15 minutes away or past)."""
+    from videobot import schedule as sch
+    now = datetime.now(ZoneInfo(sch.TZ))
+    at = sch._at(now.date(), hhmm)
+    return at if now < at - timedelta(minutes=15) else at + timedelta(days=1)
+
+
 def series_time_for(message: dict, name: str = "morse") -> tuple[datetime, str | None]:
     """When a series video goes live: its own day's series time, or the next series time if it has no day."""
     from videobot import schedule as sch
@@ -1346,11 +1358,9 @@ def series_time_for(message: dict, name: str = "morse") -> tuple[datetime, str |
     vid = video_id_of(message)
     slots = sch.load_done(STATE_DIR).get("series", {}).get(name, {}).get("slots", {})
     day = next((k for k, v in slots.items() if vid and v.get("vid") == vid and v.get("state") == "ready"), None)
-    now = datetime.now(ZoneInfo(sch.TZ))
     if day:
         return sch._at(datetime.strptime(day, "%Y-%m-%d").date(), cfg["time"]), day
-    at = sch._at(now.date(), cfg["time"])
-    return (at if now < at - timedelta(minutes=15) else at + timedelta(days=1)), None
+    return next_at(cfg["time"]), None
 
 
 def series_posted(message: dict, link: str) -> None:
@@ -1758,12 +1768,13 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
         if not video or not video.exists():
             video = download_video(message)
         title, description, hashtags = parse_caption(message.get("caption", ""))
-        slot_day = None
         if publish_at is None and playlist_for(channel, title, description) == "morse":
             # Morse Shorts always go live at the series time (K, Dec 17: 7 PM), even when published early.
-            publish_at, slot_day = series_time_for(message)
+            publish_at, _ = series_time_for(message)
             if publish_at.timestamp() < time.time() + 15 * 60:
                 publish_at = None
+        elif publish_at is None and channel in GO_LIVE:  # Brain videos: 7:30 PM, whenever K taps Publish
+            publish_at = next_at(GO_LIVE[channel])
         earlier = already_posted(channel, title, refresh)
         if earlier:
             send(chat_id, f"✅ This video is already on your {name} channel, so I didn't upload it again "
@@ -1789,7 +1800,8 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
         filed = add_to_its_playlist(channel, refresh, title, description, link)
         if publish_at:
             send(chat_id, f"✅ Uploaded to your {name} channel. It goes live by itself at "
-                          f"{publish_at.strftime('%-I:%M %p')} India time: {link}" + filed)
+                          f"{publish_at.astimezone(ZoneInfo('Asia/Kolkata')).strftime('%-I:%M %p on %a %-d %b')} "
+                          f"India time: {link}" + filed)
         else:
             send(chat_id, f"✅ Posted to your {name} channel: {link}" + filed)
         try:

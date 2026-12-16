@@ -82,6 +82,8 @@ Every day, about 2 hours before that time, the bot makes the next idea, sends it
 
 **Morse code Shorts (Scout channel)**
 
+Brain videos you publish go live at 7:30 PM India time, whenever you tap "Publish to Brain".
+
 The bot posts one Morse code Short every day at 7 PM India time (also when you tap "Publish to Scout" early) into the "Learn Morse Code" playlist, in the order of the list in `videobot/knowledge/morse_series.txt` (add lines at the end for more). Each one is made the evening before and sent to you on Telegram by 8 PM. To change it, tap "Make changes": the changed video is the one that goes live. The dots and dashes on screen and the beeps are made by the bot's own code from the official Morse table, so they are always right. `/morse` shows what's coming; "pause Morse" and "resume Morse" stop and restart the Shorts; `/morse now` makes the next one straight away.
 
 If Google signs you out (every 7 days unless you did **Publish app** above), the bot still sends you the video and asks you to send `/youtube`; then tap the **Publish** button under it.

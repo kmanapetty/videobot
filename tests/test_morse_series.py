@@ -313,3 +313,20 @@ def test_publish_early_waits_for_7pm(bot, monkeypatch):
     assert bot.post_to_youtube(111, msg, "scout") == "https://youtu.be/s"
     assert seen["meta"]["status"]["publishAt"] == "2030-01-10T13:30:00Z"  # 7 PM India time on its own day
     assert sch.load_done(bot.STATE_DIR)["series"]["morse"]["slots"]["2030-01-10"]["state"] == "posted"
+
+
+def test_brain_publish_waits_for_730pm(bot, monkeypatch):
+    from videobot import youtube
+    monkeypatch.setattr(youtube, "configured", lambda: True)
+    monkeypatch.setattr(youtube, "load_refresh_token", lambda *a: "r")
+    monkeypatch.setattr(bot, "download_video", lambda m: Path("v.mp4"))
+    monkeypatch.setattr(bot, "already_posted", lambda *a: None)
+    monkeypatch.setattr(bot, "add_to_its_playlist", lambda *a: "")
+    monkeypatch.setattr(bot, "tg", lambda *a, **k: None)
+    seen = {}
+    monkeypatch.setattr(youtube, "upload", lambda video, meta, refresh: seen.update(meta=meta) or "https://youtu.be/b")
+    bot.post_to_youtube(111, {"message_id": 6, "caption": "Why You Yawn\n\nA fact.\n\n#brain"}, "brain")
+    at = datetime.strptime(seen["meta"]["status"]["publishAt"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=ZoneInfo("UTC"))
+    local = at.astimezone(IST)
+    assert local.strftime("%H:%M") == "19:30" and 0 < at.timestamp() - time.time() <= 86400 + 900
+    assert "7:30 PM on" in bot.SENT[-1]
