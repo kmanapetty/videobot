@@ -141,14 +141,14 @@ def pretty_time(t: str) -> str:
 
 
 # ---- Series: a fixed list of videos, one a day, each ready for review the evening before (K, Dec 15) ----
-# The Morse code Shorts go live at 12 PM India time. Each is made from 5 PM the day before, so it reaches K on
+# The Morse code Shorts go live at 7 PM India time (K, Dec 17; it was 12 PM). Each is made from 5 PM the day before, so it reaches K on
 # Telegram by 8 PM. If K changes it ("Make changes"), the changed video is the one uploaded. The upload happens
-# on the day (from 10:30 AM), with YouTube set to make it public at 12 PM.
+# on the day (from 10:30 AM), with YouTube set to make it public at 7 PM.
 SERIES = {
     "morse": {
         "name": "Morse code",
         "file": "knowledge/morse_series.txt",
-        "time": "12:00",
+        "time": "19:00",  # K, Dec 17: 7 PM, also when K taps "Publish to Scout" early
         "make_from": "17:00",  # the day before
         "review_by": "20:00",  # the day before
         "post_from": "10:30",  # on the day

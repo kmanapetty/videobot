@@ -165,7 +165,7 @@ def test_made_evening_before_changed_version_goes_live(bot, monkeypatch):
                 "reply_markup": {"inline_keyboard": [[{"callback_data": "edit:aaa"}]]}}
     monkeypatch.setattr(bot, "make_series_video", fake_make)
     assert bot.run_series() == 1
-    assert made == [(sch.series_ideas("morse")[0], "2026-12-17", "12:00")]
+    assert made == [(sch.series_ideas("morse")[0], "2026-12-17", "19:00")]
     slot = sch.load_done(bot.STATE_DIR)["series"]["morse"]["slots"]["2026-12-17"]
     assert slot["state"] == "ready" and slot["vid"] == "aaa" and slot["msg"]["video"]["file_id"] == "F1"
     assert bot.run_series() == 0  # not made twice
@@ -173,7 +173,7 @@ def test_made_evening_before_changed_version_goes_live(bot, monkeypatch):
     # K changes it in the evening: the changed video replaces it.
     bot.series_swap(111, "aaa", {"message_id": 9, "caption": "Morse v2", "video": {"file_id": "F2"},
                                  "reply_markup": {"inline_keyboard": [[{"callback_data": "edit:bbb"}]]}})
-    assert "goes live on Thu 17 Dec at 12:00 PM" in bot.SENT[-1]
+    assert "goes live on Thu 17 Dec at 7:00 PM" in bot.SENT[-1]
 
     # On the day it's uploaded, set to go live at 12 PM.
     clock[0] = ts("2026-12-17 10:35")
@@ -182,7 +182,7 @@ def test_made_evening_before_changed_version_goes_live(bot, monkeypatch):
                         posted.update(msg=msg, channel=channel, at=publish_at) or "https://youtu.be/x")
     assert bot.run_series() == 1
     assert posted["msg"]["video"]["file_id"] == "F2" and posted["channel"] == "scout"
-    assert posted["at"].astimezone(IST).strftime("%Y-%m-%d %H:%M") == "2026-12-17 12:00"
+    assert posted["at"].astimezone(IST).strftime("%Y-%m-%d %H:%M") == "2026-12-17 19:00"
     assert sch.load_done(bot.STATE_DIR)["series"]["morse"]["slots"]["2026-12-17"]["state"] == "posted"
 
 
@@ -190,7 +190,7 @@ def test_morse_messages(bot, monkeypatch):
     bot.handle(111, "pause Morse")
     assert sch.series_paused(sch.load(bot.STATE_DIR), "morse") and "paused" in bot.SENT[-1]
     bot.handle(111, "resume morse")
-    assert not sch.series_paused(sch.load(bot.STATE_DIR), "morse") and "12:00 PM" in bot.SENT[-1]
+    assert not sch.series_paused(sch.load(bot.STATE_DIR), "morse") and "7:00 PM" in bot.SENT[-1]
     calls = []
     monkeypatch.setattr(bot, "run_series", lambda force="", chat_id=None: calls.append(force))
     bot.handle(111, "/morse now")
@@ -251,6 +251,11 @@ def test_morse_videos_never_get_a_part_number():
 
 
 def test_morse_redo_replaces_the_coming_short(bot, monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(ts("2026-12-16 00:45"), tz)
+    monkeypatch.setattr(bot, "datetime", Clock)
     sch.save_done(bot.STATE_DIR, {"series": {"morse": {"since": time.time() - 3600, "slots": {
         "2026-12-16": {"n": 0, "state": "ready", "vid": "old", "msg": {"message_id": 1}}}}}})
     made = []
@@ -270,3 +275,41 @@ def test_morse_hold_stops_the_automatic_upload(bot):
     assert done["series"]["morse"]["slots"]["2026-12-16"]["hold"]
     assert not [d for d in sch.series_due({}, done, ts("2026-12-16 10:45")) if d[0] == "post"]
     assert not [d for d in sch.series_due({}, done, ts("2026-12-17 10:45")) if d[0] == "post"]
+
+
+def test_morse_redo_moves_a_skipped_day_to_the_next_day(bot, monkeypatch):
+    sch.save_done(bot.STATE_DIR, {"series": {"morse": {"since": ts("2026-12-15 09:00"), "slots": {
+        "2026-12-16": {"n": 0, "state": "ready", "hold": True, "vid": "old", "msg": {"message_id": 1}}}}}})
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(ts("2026-12-17 00:45"), tz)
+    monkeypatch.setattr(bot, "datetime", Clock)
+    made = []
+    monkeypatch.setattr(bot, "make_series_video", lambda chat_id, name, idea, day, live: made.append((idea, day)) or
+                        {"message_id": 3, "video": {"file_id": "N"}, "reply_markup": {"x": "edit:new"}})
+    bot.handle(111, "/morse redo")
+    assert made == [(sch.series_ideas("morse")[0], "2026-12-17")]
+    slots = sch.load_done(bot.STATE_DIR)["series"]["morse"]["slots"]
+    assert slots["2026-12-16"]["state"] == "skipped"
+    assert slots["2026-12-17"]["state"] == "ready" and slots["2026-12-17"]["hold"]
+
+
+def test_publish_early_waits_for_7pm(bot, monkeypatch):
+    from videobot import youtube
+    sch.save_done(bot.STATE_DIR, {"series": {"morse": {"since": ts("2026-12-15 09:00"), "slots": {
+        "2030-01-10": {"n": 1, "state": "ready", "vid": "abc", "msg": {}}}}}})
+    msg = {"message_id": 5, "caption": "Can you hear SOS?\n\nLearn Morse code with us.\n\n#MorseCode",
+           "reply_markup": {"inline_keyboard": [[{"callback_data": "edit:abc"}]]}}
+    monkeypatch.setattr(youtube, "configured", lambda: True)
+    monkeypatch.setattr(youtube, "load_refresh_token", lambda *a: "r")
+    monkeypatch.setattr(bot, "download_video", lambda m: Path("v.mp4"))
+    monkeypatch.setattr(bot, "already_posted", lambda *a: None)
+    monkeypatch.setattr(bot, "add_to_its_playlist", lambda *a: "")
+    monkeypatch.setattr(bot, "tg", lambda *a, **k: None)
+    seen = {}
+    monkeypatch.setattr(youtube, "upload", lambda video, meta, refresh: seen.update(meta=meta) or "https://youtu.be/s")
+    assert bot.post_to_youtube(111, msg, "scout") == "https://youtu.be/s"
+    assert seen["meta"]["status"]["publishAt"] == "2030-01-10T13:30:00Z"  # 7 PM India time on its own day
+    assert sch.load_done(bot.STATE_DIR)["series"]["morse"]["slots"]["2030-01-10"]["state"] == "posted"

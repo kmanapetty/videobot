@@ -338,7 +338,7 @@ I make one each day, send it here first, and YouTube posts it at that time. /sch
 History", or "Learn Morse Code" for Morse code lessons (ask for one, like "Morse code lesson: A, E and T").
 /playlists sorts the videos already there.
 
-📡 Morse code Shorts: one a day at 12 PM in "Learn Morse Code", sent here by 8 PM the day before so you can
+📡 Morse code Shorts: one a day at 7 PM in "Learn Morse Code", sent here by 8 PM the day before so you can
 change it first. /morse shows what's coming; "pause Morse" and "resume Morse" stop and restart them.
 
 📈 Google Trends: /trends shows today's trending searches turned into Brain video ideas, with a button to
@@ -1212,8 +1212,17 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
         slots = sch.series_state(done, force)["slots"]
         ready = sorted(k for k, v in slots.items() if v.get("state") == "ready")
         if redo and ready:  # the coming Short, made again; the new one replaces it
-            mk = ("make", force, ready[0], slots[ready[0]]["n"])
-            slots[ready[0]].update(state="trying", tries=0)  # a hold stays on the remade one
+            old = slots[ready[0]]
+            live = sch._at(datetime.strptime(ready[0], "%Y-%m-%d").date(), sch.SERIES[force]["time"])
+            if datetime.now(ZoneInfo(sch.TZ)) < live - timedelta(hours=1):
+                mk = ("make", force, ready[0], old["n"])
+                old.update(state="trying", tries=0)  # a hold stays on the remade one
+            else:  # its day has passed (K skipped it): it moves to the next free day, hold and all
+                old["state"] = "skipped"
+                day = next_series_day(force, done)
+                if day:
+                    slots[day] = {"n": old["n"], "state": "trying", "tries": 0, "hold": bool(old.get("hold"))}
+                    mk = ("make", force, day, old["n"])
         if not mk:
             day, n = next_series_day(force, done), sch.series_next(done, force)
             if n is None or not day:
@@ -1330,6 +1339,36 @@ def series_wishes(ideas: list[str], k: int) -> str:
     return " ".join(out)
 
 
+def series_time_for(message: dict, name: str = "morse") -> tuple[datetime, str | None]:
+    """When a series video goes live: its own day's series time, or the next series time if it has no day."""
+    from videobot import schedule as sch
+    cfg = sch.SERIES[name]
+    vid = video_id_of(message)
+    slots = sch.load_done(STATE_DIR).get("series", {}).get(name, {}).get("slots", {})
+    day = next((k for k, v in slots.items() if vid and v.get("vid") == vid and v.get("state") == "ready"), None)
+    now = datetime.now(ZoneInfo(sch.TZ))
+    if day:
+        return sch._at(datetime.strptime(day, "%Y-%m-%d").date(), cfg["time"]), day
+    at = sch._at(now.date(), cfg["time"])
+    return (at if now < at - timedelta(minutes=15) else at + timedelta(days=1)), None
+
+
+def series_posted(message: dict, link: str) -> None:
+    """A series video K published by hand counts as posted, so it's never uploaded again."""
+    from videobot import schedule as sch
+    vid = video_id_of(message)
+    if not vid:
+        return
+    done = sch.load_done(STATE_DIR)
+    for state in done.get("series", {}).values():
+        for slot in state.get("slots", {}).values():
+            if slot.get("vid") == vid and slot.get("state") == "ready":
+                slot.update(state="posted", link=link)
+                sch.save_done(STATE_DIR, done)
+                persist()
+                return
+
+
 def series_swap(chat_id: int, old_vid: str, sent: dict | None) -> None:
     """After K changes a series video that isn't uploaded yet, the changed one is the one that goes live."""
     from videobot import schedule as sch
@@ -1345,7 +1384,7 @@ def series_swap(chat_id: int, old_vid: str, sent: dict | None) -> None:
                 persist()
                 cfg = sch.SERIES.get(name, {})
                 send(chat_id, f"✅ This changed version is the one that goes live on {sch.pretty_day(day)} at "
-                              f"{sch.pretty_time(cfg.get('time', '12:00'))}.")
+                              f"{sch.pretty_time(cfg.get('time', '19:00'))}.")
                 return
 
 
@@ -1719,6 +1758,12 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
         if not video or not video.exists():
             video = download_video(message)
         title, description, hashtags = parse_caption(message.get("caption", ""))
+        slot_day = None
+        if publish_at is None and playlist_for(channel, title, description) == "morse":
+            # Morse Shorts always go live at the series time (K, Dec 17: 7 PM), even when published early.
+            publish_at, slot_day = series_time_for(message)
+            if publish_at.timestamp() < time.time() + 15 * 60:
+                publish_at = None
         earlier = already_posted(channel, title, refresh)
         if earlier:
             send(chat_id, f"✅ This video is already on your {name} channel, so I didn't upload it again "
@@ -1740,6 +1785,7 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
             link = youtube.upload(video, meta, refresh)
         posted_part(channel, title)
         remember_posted(channel, title, link)
+        series_posted(message, link)
         filed = add_to_its_playlist(channel, refresh, title, description, link)
         if publish_at:
             send(chat_id, f"✅ Uploaded to your {name} channel. It goes live by itself at "
