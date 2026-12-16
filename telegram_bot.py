@@ -1200,8 +1200,15 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
     chat_id = chat_id or sched.get("chat_id") or owner_chat()
     if not chat_id:
         return 0
-    for name in sch.SERIES:
+    for name, cfg in sch.SERIES.items():
         state = sch.series_state(done, name)
+        for slot in state["slots"].values():  # K published it by hand (maybe before this code knew to note it)
+            if slot.get("state") == "ready" and slot.get("msg"):
+                link = already_posted(cfg["channel"], parse_caption(slot["msg"].get("caption", ""))[0])
+                if link:
+                    slot.update(state="posted", link=link)
+                    sch.save_done(STATE_DIR, done)
+                    persist()
         if "since" not in state:  # the series starts now: the first video is for a day K can review before
             state["since"] = time.time()
             sch.save_done(STATE_DIR, done)

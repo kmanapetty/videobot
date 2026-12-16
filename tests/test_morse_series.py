@@ -330,3 +330,24 @@ def test_brain_publish_waits_for_730pm(bot, monkeypatch):
     local = at.astimezone(IST)
     assert local.strftime("%H:%M") == "19:30" and 0 < at.timestamp() - time.time() <= 86400 + 900
     assert "7:30 PM on" in bot.SENT[-1]
+
+
+def test_short_published_by_hand_counts_and_next_one_follows(bot, monkeypatch):
+    import json
+    sch.save_done(bot.STATE_DIR, {"series": {"morse": {"since": ts("2026-12-15 09:00"), "slots": {
+        "2026-12-16": {"n": 0, "state": "ready", "hold": True, "vid": "v1",
+                       "msg": {"caption": "🎬 What Is Morse Code? Read Your First Word in Seconds\n\nText"}}}}}})
+    bot.POSTED_FILE.write_text(json.dumps({"scout": {"what is morse code read your first word in seconds": "https://y/1"}}))
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(ts("2026-12-17 00:50"), tz)
+    monkeypatch.setattr(bot, "datetime", Clock)
+    made = []
+    monkeypatch.setattr(bot, "make_series_video", lambda chat_id, name, idea, day, live: made.append((idea, day)) or
+                        {"message_id": 3, "video": {"file_id": "N"}, "reply_markup": {"x": "edit:v2"}})
+    bot.handle(111, "/morse now")
+    assert made == [(sch.series_ideas("morse")[1], "2026-12-17")]
+    slots = sch.load_done(bot.STATE_DIR)["series"]["morse"]["slots"]
+    assert slots["2026-12-16"]["state"] == "posted" and slots["2026-12-17"]["state"] == "ready"
