@@ -41,7 +41,12 @@ MORSE CODE SCENES (the bot draws and plays the code, so it is always right):
 - Never show dots and dashes inside a picture (on paper, signs or screens): picture makers draw them wrong.
   Only the bot's Morse card shows code.
 - Pictures: real-life Scout and Guide moments (camp, torches, whistles, flags, radios), with people of many
-  backgrounds and a global look. Keep the middle of the picture calm: the Morse card sits at the top.
+  backgrounds and a global look.
+- A "torch" for signalling is a handheld electric torch (flashlight) with a beam, never a flaming torch: say
+  "electric flashlight" in the picture description.
+- In a scene with a Morse card, the card covers the top third of the picture: frame people so their face is
+  in the middle or lower part (medium or wide shot, sky or background at the top), never a close-up face at
+  the top.
 
 FACTS (checked; International Morse Code, ITU-R Recommendation M.1677-1):
 - Letters: A .-  B -...  C -.-.  D -..  E .  F ..-.  G --.  H ....  I ..  J .---  K -.-  L .-..  M --
