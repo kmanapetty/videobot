@@ -85,7 +85,7 @@ def test_morse_video_renders_with_beeps(tmp_path: Path):
 
 def test_series_list_and_conversational_rules():
     ideas = sch.series_ideas("morse")
-    assert len(ideas) >= 29 and ideas[0].startswith("What is Morse code")
+    assert len(ideas) >= 16 and ideas[0].startswith("What is Morse code")
     notes = (ROOT / "videobot" / "knowledge" / "morse.md").read_text()
     assert "never" in notes and "lesson 5" in notes  # talks to the viewer, not a numbered course
 
@@ -211,7 +211,7 @@ def test_series_request_settings(bot, monkeypatch):
     monkeypatch.setattr(script_writer, "write_script", lambda topic, seconds, *a, **k: seen.update(topic=topic, seconds=seconds) or Script(title="E and T in Morse code", hook="h", scenes=[Scene(narration="a", visual="b")]))
     monkeypatch.setattr(bot, "make_and_send", lambda chat_id, req, script, intro="": seen.update(req=req, intro=intro, script=script) or {"message_id": 1})
     live = sch._at(datetime(2026, 12, 17).date(), "12:00")
-    bot.make_series_video(111, "morse", sch.series_ideas("morse")[5], "2026-12-17", live)
+    bot.make_series_video(111, "morse", sch.series_ideas("morse")[3], "2026-12-17", live)
     req = seen["req"]
     assert seen["topic"].startswith("Morse code: A and N") and seen["seconds"] == 35
     assert req.style == "Minimal" and "Ava" in req.voice and not req.puzzle

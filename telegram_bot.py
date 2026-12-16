@@ -1336,13 +1336,15 @@ def series_wishes(ideas: list[str], k: int) -> str:
     taught E and T although it was the "What is Morse code?" intro)."""
     if k < 0:
         return ""
-    out = ["This Short is one of a daily series. Cover ONLY this Short's idea."]
+    out = ["This Short is one of a daily series. Cover ONLY this Short's idea, in the style K liked best (the "
+           "torch-and-SOS Short): a gripping you-are-there moment, the new letters taught with a tap-along, then a "
+           "\"can you read it?\" quiz with a countdown and the answer."]
     if k:
-        out.append("Viewers may already know: " + "; ".join(ideas[max(0, k - 4):k]) + ".")
+        out.append("Earlier Shorts already covered: " + "; ".join(ideas[:k]) + ". Don't repeat them: SOS, S and O "
+                   "were already taught, so don't build this Short around SOS again.")
     if k + 1 < len(ideas):
         out.append(f"Don't teach what comes next yet (the next Short is: {ideas[k + 1]}). "
-                   "Only use letters already taught (or the ones this Short teaches) in its Morse scenes"
-                   + (", or a well-known signal like SOS." if k < 8 else "."))
+                   "In the Morse scenes, only use letters already taught or taught in this Short.")
     return " ".join(out)
 
 
