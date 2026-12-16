@@ -1266,6 +1266,9 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
         try:
             sent = make_series_video(chat_id, name, idea, day, live)
             slot.update(state="ready", vid=video_id_of(sent) or "", msg=keep_message(sent), made=time.time())
+            if sch.series_next(done, name) is None:  # the list is planned about two weeks ahead (K, Dec 17)
+                send(chat_id, f"📡 That was the last {cfg['name']} Short on the plan. Ask me to plan the next two "
+                              "weeks and I'll add them.")
         except PictureError as e:
             print(e)
             if e.quota_used_up:

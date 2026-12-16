@@ -213,7 +213,7 @@ def test_series_request_settings(bot, monkeypatch):
     live = sch._at(datetime(2026, 12, 17).date(), "12:00")
     bot.make_series_video(111, "morse", sch.series_ideas("morse")[3], "2026-12-17", live)
     req = seen["req"]
-    assert seen["topic"].startswith("Morse code: A and N") and seen["seconds"] == 35
+    assert seen["topic"] == "Morse code: " + sch.series_ideas("morse")[3] and seen["seconds"] == 35
     assert req.style == "Minimal" and "Ava" in req.voice and not req.puzzle
     assert "Thu 17 Dec" in seen["intro"] and "Make changes" in seen["intro"]
     assert "Part" not in seen["script"].title and "ONLY" in req.instructions
