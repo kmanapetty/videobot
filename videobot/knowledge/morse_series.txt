@@ -8,8 +8,7 @@ Dit and dah: how Morse code really sounds, and why a dah is three times as long 
 Your first two letters: E is one dit and T is one dah, the most common letters in English
 A and N: two letters that are mirror twins (A is dit-dah, N is dah-dit)
 I and M: double the dits, double the dahs (I is dit-dit, M is dah-dah)
-S and O: three dits and three dahs
-SOS: the one Morse signal everyone should know, and why it is sent as one unbroken signal
+SOS speed challenge: how fast can you tap three dits, three dahs, three dits? (S and O were met in the torch Short)
 Can you read your first word? A quick challenge using only E, T, A, N, I, M, S and O
 D and U: another pair of mirror twins
 R and K: dit-dah-dit and dah-dit-dah
