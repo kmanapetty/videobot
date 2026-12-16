@@ -387,5 +387,7 @@ def strip(script):
     """Story videos never show puzzle cards, even if a model filled the fields in by mistake."""
     script.puzzle, script.items, script.missing = "", [], ""
     for s in script.scenes:
-        s.screen_text, s.countdown, s.show_items, s.is_answer = "", 0, "", False
+        s.screen_text, s.show_items, s.is_answer = "", "", False
+        if not getattr(s, "morse_quiz", False):  # a Morse quiz keeps its thinking time
+            s.countdown = 0
     return script

@@ -41,6 +41,11 @@ class SceneClip:
     def countdown(self) -> float:
         return float((self.extras or {}).get("countdown", 0))
 
+    @property
+    def beeps(self) -> float:
+        """Morse videos: seconds of Morse beeps played after the narration (see videobot/morse.py)."""
+        return float((self.extras or {}).get("beeps", 0))
+
 
 def loudness(audio_path: Path, rate: int = 50) -> np.ndarray:
     """How loud the voice is, 0..1, sampled `rate` times a second (drives the talking motion)."""
@@ -333,6 +338,22 @@ class PuzzleOverlay:
             if extras.get("items") else None
         self.countdown = float(extras.get("countdown", 0))
         self.countdown_at = countdown_at
+        # Morse videos: the code on a card; each dot and dash lights up while its beep plays.
+        self.morse = extras.get("morse", "")
+        self.quiz = bool(extras.get("quiz"))
+        self.beeps_at = countdown_at - float(extras.get("beeps", 0))
+        self._cards: dict = {}
+        if self.morse:
+            from . import morse
+            self.timeline = morse.timeline(self.morse, morse.unit_for(self.morse))
+
+    def _morse_card(self, since: float) -> Image.Image:
+        from . import morse
+        t = since - self.beeps_at
+        lit = next(((k, e) for k, e, a, b in self.timeline if a <= t < b), None)
+        if lit not in self._cards:
+            self._cards[lit] = morse.card(self.morse, self.w, self.quiz, lit)
+        return self._cards[lit]
 
     def _pop(self, img: Image.Image, since: float) -> Image.Image:
         s = 0.8 + 0.2 * _ease_out_back(since / 0.4)
@@ -350,6 +371,11 @@ class PuzzleOverlay:
             card = self._pop(self.card, since)
             out.alpha_composite(card, ((w - card.width) // 2, top + (self.card.height - card.height) // 2))
             top += self.card.height + int(h * 0.03)
+        if self.morse:
+            full = self._morse_card(since)
+            mc = self._pop(full, since)
+            out.alpha_composite(mc, ((w - mc.width) // 2, top + (full.height - mc.height) // 2))
+            top += full.height + int(h * 0.03)
         if self.grid is not None:
             grid = self._pop(self.grid, since - 0.1)
             gy = max(top, int(h * 0.32))  # the same place in every scene when it fits
@@ -375,7 +401,7 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
     all_words: list[Word] = []
     for i, sc in enumerate(scenes):
         sc.start = t
-        sc.duration = sc.spoken.duration + GAP + sc.countdown + (TAIL if i == len(scenes) - 1 else 0)
+        sc.duration = sc.spoken.duration + GAP + sc.beeps + sc.countdown + (TAIL if i == len(scenes) - 1 else 0)
         sc.motion = MOTIONS[i % len(MOTIONS)]
         all_words += [Word(wd.text, t + wd.start, t + wd.end) for wd in sc.spoken.words]
         t += sc.duration
@@ -385,7 +411,8 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
     from PIL import ImageEnhance
     # Puzzle scenes: the picture is a little darker so the question card and timer stand out.
     bases = [ImageEnhance.Brightness(b).enhance(0.72) if sc.extras else b for b, sc in zip(bases, scenes)]
-    overlays = [PuzzleOverlay(sc.extras, w, h, sc.spoken.duration + 0.1) if sc.extras else None for sc in scenes]
+    overlays = [PuzzleOverlay(sc.extras, w, h, sc.spoken.duration + 0.1 + sc.beeps) if sc.extras else None
+                for sc in scenes]
     layers = [Layers(b, sc.cutout, Layers.ENTRANCES[i % len(Layers.ENTRANCES)]) if sc.cutout is not None else None
               for i, (b, sc) in enumerate(zip(bases, scenes))]
     bases2 = [_cover(Image.open(sc.image2).convert("RGB"), bw, bh) if sc.image2 else None for sc in scenes]
@@ -461,7 +488,12 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
         if sc.countdown:
             from .puzzles import ticks
             tick = ticks(int(sc.countdown), out_path.with_name(f"{out_path.stem}.ticks{k}.wav"))
-            audio_clips.append(AudioFileClip(str(tick)).with_start(sc.start + sc.spoken.duration + 0.1))
+            audio_clips.append(AudioFileClip(str(tick)).with_start(sc.start + sc.spoken.duration + 0.1 + sc.beeps))
+    for k, sc in enumerate(scenes):  # Morse videos: the real code as beeps, right after the narration
+        if (sc.extras or {}).get("morse"):
+            from .morse import beeps
+            tone = beeps(sc.extras["morse"], out_path.with_name(f"{out_path.stem}.morse{k}.wav"))
+            audio_clips.append(AudioFileClip(str(tone)).with_start(sc.start + sc.spoken.duration + 0.1))
     if mood is not None and config.MUSIC:
         # Background music made by code for this video (free, no copyright claims), quiet under the voice.
         from .music import bed

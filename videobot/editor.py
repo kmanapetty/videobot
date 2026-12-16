@@ -76,6 +76,9 @@ def _clean(out: EditedVideo, current: dict, request: str) -> EditedVideo:
     from .fact_check import fact_check
     topic = current.get("topic") or out.script.title
     wishes = "\n".join(x for x in (current.get("creator_wishes", ""), request) if x)
+    from .knowledge import find
+    from .morse import tidy
     from .visual_refs import check_looks
+    out.script = tidy(out.script, any(p.name == "morse" for p in find(topic, wishes)))  # real Morse cards only
     out.script = check_looks(fact_check(out.script, topic, wishes, out.language), topic, wishes)  # every changed script is checked too
     return out

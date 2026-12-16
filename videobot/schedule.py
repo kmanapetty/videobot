@@ -138,3 +138,133 @@ def pretty(key: str) -> str:
 
 def pretty_time(t: str) -> str:
     return datetime.strptime(t, "%H:%M").strftime("%-I:%M %p")
+
+
+# ---- Series: a fixed list of videos, one a day, each ready for review the evening before (K, Dec 15) ----
+# The Morse code Shorts go live at 7 PM India time (K, Dec 17; it was 12 PM). Each is made from 5 PM the day before, so it reaches K on
+# Telegram by 8 PM. If K changes it ("Make changes"), the changed video is the one uploaded. The upload happens
+# on the day (from 10:30 AM), with YouTube set to make it public at 7 PM.
+SERIES = {
+    "morse": {
+        "name": "Morse code",
+        "file": "knowledge/morse_series.txt",
+        "time": "19:00",  # K, Dec 17: 7 PM, also when K taps "Publish to Scout" early
+        "make_from": "17:00",  # the day before
+        "review_by": "20:00",  # the day before
+        "post_from": "10:30",  # on the day
+        "channel": "scout",
+    },
+}
+SERIES_TRIES = 4
+
+
+def series_ideas(name: str) -> list[str]:
+    path = Path(__file__).parent / SERIES[name]["file"]
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    return [x.strip() for x in lines if x.strip() and not x.strip().startswith("#")]
+
+
+def series_topic(name: str, idea: str) -> str:
+    """The idea as a video topic that clearly names the series (so the right notes, channel and playlist apply)."""
+    label = SERIES[name]["name"]
+    return idea if label.lower() in idea.lower() else f"{label}: {idea}"
+
+
+def _at(day, hhmm: str, tz: str = TZ) -> datetime:
+    h, m = (int(x) for x in hhmm.split(":"))
+    return datetime(day.year, day.month, day.day, h, m, tzinfo=ZoneInfo(tz))
+
+
+def series_state(done: dict, name: str) -> dict:
+    return done.setdefault("series", {}).setdefault(name, {"slots": {}})
+
+
+def series_paused(sched: dict, name: str) -> bool:
+    return bool(sched.get("series", {}).get(name, {}).get("paused"))
+
+
+def series_next(done: dict, name: str) -> int | None:
+    """Index of the next idea to make (ideas that were made or are being made don't count twice)."""
+    slots = done.get("series", {}).get(name, {}).get("slots", {})
+    taken = {s.get("n") for s in slots.values() if s.get("state") in ("trying", "ready", "posted")}
+    total = len(series_ideas(name))
+    return next((i for i in range(total) if i not in taken), None)
+
+
+def series_due(sched: dict, done: dict, now: float | None = None) -> list[tuple[str, str, str, int | None]]:
+    """What the series need now: ("make", name, day, idea index) or ("post", name, day, None). A slot's day is
+    "2026-12-17" (it goes live that day at the series time)."""
+    out = []
+    now_ts = now if now is not None else time.time()
+    for name, cfg in SERIES.items():
+        if series_paused(sched, name):
+            continue
+        tz = cfg.get("tz", TZ)
+        now_dt = datetime.fromtimestamp(now_ts, ZoneInfo(tz))
+        state = done.get("series", {}).get(name, {})
+        since = datetime.fromtimestamp(state.get("since", now_ts), ZoneInfo(tz))
+        slots = state.get("slots", {})
+        for key, s in sorted(slots.items()):  # a ready video whose day has passed (the bot was off): post it now
+            if key < now_dt.date().isoformat() and s.get("state") == "ready" and s.get("post_tries", 0) < MAX_TRIES \
+                    and not s.get("hold"):
+                out.append(("post", name, key, None))
+        for day in (now_dt.date(), now_dt.date() + timedelta(days=1)):
+            key = day.isoformat()
+            s = slots.get(key, {})
+            live = _at(day, cfg["time"], tz)
+            if s.get("state") == "ready" and now_dt >= _at(day, cfg["post_from"], tz) \
+                    and s.get("post_tries", 0) < MAX_TRIES and not s.get("hold"):
+                out.append(("post", name, key, None))
+                continue
+            before = day - timedelta(days=1)
+            # Only days whose review time came after the series started (K reviews each one the evening before).
+            if _at(before, cfg["review_by"], tz) < since - timedelta(minutes=1):
+                continue
+            if not (_at(before, cfg["make_from"], tz) <= now_dt < live - timedelta(hours=1)):
+                continue
+            if s.get("state") in ("ready", "posted", "skipped"):
+                continue
+            if s.get("state") == "trying":
+                busy = now_ts - s.get("started", 0) < 45 * 60  # another run is still making it
+                if s.get("tries", 0) < SERIES_TRIES and not busy:
+                    out.append(("make", name, key, s.get("n")))
+                continue
+            n = series_next(done, name)
+            if n is not None:
+                out.append(("make", name, key, n))
+    return out
+
+
+def series_coming(sched: dict, done: dict, name: str, count: int = 5, now: float | None = None) -> list[tuple[str, str]]:
+    """The next days and the ideas they will show, for /schedule."""
+    cfg = SERIES[name]
+    tz = cfg.get("tz", TZ)
+    now_ts = now if now is not None else time.time()
+    now_dt = datetime.fromtimestamp(now_ts, ZoneInfo(tz))
+    ideas = series_ideas(name)
+    state = done.get("series", {}).get(name, {})
+    slots = state.get("slots", {})
+    since = datetime.fromtimestamp(state.get("since", now_ts), ZoneInfo(tz))
+    out = []
+    n = series_next(done, name)
+    day = now_dt.date()
+    while len(out) < count and day < now_dt.date() + timedelta(days=60):
+        key = day.isoformat()
+        s = slots.get(key)
+        if s and s.get("state") in ("trying", "ready", "posted") and _at(day, cfg["time"], tz) > now_dt:
+            out.append((key, ideas[s["n"]] if s.get("n") is not None and s["n"] < len(ideas) else ""))
+        elif not s and n is not None and _at(day - timedelta(days=1), cfg["review_by"], tz) >= since \
+                and now_dt < _at(day, cfg["time"], tz) - timedelta(hours=1):
+            out.append((key, ideas[n]))
+            taken = {x.get("n") for x in slots.values()} | {ideas.index(i) for _, i in out if i in ideas}
+            n = next((i for i in range(len(ideas)) if i not in taken), None)
+        day += timedelta(days=1)
+    return out
+
+
+def pretty_day(key: str) -> str:
+    """ "2026-12-17" -> "Thu 17 Dec" """
+    return datetime.strptime(key, "%Y-%m-%d").strftime("%a %-d %b")

@@ -25,7 +25,8 @@ import sys
 import time
 import traceback
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import requests
@@ -153,7 +154,7 @@ def set_part(channel: str, number: int) -> None:
 NUMBERED_CHANNELS = {"scout"}
 
 
-def add_part(script, channel: str, wishes: str = ""):
+def add_part(script, channel: str, wishes: str = "", topic: str = ""):
     """Starts the video with its part number on its channel ("Part 12!") and adds it to the title.
     A part number the creator gave ("this is part 5") wins over the bot's own count, and the number is never
     said twice (for example after "Welcome back to part 5")."""
@@ -161,7 +162,7 @@ def add_part(script, channel: str, wishes: str = ""):
     from videobot.titles import clean_title
 
     script.title = clean_title(PART_RE.sub("", script.title), brain=channel not in NUMBERED_CHANNELS)
-    if channel not in NUMBERED_CHANNELS or is_morse(script.title, wishes):  # Morse lessons aren't numbered
+    if channel not in NUMBERED_CHANNELS or is_morse(script.title, wishes, topic):  # Morse lessons aren't numbered
         return script
     m = re.search(r"\bpart\s*(\d+)\b", wishes or "", re.I)
     n = int(m.group(1)) if m else next_part(channel)
@@ -337,6 +338,9 @@ I make one each day, send it here first, and YouTube posts it at that time. /sch
 History", or "Learn Morse Code" for Morse code lessons (ask for one, like "Morse code lesson: A, E and T").
 /playlists sorts the videos already there.
 
+📡 Morse code Shorts: one a day at 7 PM in "Learn Morse Code", sent here by 8 PM the day before so you can
+change it first. /morse shows what's coming; "pause Morse" and "resume Morse" stop and restart them.
+
 📈 Google Trends: /trends shows today's trending searches turned into Brain video ideas, with a button to
 make one. Daily Brain videos use a trending idea when one fits well, and every Brain video's title and
 hashtags use the words people actually search for on YouTube.
@@ -465,7 +469,7 @@ def parse_request(text: str, plan=None) -> Request:
     if kind:
         req.puzzle = pick_puzzle(kind)
         if plan is None or not getattr(plan, "seconds", 0):
-            req.seconds = 40
+            req.seconds = 35  # plus the beeps and thinking time, so the Short stays around 45 seconds
     for t in tags:
         if t in STYLE_TAGS:
             req.style = STYLE_TAGS[t]
@@ -670,6 +674,10 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         return
     if text.startswith("/schedule"):
         send(chat_id, schedule_text())
+        send(chat_id, series_text())
+        return
+    if MORSE_RE.search(text):
+        handle_series(chat_id, text)
         return
     if PLAYLIST_RE.search(text):
         sort_playlists(chat_id)
@@ -739,7 +747,7 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         if left_out():  # official marks with no official file, or looks that couldn't be confirmed
             send(chat_id, "ℹ️ Not shown in the pictures, because I couldn't use the official version: "
                           + ", ".join(left_out()))
-        script = add_part(script, channel_for(req.topic, req.instructions, script.title), req.instructions)
+        script = add_part(script, channel_for(req.topic, req.instructions, script.title), req.instructions, req.topic)
         make_and_send(chat_id, req, script, post=req.post)
 
     run_job(chat_id, job, later={"kind": "video", "text": text})
@@ -1091,7 +1099,7 @@ def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str
     plan = plan_video(idea, history_text())
     req = parse_request(idea, plan)
     script = write_for(req)
-    script = add_part(script, channel_for(idea, req.topic), req.instructions)
+    script = add_part(script, channel_for(idea, req.topic), req.instructions, f"{idea} {req.topic}")
     trend = sch.load_done(STATE_DIR).get("slots", {}).get(key, {}).get("trend", "")
     intro = f"🗓 Your scheduled video for {sch.pretty(key)}."
     if trend:
@@ -1100,6 +1108,303 @@ def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str
     if not sent:
         raise RuntimeError("the video was too big to send")
     return post_to_youtube(chat_id, sent, channel_for(idea, req.topic), publish_at=at), video_id_of(sent)
+
+
+# ---- Series (Morse code Shorts): one a day, ready for review the evening before (K, Dec 15) ----
+
+MORSE_RE = re.compile(r"^\s*/morse\b|\b(pause|resume|restart|continue|stop)\s+(the\s+|my\s+|daily\s+)*morse\b", re.I)
+
+
+def series_text(name: str = "morse") -> str:
+    from videobot import schedule as sch
+
+    cfg = sch.SERIES[name]
+    sched, done = sch.load(STATE_DIR), sch.load_done(STATE_DIR)
+    ideas = sch.series_ideas(name)
+    slots = done.get("series", {}).get(name, {}).get("slots", {})
+    made = sum(1 for x in slots.values() if x.get("state") == "posted")
+    if sch.series_paused(sched, name):
+        return (f"⏸ The {cfg['name']} Shorts are paused ({made} of {len(ideas)} posted). "
+                f"Say \"resume Morse\" to carry on.")
+    lines = [f"📡 {cfg['name']} Shorts: one every day at {sch.pretty_time(cfg['time'])} (India time) in the "
+             f"\"Learn Morse Code\" playlist. {made} of {len(ideas)} posted so far.",
+             f"Each one comes here by {sch.pretty_time(cfg['review_by'])} the day before. To change it, tap "
+             "\"Make changes\" under it, and the changed video is the one that goes live."]
+    nxt = sch.series_coming(sched, done, name)
+    if nxt:
+        lines.append("Coming up:\n" + "\n".join(f"• {sch.pretty_day(k)}: {i}" for k, i in nxt))
+    elif sch.series_next(done, name) is None:
+        lines.append("All the Shorts on the list are done.")
+    lines.append("Say \"pause Morse\" to stop for a while, or \"/morse now\" to make the next one straight away.")
+    return "\n\n".join(lines)
+
+
+def handle_series(chat_id: int, text: str, name: str = "morse") -> None:
+    from videobot import schedule as sch
+
+    low = text.lower()
+    if re.search(r"\b(pause|stop|off)\b", low):
+        sched = sch.load(STATE_DIR)
+        sched.setdefault("series", {}).setdefault(name, {})["paused"] = True
+        sch.save(STATE_DIR, sched)
+        persist()
+        send(chat_id, "⏸ OK, the Morse code Shorts are paused. Say \"resume Morse\" to carry on.")
+        return
+    if re.search(r"\b(resume|restart|start|continue|on)\b", low):  # "resume Morse", "/morse on"
+        sched = sch.load(STATE_DIR)
+        sched.setdefault("series", {}).setdefault(name, {})["paused"] = False
+        sch.save(STATE_DIR, sched)
+        persist()
+        send(chat_id, series_text(name))
+        return
+    if re.search(r"/morse\s+(hold|wait)\b", low):  # K checks it first (K, Dec 16): no automatic upload
+        done = sch.load_done(STATE_DIR)
+        slots = sch.series_state(done, name)["slots"]
+        coming = sorted(k for k, v in slots.items() if v.get("state") in ("ready", "trying"))
+        if not coming:
+            send(chat_id, "There's no Morse code Short waiting to go live.")
+            return
+        slots[coming[0]]["hold"] = True
+        sch.save_done(STATE_DIR, done)
+        persist()
+        send(chat_id, f"⏸ OK, {sch.pretty_day(coming[0])}'s Morse code Short won't be uploaded by itself. When you're happy "
+                      "with it, tap \"Publish to Scout\" under it.")
+        return
+    if re.search(r"/morse\s+(redo|again|remake)\b", low):  # make the coming Short again from scratch
+        send(chat_id, "📡 Making the coming Morse code Short again from scratch. It'll be here in about 20 minutes.")
+        run_series(force=name, chat_id=chat_id, redo=True)
+        return
+    if re.search(r"/morse\s+(now|next|make)\b", low):
+        send(chat_id, "📡 Making the next Morse code Short now. It'll be here in about 20 minutes.")
+        run_series(force=name, chat_id=chat_id)
+        return
+    send(chat_id, series_text(name))
+
+
+def owner_chat() -> int | None:
+    """The owner's chat (in a private chat it's the same number as their Telegram user id)."""
+    try:
+        return int(OWNER_FILE.read_text().strip())
+    except Exception:
+        return int(sorted(ALLOWED)[0]) if ALLOWED and sorted(ALLOWED)[0].isdigit() else None
+
+
+def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) -> int:
+    """Makes a series video the evening before its day, and uploads the latest version (with any changes) on
+    the day, set to go live at the series time. `force` makes the next one straight away. Returns 1 if it did
+    something."""
+    from videobot import schedule as sch
+    from videobot.images import PictureError
+
+    sched, done = sch.load(STATE_DIR), sch.load_done(STATE_DIR)
+    chat_id = chat_id or sched.get("chat_id") or owner_chat()
+    if not chat_id:
+        return 0
+    for name, cfg in sch.SERIES.items():
+        state = sch.series_state(done, name)
+        for slot in state["slots"].values():  # K published it by hand (maybe before this code knew to note it)
+            if slot.get("state") == "ready" and slot.get("msg"):
+                link = already_posted(cfg["channel"], parse_caption(slot["msg"].get("caption", ""))[0])
+                if link:
+                    slot.update(state="posted", link=link)
+                    sch.save_done(STATE_DIR, done)
+                    persist()
+        if "since" not in state:  # the series starts now: the first video is for a day K can review before
+            state["since"] = time.time()
+            sch.save_done(STATE_DIR, done)
+            persist()
+    due = sch.series_due(sched, done)
+    if force:
+        mk = next((d for d in due if d[0] == "make" and d[1] == force), None)
+        slots = sch.series_state(done, force)["slots"]
+        ready = sorted(k for k, v in slots.items() if v.get("state") == "ready")
+        if redo and ready:  # the coming Short, made again; the new one replaces it
+            old = slots[ready[0]]
+            live = sch._at(datetime.strptime(ready[0], "%Y-%m-%d").date(), sch.SERIES[force]["time"])
+            if datetime.now(ZoneInfo(sch.TZ)) < live - timedelta(hours=1):
+                mk = ("make", force, ready[0], old["n"])
+                old.update(state="trying", tries=0)  # a hold stays on the remade one
+            else:  # its day has passed (K skipped it): it moves to the next free day, hold and all
+                old["state"] = "skipped"
+                day = next_series_day(force, done)
+                if day:
+                    slots[day] = {"n": old["n"], "state": "trying", "tries": 0, "hold": bool(old.get("hold"))}
+                    mk = ("make", force, day, old["n"])
+        if not mk:
+            day, n = next_series_day(force, done), sch.series_next(done, force)
+            if n is None or not day:
+                send(chat_id, "📡 There's no Morse code Short left to make. All the ones on the list are done.")
+                return 0
+            mk = ("make", force, day, n)
+        due = [mk] + [d for d in due if d[0] == "post"]
+    did = 0
+    for what, name, day, n in due:
+        cfg = sch.SERIES[name]
+        slot = sch.series_state(done, name)["slots"].setdefault(day, {"n": n, "state": "trying", "tries": 0})
+        live = sch._at(datetime.strptime(day, "%Y-%m-%d").date(), cfg["time"])
+        if what == "post":
+            slot["post_tries"] = slot.get("post_tries", 0) + 1
+            link = post_to_youtube(chat_id, slot["msg"], cfg["channel"], publish_at=live)
+            if link:
+                slot.update(state="posted", link=link)
+            elif slot["post_tries"] >= sch.MAX_TRIES:
+                send(chat_id, f"⚠️ I couldn't upload today's {cfg['name']} Short. Scroll up to it and tap "
+                              f"\"Publish to {CHANNELS.get(cfg['channel'], cfg['channel'])}\" to post it now.")
+            sch.save_done(STATE_DIR, done)
+            persist()
+            did = 1
+            continue
+        if did:
+            continue  # one video per run, so a run never takes too long
+        idea = sch.series_ideas(name)[slot["n"]]
+        print(f"Series {name}: making the video for {day}: {idea}")
+        backup_pictures()
+        slot["tries"] = slot.get("tries", 0) + 1
+        slot.update(state="trying", n=n, started=time.time())
+        sch.save_done(STATE_DIR, done)
+        persist()
+        try:
+            sent = make_series_video(chat_id, name, idea, day, live)
+            slot.update(state="ready", vid=video_id_of(sent) or "", msg=keep_message(sent), made=time.time())
+        except PictureError as e:
+            print(e)
+            if e.quota_used_up:
+                mark_pictures_out()
+            if slot["tries"] >= sch.SERIES_TRIES:
+                slot["state"] = "skipped"
+                send(chat_id, f"⚠️ I couldn't make the pictures for {sch.pretty_day(day)}'s {cfg['name']} Short, so "
+                              "there's none that day. The same Short will be made for the next day.")
+        except Exception as e:
+            traceback.print_exc()
+            if slot["tries"] >= sch.SERIES_TRIES:
+                slot["state"] = "skipped"
+                send(chat_id, f"⚠️ I couldn't make {sch.pretty_day(day)}'s {cfg['name']} Short: {str(e)[:300]}\n"
+                              "The same Short will be made for the next day.")
+        sch.save_done(STATE_DIR, done)
+        persist()
+        did = 1
+    return did
+
+
+def next_series_day(name: str, done: dict) -> str | None:
+    """The first day that has no video yet and whose upload time hasn't passed (for "/morse now")."""
+    from videobot import schedule as sch
+    cfg = sch.SERIES[name]
+    slots = done.get("series", {}).get(name, {}).get("slots", {})
+    now = datetime.now(ZoneInfo(sch.TZ))
+    for k in range(0, 30):
+        day = now.date() + timedelta(days=k)
+        if day.isoformat() in slots and slots[day.isoformat()].get("state") != "skipped":
+            continue
+        if now < sch._at(day, cfg["time"]) - timedelta(hours=1):  # asked for now (K, Dec 16): the very next day
+            return day.isoformat()
+    return None
+
+
+def keep_message(sent: dict) -> dict:
+    """The parts of a sent video message needed to upload it later (Telegram keeps the file)."""
+    return {"message_id": sent.get("message_id"), "caption": sent.get("caption", ""),
+            "video": {"file_id": (sent.get("video") or sent.get("document") or {}).get("file_id")},
+            "reply_markup": sent.get("reply_markup") or {}}
+
+
+def make_series_video(chat_id: int, name: str, idea: str, day: str, live: datetime) -> dict:
+    from videobot import schedule as sch
+
+    cfg = sch.SERIES[name]
+    ideas = sch.series_ideas(name)
+    k = ideas.index(idea) if idea in ideas else -1
+    idea = sch.series_topic(name, idea)
+    req = parse_request(idea)  # no planner needed: the topic's own notes pick the voice (Ava) and style
+    req.seconds = 35  # plus the beeps and thinking time, so the Short stays around 45 seconds
+    req.instructions = series_wishes(ideas, k)
+    script = write_for(req)
+    script = add_part(script, cfg["channel"], req.instructions, req.topic)
+    if "morse" not in f"{script.title} {script.description}".lower():  # so it's filed in the Morse playlist
+        script.description += " Learn Morse code with us, one Short a day."
+    intro = (f"📡 Your {cfg['name']} Short for {sch.pretty_day(day)}. It goes live by itself at "
+             f"{sch.pretty_time(cfg['time'])} that day. Want anything changed? Tap \"Make changes\" under it, "
+             "and the changed video is the one that goes live.")
+    sent = make_and_send(chat_id, req, script, intro=intro)
+    if not sent:
+        raise RuntimeError("the video was too big to send")
+    return sent
+
+
+def series_wishes(ideas: list[str], k: int) -> str:
+    """Where this Short sits in the series, so it covers only its own idea (the first test Short, Dec 16,
+    taught E and T although it was the "What is Morse code?" intro)."""
+    if k < 0:
+        return ""
+    out = ["This Short is one of a daily series. Cover ONLY this Short's idea, in the style K liked best (the "
+           "torch-and-SOS Short): a gripping you-are-there moment, the new letters taught with a tap-along, then a "
+           "\"can you read it?\" quiz with a countdown and the answer."]
+    if k:
+        out.append("Earlier Shorts already covered: " + "; ".join(ideas[:k]) + ". Don't repeat them: SOS, S and O "
+                   "were already taught, so don't build this Short around SOS again.")
+    if k + 1 < len(ideas):
+        out.append(f"Don't teach what comes next yet (the next Short is: {ideas[k + 1]}). "
+                   "In the Morse scenes, only use letters already taught or taught in this Short.")
+    return " ".join(out)
+
+
+# When a published video goes live, whatever time K taps Publish (K, Dec 17). Morse Shorts: see SERIES.
+GO_LIVE = {"brain": "19:30"}
+
+
+def next_at(hhmm: str) -> datetime:
+    """The next time it's hhmm in India (today, or tomorrow if that's less than 15 minutes away or past)."""
+    from videobot import schedule as sch
+    now = datetime.now(ZoneInfo(sch.TZ))
+    at = sch._at(now.date(), hhmm)
+    return at if now < at - timedelta(minutes=15) else at + timedelta(days=1)
+
+
+def series_time_for(message: dict, name: str = "morse") -> tuple[datetime, str | None]:
+    """When a series video goes live: its own day's series time, or the next series time if it has no day."""
+    from videobot import schedule as sch
+    cfg = sch.SERIES[name]
+    vid = video_id_of(message)
+    slots = sch.load_done(STATE_DIR).get("series", {}).get(name, {}).get("slots", {})
+    day = next((k for k, v in slots.items() if vid and v.get("vid") == vid and v.get("state") == "ready"), None)
+    if day:
+        return sch._at(datetime.strptime(day, "%Y-%m-%d").date(), cfg["time"]), day
+    return next_at(cfg["time"]), None
+
+
+def series_posted(message: dict, link: str) -> None:
+    """A series video K published by hand counts as posted, so it's never uploaded again."""
+    from videobot import schedule as sch
+    vid = video_id_of(message)
+    if not vid:
+        return
+    done = sch.load_done(STATE_DIR)
+    for state in done.get("series", {}).values():
+        for slot in state.get("slots", {}).values():
+            if slot.get("vid") == vid and slot.get("state") == "ready":
+                slot.update(state="posted", link=link)
+                sch.save_done(STATE_DIR, done)
+                persist()
+                return
+
+
+def series_swap(chat_id: int, old_vid: str, sent: dict | None) -> None:
+    """After K changes a series video that isn't uploaded yet, the changed one is the one that goes live."""
+    from videobot import schedule as sch
+
+    if not sent or not old_vid:
+        return
+    done = sch.load_done(STATE_DIR)
+    for name, state in done.get("series", {}).items():
+        for day, slot in state.get("slots", {}).items():
+            if slot.get("vid") == old_vid and slot.get("state") == "ready":
+                slot.update(vid=video_id_of(sent) or "", msg=keep_message(sent), changed=time.time())
+                sch.save_done(STATE_DIR, done)
+                persist()
+                cfg = sch.SERIES.get(name, {})
+                send(chat_id, f"✅ This changed version is the one that goes live on {sch.pretty_day(day)} at "
+                              f"{sch.pretty_time(cfg.get('time', '19:00'))}.")
+                return
 
 
 def remember_request(req: dict, done: bool, failed: bool = False) -> None:
@@ -1270,7 +1575,6 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     from videobot.images import default_provider
     from videobot.pipeline import make_video, reuse_key
 
-    from videobot.puzzles import is_puzzle, scene_extras
     from videobot.voices import delivery
 
     # Checked notes (uniforms, people, era) for this topic, so Claude draws them right.
@@ -1288,7 +1592,7 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     video = make_video(rows, script.title, req.style, req.voice, default_provider(req.style),
                        "720p (faster)", speed=rate, pitch=pitch, log=print, strict=True, reuse=reuse,
                        used=used, mood=getattr(script, "mood", "") or "energetic",
-                       extras=scene_extras(script) if is_puzzle(script) else None)
+                       extras=extras_for(script))
     if video.stat().st_size > MAX_UPLOAD_BYTES:
         send(chat_id, "⚠️ The video came out bigger than Telegram allows (50 MB). "
                       "Try a shorter length, like #30s.")
@@ -1315,6 +1619,17 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
     if post:
         post_to_youtube(chat_id, sent, channel_for(req.topic, req.instructions, script.title))
     return sent
+
+
+def extras_for(script) -> list[dict] | None:
+    """What scenes show on top of their pictures: puzzle cards, or Morse code cards and beeps."""
+    from videobot import morse
+    from videobot.puzzles import is_puzzle, scene_extras
+    if is_puzzle(script):
+        return scene_extras(script)
+    if morse.is_lesson(script):
+        return morse.scene_extras(script)
+    return None
 
 
 FRESH_RE = re.compile(r"\b(new|fresh|another|different|brand[- ]new)\s+(video|one|version|short)\b|"
@@ -1362,8 +1677,8 @@ def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> 
                           style=data.get("style", "Minimal"), seconds=data.get("seconds", 45),
                           instructions=data.get("instructions", ""))
             fresh = write_for(req)
-            fresh = add_part(fresh, channel_for(req.topic, req.instructions, fresh.title), req.instructions)
-            make_and_send(chat_id, req, fresh, intro="✏️ A brand-new video on the same topic.")
+            fresh = add_part(fresh, channel_for(req.topic, req.instructions, fresh.title), req.instructions, req.topic)
+            series_swap(chat_id, vid, make_and_send(chat_id, req, fresh, intro="✏️ A brand-new video on the same topic."))
             return
         edited = edit_video(current, request)
         print(f"Changes made by {LAST_EDITOR[0]}: {edited.summary}")
@@ -1381,7 +1696,7 @@ def handle_edit(chat_id: int, vid: str, request: str, announce: bool = True) -> 
                 for s in edited.script.scenes]
         kept = sum(k in reuse for k in keys)
         intro = f"✏️ {edited.summary}\nKept {kept} of {len(keys)} pictures."
-        make_and_send(chat_id, req, edited.script, reuse=reuse, intro=intro)
+        series_swap(chat_id, vid, make_and_send(chat_id, req, edited.script, reuse=reuse, intro=intro))
 
     run_job(chat_id, job, later={"kind": "edit", "vid": vid, "text": request})
 
@@ -1462,6 +1777,13 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
         if not video or not video.exists():
             video = download_video(message)
         title, description, hashtags = parse_caption(message.get("caption", ""))
+        if publish_at is None and playlist_for(channel, title, description) == "morse":
+            # Morse Shorts always go live at the series time (K, Dec 17: 7 PM), even when published early.
+            publish_at, _ = series_time_for(message)
+            if publish_at.timestamp() < time.time() + 15 * 60:
+                publish_at = None
+        elif publish_at is None and channel in GO_LIVE:  # Brain videos: 7:30 PM, whenever K taps Publish
+            publish_at = next_at(GO_LIVE[channel])
         earlier = already_posted(channel, title, refresh)
         if earlier:
             send(chat_id, f"✅ This video is already on your {name} channel, so I didn't upload it again "
@@ -1483,10 +1805,12 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
             link = youtube.upload(video, meta, refresh)
         posted_part(channel, title)
         remember_posted(channel, title, link)
+        series_posted(message, link)
         filed = add_to_its_playlist(channel, refresh, title, description, link)
         if publish_at:
             send(chat_id, f"✅ Uploaded to your {name} channel. It goes live by itself at "
-                          f"{publish_at.strftime('%-I:%M %p')} India time: {link}" + filed)
+                          f"{publish_at.astimezone(ZoneInfo('Asia/Kolkata')).strftime('%-I:%M %p on %a %-d %b')} "
+                          f"India time: {link}" + filed)
         else:
             send(chat_id, f"✅ Posted to your {name} channel: {link}" + filed)
         try:
@@ -1615,6 +1939,7 @@ def main() -> None:
         while True:
             run_once(time.time(), wait=50)
     run_schedule()  # daily videos from the idea list, when one is due
+    run_series()  # the Morse code Shorts: made the evening before, uploaded on the day
     run_queue()  # videos saved for after the free pictures reset (only ones you said yes to)
     started = time.time()
     total = 0

@@ -19,9 +19,12 @@ def main() -> None:
         print(0)
         return
     due = sch.due_slot(sched, done)
-    print(1 if due else 0)
+    series = sch.series_due(sched, done)  # series videos (Morse code): made the evening before, posted on the day
+    print(1 if due or series else 0)
     if due:
         print(f"Daily video due: {due[0]} {due[1]}", file=sys.stderr)
+    for what, name, day, _ in series:
+        print(f"Series {name}: {what} the video for {day}", file=sys.stderr)
 
 
 main()

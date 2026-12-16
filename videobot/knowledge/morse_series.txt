@@ -1,0 +1,20 @@
+# The "Learn Morse Code" daily series: one Short a day at 7 PM India time, in this order (K, Dec 17: the
+# whole code in about two weeks, every Short in the style of the torch-and-SOS Short: a gripping moment,
+# 2 new letters, tap-along and a "can you read it?" quiz). The first two are already published.
+# Lines starting with # are notes. Add new lines at the end.
+What is Morse code? A secret language made only of short and long beeps, and anyone can learn it
+Why Scouts and Guides learn Morse code: sending messages with a torch, a whistle or flags when you can't talk
+E and T, the two shortest letters, and the first long-distance message Samuel Morse sent in 1844
+A and N: two letters that are mirror twins (A is dit-dah, N is dah-dit)
+I and M: double the dits, double the dahs (I is dit-dit, M is dah-dah)
+D and U: another pair of mirror twins
+R and K: dit-dah-dit, and dah-dit-dah, which also means "over to you"
+G and W: the next mirror twins
+H and V: four dits, and the famous da-da-da-dum start of Beethoven's Fifth
+B and F: dah-dit-dit-dit and dit-dit-dah-dit
+C and Y: two letters with a rhythm you can tap on a table
+L and P: dit-dah-dit-dit and dit-dah-dah-dit
+J and Q: the long ones
+X and Z: the last two letters, so now you know the whole alphabet
+Numbers 0 to 9 in Morse code: one simple pattern makes all ten easy
+The final challenge: decode BE PREPARED, the Scout and Guide motto, flashed by torch at camp

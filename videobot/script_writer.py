@@ -16,9 +16,12 @@ class Scene(BaseModel):
     visual: str = Field(description="English description of the picture for this scene, for an AI image generator: the main character (with their look) doing a specific action, the setting, and the camera shot.")
     # Puzzle videos only (riddles, trick questions, memory tests). Story videos leave these empty.
     screen_text: str = Field(default="", description="Puzzle videos only: big text shown on screen in this scene (the question, a dare or the answer). Empty for story videos.")
-    countdown: int = Field(default=0, description="Puzzle videos only: seconds of silent thinking time with a ticking timer after the narration (usually 5). 0 for story videos.")
+    countdown: int = Field(default=0, description="Puzzle videos and Morse quiz scenes only: seconds of silent thinking time with a ticking timer after the narration (usually 5). 0 for story videos.")
     show_items: Literal["", "all", "missing", "answer"] = Field(default="", description="Memory tests only: show the objects grid (all), the grid with one missing (missing), or the grid with the missing one revealed (answer). Empty otherwise.")
     is_answer: bool = Field(default=False, description="Puzzle videos only: true for the scene that reveals the answer.")
+    # Morse code videos only: the bot draws and plays the real code for these letters (see videobot/morse.py).
+    morse: str = Field(default="", description="Morse code videos only: the letters, word or short message (at most 14 characters) shown on screen as Morse code and played as beeps after the narration. Empty otherwise.")
+    morse_quiz: bool = Field(default=False, description="Morse code videos only: true hides the letters so viewers decode the beeps during a countdown; the next scene reveals the answer.")
 
 
 class Script(BaseModel):
@@ -354,7 +357,10 @@ def write_script(topic: str, seconds: int = 45, n_scenes: int = 7, language: str
     from .fact_check import fact_check
     from .puzzles import strip
     from .visual_refs import check_looks
-    checked = check_looks(fact_check(strip(script), topic, instructions, language), topic, instructions)
+    from .knowledge import find
+    from .morse import tidy
+    script = tidy(strip(script), any(p.name == "morse" for p in find(topic, instructions)))
+    checked = check_looks(fact_check(script, topic, instructions, language), topic, instructions)
     return _ensure_subscribe(checked, topic, language)
 
 
