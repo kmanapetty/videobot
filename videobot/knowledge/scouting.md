@@ -28,6 +28,12 @@ FACTS (checked; use these, and don't invent other numbers or quotes):
   Bharat Scouts and Guides formed 7 November 1950, the Girl Guides joined on 15 August 1951.
 - Motto for Scouts and Guides: "Be Prepared". Sign: three fingers of the right hand raised, thumb over the
   little finger (the three-part Promise). Scouts shake hands with the left hand.
+- What the sign means (K's own correction, Dec 17): the three raised fingers stand for the three parts of the
+  Promise (duty to God and country, helping other people, keeping the Scout or Guide Law; wording differs by
+  country and over time). The thumb held over the little finger is usually explained as the strong protecting
+  the weak. A video about the sign explains these parts and shows the sign correctly in several scenes; don't
+  drift into other history. Don't mix it up with the Cub Scout sign (two fingers, like a wolf's ears) or add
+  animal comparisons.
 
 HISTORICAL ACCURACY AND NAMES:
 - Never invent individual names for anonymous historical participants. The girls at the 1909 Crystal Palace

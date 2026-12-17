@@ -128,9 +128,7 @@ def test_workflow_check_sees_series(tmp_path):
         f.writestr(sch.DONE, json.dumps({"series": {"morse": {"since": time.time() - 3 * 86400, "slots": {}}}}))
     out = subprocess.run([sys.executable, str(ROOT / "scripts" / "schedule_due.py"), str(z)],
                          capture_output=True, text=True, check=True)
-    now = datetime.now(IST)
-    expect = "1" if now.hour >= 17 or now.hour < 11 else "0"
-    assert out.stdout.strip() == expect
+    assert out.stdout.strip() == "1"  # a 7 PM Short can be made from 5 PM the day before until 6 PM on its day
 
 
 @pytest.fixture
@@ -213,7 +211,7 @@ def test_series_request_settings(bot, monkeypatch):
     live = sch._at(datetime(2026, 12, 17).date(), "12:00")
     bot.make_series_video(111, "morse", sch.series_ideas("morse")[3], "2026-12-17", live)
     req = seen["req"]
-    assert seen["topic"].startswith("Morse code: A and N") and seen["seconds"] == 35
+    assert seen["topic"] == "Morse code: " + sch.series_ideas("morse")[3] and seen["seconds"] == 35
     assert req.style == "Minimal" and "Ava" in req.voice and not req.puzzle
     assert "Thu 17 Dec" in seen["intro"] and "Make changes" in seen["intro"]
     assert "Part" not in seen["script"].title and "ONLY" in req.instructions
@@ -351,3 +349,43 @@ def test_short_published_by_hand_counts_and_next_one_follows(bot, monkeypatch):
     assert made == [(sch.series_ideas("morse")[1], "2026-12-17")]
     slots = sch.load_done(bot.STATE_DIR)["series"]["morse"]["slots"]
     assert slots["2026-12-16"]["state"] == "posted" and slots["2026-12-17"]["state"] == "ready"
+
+
+def _publish_setup(bot, monkeypatch, seen):
+    from videobot import youtube
+    monkeypatch.setattr(youtube, "configured", lambda: True)
+    monkeypatch.setattr(youtube, "load_refresh_token", lambda *a: "r")
+    monkeypatch.setattr(bot, "download_video", lambda m: Path("v.mp4"))
+    monkeypatch.setattr(bot, "already_posted", lambda *a: None)
+    monkeypatch.setattr(bot, "add_to_its_playlist", lambda *a: "")
+    monkeypatch.setattr(bot, "tg", lambda *a, **k: None)
+    monkeypatch.setattr(youtube, "upload", lambda video, meta, refresh: seen.append(meta["status"]["publishAt"]) or "l")
+
+
+def test_second_video_moves_to_next_free_day(bot, monkeypatch):
+    seen = []
+    _publish_setup(bot, monkeypatch, seen)
+    for k in range(3):
+        bot.post_to_youtube(111, {"message_id": k, "caption": f"Brain fact {k}\n\nText.\n\n#brain"}, "brain")
+    days = [datetime.strptime(x, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=ZoneInfo("UTC")).astimezone(IST) for x in seen]
+    assert [d.strftime("%H:%M") for d in days] == ["19:30"] * 3
+    assert (days[1] - days[0]).days == 1 and (days[2] - days[1]).days == 1
+
+
+def test_extra_morse_video_skips_plan_days_and_plan_moves_on(bot, monkeypatch):
+    seen = []
+    _publish_setup(bot, monkeypatch, seen)
+    now = datetime.now(IST)
+    today = now.date()
+    from datetime import timedelta
+    ready = (today + timedelta(days=1)).isoformat()
+    sch.save_done(bot.STATE_DIR, {"series": {"morse": {"since": time.time() - 86400 * 3, "slots": {
+        ready: {"n": 2, "state": "ready", "vid": "p"}}}}})
+    bot.post_to_youtube(111, {"message_id": 9, "caption": "Extra Morse code fun\n\nMorse code.\n\n#morse"}, "scout")
+    at = datetime.strptime(seen[0], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=ZoneInfo("UTC")).astimezone(IST)
+    assert at.date().isoformat() != ready and at.strftime("%H:%M") == "19:00"
+    done = sch.load_done(bot.STATE_DIR)
+    assert at.date().isoformat() in done["taken"]["morse"]
+    # The plan doesn't make a Short for the day the extra video took.
+    eve = datetime.combine(at.date() - timedelta(days=1), datetime.min.time()).replace(hour=17, minute=5, tzinfo=IST)
+    assert not [d for d in sch.series_due({}, done, eve.timestamp()) if d[0] == "make" and d[2] == at.date().isoformat()]

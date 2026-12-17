@@ -1,20 +1,21 @@
-# The "Learn Morse Code" daily series: one Short a day at 7 PM India time, in this order (K, Dec 17: the
-# whole code in about two weeks, every Short in the style of the torch-and-SOS Short: a gripping moment,
-# 2 new letters, tap-along and a "can you read it?" quiz). The first two are already published.
-# Lines starting with # are notes. Add new lines at the end.
+# The "Learn Morse Code" daily series: one Short a day at 7 PM India time, in this order.
+# K, Dec 17: a slow, long-running series (it can go on for a year or more). One new letter at a time, with
+# practice and story days in between, so viewers aren't overwhelmed. Plan only about two weeks ahead, then
+# add the next two weeks at the end. Every Short follows the style of the torch-and-SOS Short (a gripping
+# moment, tap-along, a "can you read it?" quiz). Lines starting with # are notes.
 What is Morse code? A secret language made only of short and long beeps, and anyone can learn it
 Why Scouts and Guides learn Morse code: sending messages with a torch, a whistle or flags when you can't talk
-E and T, the two shortest letters, and the first long-distance message Samuel Morse sent in 1844
-A and N: two letters that are mirror twins (A is dit-dah, N is dah-dit)
-I and M: double the dits, double the dahs (I is dit-dit, M is dah-dah)
-D and U: another pair of mirror twins
-R and K: dit-dah-dit, and dah-dit-dah, which also means "over to you"
-G and W: the next mirror twins
-H and V: four dits, and the famous da-da-da-dum start of Beethoven's Fifth
-B and F: dah-dit-dit-dit and dit-dit-dah-dit
-C and Y: two letters with a rhythm you can tap on a table
-L and P: dit-dah-dit-dit and dit-dah-dah-dit
-J and Q: the long ones
-X and Z: the last two letters, so now you know the whole alphabet
-Numbers 0 to 9 in Morse code: one simple pattern makes all ten easy
-The final challenge: decode BE PREPARED, the Scout and Guide motto, flashed by torch at camp
+E: the shortest letter of all, just one dit, and the story of the first long-distance Morse message in 1844
+T: one long dah, and a quick quiz mixing E and T
+Ears-only practice: can you tell E and T apart when they flash by at camp?
+A: dit-dah, like a tiny heartbeat
+N: dah-dit, A's mirror twin
+Practice day: read little words made of E, T, A and N (like ANT, TEN, NET and EAT)
+I: dit-dit, two quick blinks
+M: dah-dah, two long blinks
+Camp challenge: decode a secret word using only E, T, A, N, I and M
+How Scouts and Guides once signalled with flags and lamps across hills and lakes, plus a review of every letter so far
+Timing: why the gaps between dits, dahs and letters matter, with letters you already know
+D: dah-dit-dit
+U: dit-dit-dah, D's mirror twin
+Year-end challenge: decode a short camp message using every letter you know so far
