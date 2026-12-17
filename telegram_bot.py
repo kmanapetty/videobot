@@ -1299,6 +1299,8 @@ def next_series_day(name: str, done: dict) -> str | None:
         day = now.date() + timedelta(days=k)
         if day.isoformat() in slots and slots[day.isoformat()].get("state") != "skipped":
             continue
+        if day.isoformat() in done.get("taken", {}).get(name, []):
+            continue
         if now < sch._at(day, cfg["time"]) - timedelta(hours=1):  # asked for now (K, Dec 16): the very next day
             return day.isoformat()
     return None
@@ -1363,6 +1365,38 @@ def next_at(hhmm: str) -> datetime:
     return at if now < at - timedelta(minutes=15) else at + timedelta(days=1)
 
 
+def taken_days(lineup: str) -> set[str]:
+    """Days (India time) that already have a video going live in this line-up ("brain" or "morse"): uploads
+    scheduled earlier, plus the days the Morse plan has already made or posted a Short for."""
+    from videobot import schedule as sch
+    done = sch.load_done(STATE_DIR)
+    days = set(done.get("taken", {}).get(lineup, []))
+    if lineup in sch.SERIES:
+        slots = done.get("series", {}).get(lineup, {}).get("slots", {})
+        days |= {k for k, v in slots.items() if v.get("state") in ("trying", "ready", "posted")}
+    return days
+
+
+def next_free(lineup: str, at: datetime) -> datetime:
+    """`at`, or the same time on the next day with nothing going live in this line-up (K, Dec 17: one video a
+    day; another one moves to the next free day, and the Morse plan moves along after it)."""
+    taken = taken_days(lineup)
+    while at.date().isoformat() in taken:
+        at += timedelta(days=1)
+    return at
+
+
+def take_day(lineup: str, at: datetime) -> None:
+    from videobot import schedule as sch
+    done = sch.load_done(STATE_DIR)
+    today = datetime.now(ZoneInfo(sch.TZ)).date().isoformat()
+    day = at.astimezone(ZoneInfo(sch.TZ)).date().isoformat()
+    taken = done.setdefault("taken", {})
+    taken[lineup] = sorted({d for d in taken.get(lineup, []) if d >= today} | {day})
+    sch.save_done(STATE_DIR, done)
+    persist()
+
+
 def series_time_for(message: dict, name: str = "morse") -> tuple[datetime, str | None]:
     """When a series video goes live: its own day's series time, or the next series time if it has no day."""
     from videobot import schedule as sch
@@ -1372,7 +1406,7 @@ def series_time_for(message: dict, name: str = "morse") -> tuple[datetime, str |
     day = next((k for k, v in slots.items() if vid and v.get("vid") == vid and v.get("state") == "ready"), None)
     if day:
         return sch._at(datetime.strptime(day, "%Y-%m-%d").date(), cfg["time"]), day
-    return next_at(cfg["time"]), None
+    return next_free(name, next_at(cfg["time"])), None
 
 
 def series_posted(message: dict, link: str) -> None:
@@ -1780,13 +1814,14 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
         if not video or not video.exists():
             video = download_video(message)
         title, description, hashtags = parse_caption(message.get("caption", ""))
-        if publish_at is None and playlist_for(channel, title, description) == "morse":
+        lineup = "morse" if playlist_for(channel, title, description) == "morse" else channel
+        if publish_at is None and lineup == "morse":
             # Morse Shorts always go live at the series time (K, Dec 17: 7 PM), even when published early.
             publish_at, _ = series_time_for(message)
             if publish_at.timestamp() < time.time() + 15 * 60:
                 publish_at = None
         elif publish_at is None and channel in GO_LIVE:  # Brain videos: 7:30 PM, whenever K taps Publish
-            publish_at = next_at(GO_LIVE[channel])
+            publish_at = next_free(lineup, next_at(GO_LIVE[channel]))
         earlier = already_posted(channel, title, refresh)
         if earlier:
             send(chat_id, f"✅ This video is already on your {name} channel, so I didn't upload it again "
@@ -1809,6 +1844,8 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
         posted_part(channel, title)
         remember_posted(channel, title, link)
         series_posted(message, link)
+        if publish_at:
+            take_day(lineup, publish_at)
         filed = add_to_its_playlist(channel, refresh, title, description, link)
         if publish_at:
             send(chat_id, f"✅ Uploaded to your {name} channel. It goes live by itself at "
