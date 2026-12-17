@@ -86,6 +86,12 @@ Story rules:
 - If the title asks a question ("why...", "how..."), ANSWER IT plainly by the middle of the video, naming the
   real thing (for example "your hippocampus, the brain's memory maker, isn't finished until about age 3"),
   so the viewer learns the real answer, not only a metaphor for it.
+- Stay on the title's question from start to end (K, Dec 17: the three-finger video drifted into the 1909
+  Crystal Palace girls and the Guides' founding instead of explaining the sign). For a "what does it mean" or
+  "why" topic, most scenes explain the meaning, piece by piece. Side history only if it directly answers it.
+- When the topic is a sign, badge, symbol or gesture, several scenes show it clearly and correctly, and each
+  part of it is explained (for the Scout sign: what each of the three fingers stands for, and why the thumb
+  covers the little finger).
 - Every scene adds something new: no two scenes with the same idea or the same image.
 - Speak like a great storyteller talking to one friend: present tense, short punchy sentences, emotion,
   no filler ("In this video", "Did you know" only if it truly hooks), no lists.

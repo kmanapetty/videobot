@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -41,6 +42,9 @@ Return the updated video. Rules:
 - If they want it shorter or longer, remove or add scenes (about 4 to 5 seconds per scene) and set "seconds".
 - If they want another voice, language or style, change only that setting. A new language means translating
   the narration, title and description, but keeping every "visual" the same. A new style keeps the visuals too.
+- When a scene's narration changes what it is about, write a new "visual" that matches the new narration. A
+  picture must never show something the narration has moved away from (the Dec 17 edit kept a Crystal Palace
+  rally picture under narration about the Scout sign). Don't number the visuals.
 - Keep the story good: a hook in scene 1, a clear arc, and a payoff at the end.
 - "visual" is always English. Narration, title and description are in the video's language.
 """
@@ -73,6 +77,8 @@ def _clean(out: EditedVideo, current: dict, request: str) -> EditedVideo:
     if not out.script.scenes:
         raise ScriptError("The AI returned no scenes.")
     out.seconds = min(55, max(20, int(out.seconds)))
+    for sc in out.script.scenes:  # "3. A wide shot..." -> "A wide shot..." (a number would also stop old pictures being reused)
+        sc.visual = re.sub(r"^\s*\d+[.)]\s+", "", sc.visual)
     from .fact_check import fact_check
     topic = current.get("topic") or out.script.title
     wishes = "\n".join(x for x in (current.get("creator_wishes", ""), request) if x)
