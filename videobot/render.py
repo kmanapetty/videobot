@@ -343,6 +343,11 @@ class PuzzleOverlay:
         self.quiz = bool(extras.get("quiz"))
         self.beeps_at = countdown_at - float(extras.get("beeps", 0))
         self._cards: dict = {}
+        # Hand signs (the Scout sign, the left handshake) drawn by code, so they match the narration (K, Dec 18).
+        self.sign = None
+        if extras.get("sign"):
+            from . import signs
+            self.sign = signs.card(extras["sign"], w)
         if self.morse:
             from . import morse
             self.timeline = morse.timeline(self.morse, morse.unit_for(self.morse))
@@ -376,6 +381,9 @@ class PuzzleOverlay:
             mc = self._pop(full, since)
             out.alpha_composite(mc, ((w - mc.width) // 2, top + (full.height - mc.height) // 2))
             top += full.height + int(h * 0.03)
+        if self.sign is not None:  # a small inset in the top-right corner; the picture stays full screen
+            sg = self._pop(self.sign, since - 0.3)
+            out.alpha_composite(sg, (w - int(w * 0.03) - sg.width, int(h * 0.06)))
         if self.grid is not None:
             grid = self._pop(self.grid, since - 0.1)
             gy = max(top, int(h * 0.32))  # the same place in every scene when it fits
@@ -410,7 +418,8 @@ def render_video(scenes: list[SceneClip], out_path: Path, size=(720, 1280), prog
     bases = [_cover(Image.open(sc.image).convert("RGB"), bw, bh) for sc in scenes]
     from PIL import ImageEnhance
     # Puzzle scenes: the picture is a little darker so the question card and timer stand out.
-    bases = [ImageEnhance.Brightness(b).enhance(0.72) if sc.extras else b for b, sc in zip(bases, scenes)]
+    bases = [ImageEnhance.Brightness(b).enhance(0.72) if sc.extras and set(sc.extras) != {"sign"} else b
+             for b, sc in zip(bases, scenes)]
     overlays = [PuzzleOverlay(sc.extras, w, h, sc.spoken.duration + 0.1 + sc.beeps) if sc.extras else None
                 for sc in scenes]
     layers = [Layers(b, sc.cutout, Layers.ENTRANCES[i % len(Layers.ENTRANCES)]) if sc.cutout is not None else None

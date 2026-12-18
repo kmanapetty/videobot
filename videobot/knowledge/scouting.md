@@ -63,6 +63,8 @@ GEOGRAPHY AND ETHNICITY:
   or thumbs up): show it from the front, close up, with the right hand at shoulder height, palm forward,
   "showing the number three with her fingers": exactly THREE fingers straight up (index, middle, ring) and
   the thumb holding down the little finger.
+- The Scout and Guide handshake is with the LEFT hand. Every visual of it says so in these words: "shaking
+  hands with their LEFT hands" (the bot then draws it correctly). Never show an ordinary right-hand shake.
 - Keep each scene to AT MOST 4 described people (a picture maker drops or adds people beyond that). Show a
   bigger group as "a crowd" in the background, or split it across two scenes.
 - In EVERY visual, give EVERY person their age, skin tone and hair (for example "a White British boy of about

@@ -54,7 +54,7 @@ def test_made_with_part_number_and_posted_at_noon(bot, monkeypatch):
     monkeypatch.setattr(bot, "write_for", fake_write)
     bot.run_series()
     topic, inst = wishes[0]
-    assert "Siege of Mafeking" in topic and inst.startswith("This is Part 13 ")
+    assert "Scout sign and the Scout salute" in topic and inst.startswith("This is Part 13 ")
     assert bot.channel_for(topic) == "scout" and bot.playlist_for("scout", topic) == "history"
 
     from videobot.script_writer import Scene, Script
