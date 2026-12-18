@@ -46,13 +46,17 @@ def test_official_codes_and_timing():
 
 def test_scripts_keep_only_real_morse_and_quiz_gets_thinking_time():
     s = morse.tidy(puzzles.strip(lesson()), morse_topic=True)
-    assert [x.morse for x in s.scenes] == ["", "E", "TEE", "TEE"]
-    assert s.scenes[2].countdown == 4 and s.scenes[1].countdown == 0
+    # K, Dec 18: code on screen from the first scene (the first code taught, never the quiz answer)
+    assert [x.morse for x in s.scenes] == ["E", "E", "TEE", "TEE"]
+    assert s.scenes[2].countdown == 4 and s.scenes[1].countdown == 0 and s.scenes[0].countdown == 0
     ex = morse.scene_extras(s)
-    assert ex[0] == {} and ex[2]["quiz"] and ex[2]["countdown"] == 4 and ex[1]["beeps"] > 0
+    assert not ex[0]["quiz"] and ex[0]["beeps"] > 0 and ex[2]["quiz"] and ex[2]["countdown"] == 4 and ex[1]["beeps"] > 0
     assert morse.is_lesson(s)
     other = morse.tidy(lesson(), morse_topic=False)  # not a Morse topic: no Morse cards at all
     assert not morse.is_lesson(other)
+    only_quiz = Script(title="t", hook="h", scenes=[Scene(narration="a", visual="v"),
+                                                     Scene(narration="b", visual="v", morse="hi", morse_quiz=True)])
+    assert morse.tidy(only_quiz, True).scenes[0].morse == "E"  # never gives the quiz answer away
 
 
 def test_card_draws_every_letter(tmp_path):

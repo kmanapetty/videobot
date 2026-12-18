@@ -19,7 +19,9 @@ THE OPENING (K, Dec 16: "no one will stay to watch" a flat opening). The first l
   / "You can say help without making a single word." / "Can you hear what this light is saying?"
 - Start in the middle of the action, never with a greeting, a definition ("Morse code is...") or a question the
   viewer can answer "no" to and scroll away. No "Part", no "today", no "in this video".
-- Put a Morse scene (with its beeps) in the first 3 scenes, so the viewer hears the code early.
+- The FIRST scene always shows Morse code (fill its "morse" field, not a quiz), so dots and dashes are on
+  screen from second 1 and the beeps play right after the hook line. K, Dec 18: the Short that did best
+  showed code at once, and that is what holds viewers. Use the code this video is about, never a quiz answer.
 - The first picture is the most striking one: a close, dramatic moment (a torch flashing at night, a ship in a
   storm, a Scout on a hilltop signalling), not a wide calm landscape.
 
