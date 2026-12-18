@@ -221,6 +221,13 @@ THE SCRIPT (JSON):
             def problem(out: CheckedScript) -> str:
                 if not out.claims:
                     return "it listed no claims"
+                facts = [c for c in out.claims if c.verdict != "storytelling"]
+                if facts and all(c.verdict == "true" for c in facts) and not any(_cited(c.source, pages) for c in facts) \
+                        and not script.puzzle:
+                    # Dec 18 (Part 12, left handshake): every fact called true, but no source named a page that was
+                    # read, so the whole video was stopped. Ask again for the page titles before giving up.
+                    return ("no claim's source named the EVIDENCE page it came from: write the exact page title, "
+                            "like \"" + next(iter(pages)) + "\"")
                 if len(out.narrations) != n:
                     if all(c.verdict in ("true", "storytelling") for c in out.claims):
                         return ""  # nothing to fix: the original narrations are kept

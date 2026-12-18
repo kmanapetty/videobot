@@ -230,3 +230,18 @@ def test_scripts_use_the_strongest_model_first(monkeypatch):
     claude_cli._SKIP.clear()
     assert claude_cli.models(best=True) == ["opus", "sonnet", "haiku"]
     assert claude_cli.models() == ["sonnet", "haiku"]  # drawings stay on Sonnet
+
+
+def test_all_true_with_no_page_named_is_asked_again(free, monkeypatch):
+    """Dec 18, Part 12 (left handshake): good pages were read, but no source named one, so the video stopped.
+    The checker is now asked again for the page titles before giving up."""
+    bad = _checked(narrations=["only one"])
+    bad.claims = [fc.Claim(claim="girls came to a rally", verdict="true", source="the evidence")]
+    good = _checked(narrations=["only one"])
+    good.claims = [fc.Claim(claim="girls came to a rally", verdict="true", source="1909 Crystal Palace Scout Rally")]
+    free["answers"]["checked"] = bad
+    prompts = []
+    monkeypatch.setattr(fc, "cloudflare_ask", lambda prompt, schema, temperature=0.7: prompts.append(prompt) or good)
+    out = fc.fact_check(_script(), "1909 rally")
+    assert [s.narration for s in out.scenes] == [s.narration for s in _script().scenes]
+    assert "exact page title" in prompts[0]
