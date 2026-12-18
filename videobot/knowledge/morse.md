@@ -30,6 +30,8 @@ TEACHING (each video teaches a small, clear step):
   video, and you can bring back letters from earlier videos in the series in the challenge.
 - Never re-teach a letter an earlier Short taught (K, Dec 18: E and T kept coming back in every Short). Old
   letters may only appear briefly inside a quiz word; the Short is about its own new letter.
+  Using old letters inside practice words is fine and good. What must not come back is re-explaining them
+  ("E is the shortest, one dit", "T is one dah", "the most common letters"): just use them.
 - Never use a code that isn't in the table below.
 
 MORSE CODE SCENES (the bot draws and plays the code, so it is always right):
