@@ -10,6 +10,7 @@
 What is Morse code? A secret language made only of short and long beeps, and anyone can learn it
 Why Scouts and Guides learn Morse code: sending messages with a torch, a whistle or flags when you can't talk
 E: the shortest letter of all, just one dit, and the story of the first long-distance Morse message in 1844
+T: one long dah, and a quick quiz mixing E and T (made Dec 18 before the fix; K kept it)
 A: dit-dah, like a tiny heartbeat, with a quiz word made from letters viewers already know
 N: dah-dit, A's mirror twin
 M: dah-dah, two long blinks
@@ -21,5 +22,4 @@ R: dit-dah-dit
 K: dah-dit-dah, R's mirror twin
 W: dit-dah-dah
 G: dah-dah-dit, W's mirror twin
-Practice day: read a short Scout word or name using letters taught so far
 Year-end challenge: decode a short camp message using every letter you know so far
