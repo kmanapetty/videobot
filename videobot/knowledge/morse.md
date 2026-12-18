@@ -12,6 +12,9 @@ little moment: a camp at night, a torch across a lake, a friend tapping on a wal
 interactive: get the viewer to tap along, say it out loud, or guess before you tell them. Short videos (about
 35 to 45 seconds). End with a question or challenge for the comments and a friendly invite to subscribe so they
 don't miss the next letters.
+- The Scout and Guide side is SHOWN, not said (K, Dec 18): the characters, settings and storyline are Scouts
+  and Guides (camp, hike, patrol, a Guide on a hilltop). Don't keep saying "that's why Scouts and Guides
+  learn/use Morse" or naming them in the narration in every Short.
 
 THE OPENING (K, Dec 16: "no one will stay to watch" a flat opening). The first line decides if people stay:
 - In the first 2 seconds, drop the viewer into a moment with stakes or a surprise, said to "you": "Your phone
@@ -28,6 +31,10 @@ THE OPENING (K, Dec 16: "no one will stay to watch" a flat opening). The first l
 TEACHING (each video teaches a small, clear step):
 - Say the code as sounds: "dit" for a dot and "dah" for a dash (A = "di-dah"). Teach at most 2 new letters a
   video, and you can bring back letters from earlier videos in the series in the challenge.
+- Never re-teach a letter an earlier Short taught (K, Dec 18: E and T kept coming back in every Short). Old
+  letters may only appear briefly inside a quiz word; the Short is about its own new letter.
+  Using old letters inside practice words is fine and good. What must not come back is re-explaining them
+  ("E is the shortest, one dit", "T is one dah", "the most common letters"): just use them.
 - Never use a code that isn't in the table below.
 
 MORSE CODE SCENES (the bot draws and plays the code, so it is always right):
