@@ -341,6 +341,10 @@ History", or "Learn Morse Code" for Morse code lessons (ask for one, like "Morse
 📡 Morse code Shorts: one a day at 7 PM in "Learn Morse Code", sent here by 8 PM the day before so you can
 change it first. /morse shows what's coming; "pause Morse" and "resume Morse" stop and restart them.
 
+⚜️ Scout & Guide history Shorts: one a day at 12 PM in "Scout & Guide History", the next Part from the list,
+sent here by 8 PM the day before so you can change it first. /scout shows what's coming; "pause Scout" and
+"resume Scout" stop and restart them.
+
 📈 Google Trends: /trends shows today's trending searches turned into Brain video ideas, with a button to
 make one. Daily Brain videos use a trending idea when one fits well, and every Brain video's title and
 hashtags use the words people actually search for on YouTube.
@@ -674,11 +678,13 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
         return
     if text.startswith("/schedule"):
         send(chat_id, schedule_text())
-        send(chat_id, series_text())
+        for name in SERIES_RES:
+            send(chat_id, series_text(name))
         return
-    if MORSE_RE.search(text):
-        handle_series(chat_id, text)
-        return
+    for name, rx in SERIES_RES.items():
+        if rx.search(text):
+            handle_series(chat_id, text, name)
+            return
     if PLAYLIST_RE.search(text):
         sort_playlists(chat_id)
         return
@@ -1113,6 +1119,14 @@ def make_scheduled(chat_id: int, idea: str, key: str, at: datetime) -> tuple[str
 # ---- Series (Morse code Shorts): one a day, ready for review the evening before (K, Dec 15) ----
 
 MORSE_RE = re.compile(r"^\s*/morse\b|\b(pause|resume|restart|continue|stop)\s+(the\s+|my\s+|daily\s+)*morse\b", re.I)
+# The Scout & Guide history Shorts (K, Dec 18): /scout, "pause Scout history", "resume Scout".
+SCOUT_RE = re.compile(r"^\s*/(scout|history)\b|\b(pause|resume|restart|continue|stop)\s+(the\s+|my\s+|daily\s+)*"
+                      r"(scout|history)\b", re.I)
+SERIES_RES = {"morse": MORSE_RE, "scout": SCOUT_RE}
+SAY = {"morse": "Morse", "scout": "Scout"}  # the word K uses to pause or resume each series
+
+
+ICON = {"morse": "📡", "scout": "⚜️"}
 
 
 def series_text(name: str = "morse") -> str:
@@ -1125,9 +1139,9 @@ def series_text(name: str = "morse") -> str:
     made = sum(1 for x in slots.values() if x.get("state") == "posted")
     if sch.series_paused(sched, name):
         return (f"⏸ The {cfg['name']} Shorts are paused ({made} of {len(ideas)} posted). "
-                f"Say \"resume Morse\" to carry on.")
-    lines = [f"📡 {cfg['name']} Shorts: one every day at {sch.pretty_time(cfg['time'])} (India time) in the "
-             f"\"Learn Morse Code\" playlist. {made} of {len(ideas)} posted so far.",
+                f"Say \"resume {SAY[name]}\" to carry on.")
+    lines = [f"{ICON.get(name, '📡')} {cfg['name']} Shorts: one every day at {sch.pretty_time(cfg['time'])} (India time) in the "
+             f"\"{cfg['playlist']}\" playlist. {made} of {len(ideas)} posted so far.",
              f"Each one comes here by {sch.pretty_time(cfg['review_by'])} the day before. To change it, tap "
              "\"Make changes\" under it, and the changed video is the one that goes live."]
     nxt = sch.series_coming(sched, done, name)
@@ -1135,20 +1149,23 @@ def series_text(name: str = "morse") -> str:
         lines.append("Coming up:\n" + "\n".join(f"• {sch.pretty_day(k)}: {i}" for k, i in nxt))
     elif sch.series_next(done, name) is None:
         lines.append("All the Shorts on the list are done.")
-    lines.append("Say \"pause Morse\" to stop for a while, or \"/morse now\" to make the next one straight away.")
+    lines.append(f"Say \"pause {SAY[name]}\" to stop for a while, or \"/{cfg['command']} now\" to make the next one "
+                 "straight away.")
     return "\n\n".join(lines)
 
 
 def handle_series(chat_id: int, text: str, name: str = "morse") -> None:
     from videobot import schedule as sch
 
+    cfg = sch.SERIES[name]
+    what = f"{cfg['name']} Short"
     low = text.lower()
     if re.search(r"\b(pause|stop|off)\b", low):
         sched = sch.load(STATE_DIR)
         sched.setdefault("series", {}).setdefault(name, {})["paused"] = True
         sch.save(STATE_DIR, sched)
         persist()
-        send(chat_id, "⏸ OK, the Morse code Shorts are paused. Say \"resume Morse\" to carry on.")
+        send(chat_id, f"⏸ OK, the {cfg['name']} Shorts are paused. Say \"resume {SAY[name]}\" to carry on.")
         return
     if re.search(r"\b(resume|restart|start|continue|on)\b", low):  # "resume Morse", "/morse on"
         sched = sch.load(STATE_DIR)
@@ -1157,25 +1174,25 @@ def handle_series(chat_id: int, text: str, name: str = "morse") -> None:
         persist()
         send(chat_id, series_text(name))
         return
-    if re.search(r"/morse\s+(hold|wait)\b", low):  # K checks it first (K, Dec 16): no automatic upload
+    if re.search(r"^\s*/\w+\s+(hold|wait)\b", low):  # K checks it first (K, Dec 16): no automatic upload
         done = sch.load_done(STATE_DIR)
         slots = sch.series_state(done, name)["slots"]
         coming = sorted(k for k, v in slots.items() if v.get("state") in ("ready", "trying"))
         if not coming:
-            send(chat_id, "There's no Morse code Short waiting to go live.")
+            send(chat_id, f"There's no {what} waiting to go live.")
             return
         slots[coming[0]]["hold"] = True
         sch.save_done(STATE_DIR, done)
         persist()
-        send(chat_id, f"⏸ OK, {sch.pretty_day(coming[0])}'s Morse code Short won't be uploaded by itself. When you're happy "
+        send(chat_id, f"⏸ OK, {sch.pretty_day(coming[0])}'s {what} won't be uploaded by itself. When you're happy "
                       "with it, tap \"Publish to Scout\" under it.")
         return
-    if re.search(r"/morse\s+(redo|again|remake)\b", low):  # make the coming Short again from scratch
-        send(chat_id, "📡 Making the coming Morse code Short again from scratch. It'll be here in about 20 minutes.")
+    if re.search(r"^\s*/\w+\s+(redo|again|remake)\b", low):  # make the coming Short again from scratch
+        send(chat_id, f"{ICON[name]} Making the coming {what} again from scratch. It'll be here in about 20 minutes.")
         run_series(force=name, chat_id=chat_id, redo=True)
         return
-    if re.search(r"/morse\s+(now|next|make)\b", low):
-        send(chat_id, "📡 Making the next Morse code Short now. It'll be here in about 20 minutes.")
+    if re.search(r"^\s*/\w+\s+(now|next|make)\b", low):
+        send(chat_id, f"{ICON[name]} Making the next {what} now. It'll be here in about 20 minutes.")
         run_series(force=name, chat_id=chat_id)
         return
     send(chat_id, series_text(name))
@@ -1209,6 +1226,14 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
                     slot.update(state="posted", link=link)
                     sch.save_done(STATE_DIR, done)
                     persist()
+        parts = sch.series_parts(name)
+        if any(parts):  # topics whose Part K already published (by hand, or before the series) are skipped
+            posted = scout_posted_part(cfg["channel"])
+            done_n = sorted(i for i, p in enumerate(parts) if p is not None and p <= posted)
+            if done_n != state.get("published", []):
+                state["published"] = done_n
+                sch.save_done(STATE_DIR, done)
+                persist()
         if "since" not in state:  # the series starts now: the first video is for a day K can review before
             state["since"] = time.time()
             sch.save_done(STATE_DIR, done)
@@ -1233,7 +1258,8 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
         if not mk:
             day, n = next_series_day(force, done), sch.series_next(done, force)
             if n is None or not day:
-                send(chat_id, "📡 There's no Morse code Short left to make. All the ones on the list are done.")
+                send(chat_id, f"{ICON[force]} There's no {sch.SERIES[force]['name']} Short left to make. All the ones "
+                              "on the list are done.")
                 return 0
             mk = ("make", force, day, n)
         due = [mk] + [d for d in due if d[0] == "post"]
@@ -1267,8 +1293,8 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
             sent = make_series_video(chat_id, name, idea, day, live)
             slot.update(state="ready", vid=video_id_of(sent) or "", msg=keep_message(sent), made=time.time())
             if sch.series_next(done, name) is None:  # the list is planned about two weeks ahead (K, Dec 17)
-                send(chat_id, f"📡 That was the last {cfg['name']} Short on the plan. Ask me to plan the next two "
-                              "weeks and I'll add them.")
+                send(chat_id, f"{ICON[name]} That was the last {cfg['name']} Short on the plan. Ask me to plan the "
+                              "next ones and I'll add them.")
         except PictureError as e:
             print(e)
             if e.quota_used_up:
@@ -1287,6 +1313,14 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
         persist()
         did = 1
     return did
+
+
+def scout_posted_part(channel: str) -> int:
+    """The last Part number published on this channel (0 if none is known yet)."""
+    try:
+        return int(json.loads(PARTS_FILE.read_text()).get(f"{channel}_posted", 0))
+    except Exception:
+        return 0
 
 
 def next_series_day(name: str, done: dict) -> str | None:
@@ -1320,20 +1354,42 @@ def make_series_video(chat_id: int, name: str, idea: str, day: str, live: dateti
     ideas = sch.series_ideas(name)
     k = ideas.index(idea) if idea in ideas else -1
     idea = sch.series_topic(name, idea)
-    req = parse_request(idea)  # no planner needed: the topic's own notes pick the voice (Ava) and style
-    req.seconds = 35  # plus the beeps and thinking time, so the Short stays around 45 seconds
-    req.instructions = series_wishes(ideas, k)
+    req = parse_request(idea)  # no planner needed: the topic's own notes pick the voice and style
+    if cfg.get("seconds"):
+        req.seconds = cfg["seconds"]
+    req.instructions = series_wishes(ideas, k) if name == "morse" else history_wishes(name, k)
     script = write_for(req)
     script = add_part(script, cfg["channel"], req.instructions, req.topic)
-    if "morse" not in f"{script.title} {script.description}".lower():  # so it's filed in the Morse playlist
+    if name == "morse" and "morse" not in f"{script.title} {script.description}".lower():  # filed in the Morse playlist
         script.description += " Learn Morse code with us, one Short a day."
-    intro = (f"📡 Your {cfg['name']} Short for {sch.pretty_day(day)}. It goes live by itself at "
+    intro = (f"{ICON.get(name, '📡')} Your {cfg['name']} Short for {sch.pretty_day(day)}. It goes live by itself at "
              f"{sch.pretty_time(cfg['time'])} that day. Want anything changed? Tap \"Make changes\" under it, "
              "and the changed video is the one that goes live.")
     sent = make_and_send(chat_id, req, script, intro=intro)
     if not sent:
         raise RuntimeError("the video was too big to send")
     return sent
+
+
+def history_wishes(name: str, k: int) -> str:
+    """Scout & Guide history: the Short's Part number (topic N of K's list is Part N) and where it sits in the
+    story, so it covers only its own topic. The usual Scout notes still apply (Storybook pictures, voice by
+    story, places and people that match the time and place, official emblems, the fact check)."""
+    from videobot import schedule as sch
+    ideas, parts = sch.series_ideas(name), sch.series_parts(name)
+    if k < 0:
+        return ""
+    out = []
+    if parts[k]:
+        out.append(f"This is Part {parts[k]} of the daily Scout & Guide history series.")
+    out.append("Cover ONLY this Short's topic, as one gripping true story set in its own place and time.")
+    if k:
+        out.append(f"The Short before this one was: {ideas[k - 1]}. Don't retell it.")
+    if k + 1 < len(ideas):
+        out.append(f"The next Short is: {ideas[k + 1]}. Don't cover it yet.")
+    if re.search(r"\bstory\b.*\btold\b|\blegend\b", ideas[k], re.I):
+        out.append("This is a story Baden-Powell told, not a proven fact: say so plainly, and tell it as his story.")
+    return " ".join(out)
 
 
 def series_wishes(ideas: list[str], k: int) -> str:
@@ -1799,7 +1855,7 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
     it public then. Returns the YouTube link, or None if it couldn't post (the person has been told why)."""
     name = CHANNELS.get(channel, channel)
     token_file = yt_token_file(channel)
-    from videobot import youtube
+    from videobot import schedule as sch, youtube
 
     if not youtube.configured():
         send(chat_id, YT_SETUP_NEEDED)
@@ -1817,9 +1873,10 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
             video = download_video(message)
         title, description, hashtags = parse_caption(message.get("caption", ""))
         lineup = "morse" if playlist_for(channel, title, description) == "morse" else channel
-        if publish_at is None and lineup == "morse":
-            # Morse Shorts always go live at the series time (K, Dec 17: 7 PM), even when published early.
-            publish_at, _ = series_time_for(message)
+        if publish_at is None and lineup in sch.SERIES:
+            # Series Shorts always go live at the series time (Morse 7 PM, K Dec 17; Scout & Guide history
+            # 12 PM, K Dec 18), even when published early, on the next day that has no video yet.
+            publish_at, _ = series_time_for(message, lineup)
             if publish_at.timestamp() < time.time() + 15 * 60:
                 publish_at = None
         elif publish_at is None and channel in GO_LIVE:  # Brain videos: 7:30 PM, whenever K taps Publish

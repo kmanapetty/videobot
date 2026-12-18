@@ -416,7 +416,8 @@ def test_expired_youtube_sign_in_asks_again_then_posts(bot, monkeypatch, tmp_pat
     texts = [t for _, t in fake.sent]
     assert uploads == ["old", "new"]
     assert any("sign-in has expired" in t for t in texts)
-    assert any("Posted to your Scout channel" in t for t in texts)
+    # Scout & Guide history videos go live at 12 PM (K, Dec 18), so the upload is scheduled.
+    assert any("Uploaded to your Scout channel. It goes live by itself at 12:00 PM" in t for t in texts)
 
 
 def test_chat_and_unclear_messages_dont_make_videos(bot, monkeypatch):

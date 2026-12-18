@@ -10,6 +10,7 @@ Standard library only, so the quick check in the GitHub workflow can use it with
 from __future__ import annotations
 
 import json
+import re
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -153,18 +154,52 @@ SERIES = {
         "review_by": "20:00",  # the day before
         "post_from": "10:30",  # on the day
         "channel": "scout",
+        "playlist": "Learn Morse Code",
+        "command": "morse",
+        "seconds": 35,  # plus the beeps and thinking time, so the Short stays around 45 seconds
+    },
+    # K, Dec 18: the Scout & Guide history Shorts go live every day at 12 PM in the "Scout & Guide History"
+    # playlist, the same way: made from 5 PM the day before, sent to K by 8 PM for changes, uploaded on the
+    # morning of the day. Each line of the list starts with its Part number.
+    "scout": {
+        "name": "Scout & Guide history",
+        "file": "knowledge/scout_series.txt",
+        "time": "12:00",
+        "make_from": "17:00",  # the day before
+        "review_by": "20:00",  # the day before
+        "post_from": "08:00",  # on the day
+        "channel": "scout",
+        "playlist": "Scout & Guide History",
+        "command": "scout",
     },
 }
 SERIES_TRIES = 4
 
 
-def series_ideas(name: str) -> list[str]:
+def _series_lines(name: str) -> list[tuple[int | None, str]]:
+    """Each idea in the list as (its Part number, or None, and its text)."""
     path = Path(__file__).parent / SERIES[name]["file"]
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
-    return [x.strip() for x in lines if x.strip() and not x.strip().startswith("#")]
+    out = []
+    for x in lines:
+        x = x.strip()
+        if not x or x.startswith("#"):
+            continue
+        m = re.match(r"^(\d+)\.\s+(.*)$", x)
+        out.append((int(m.group(1)), m.group(2).strip()) if m else (None, x))
+    return out
+
+
+def series_ideas(name: str) -> list[str]:
+    return [text for _, text in _series_lines(name)]
+
+
+def series_parts(name: str) -> list[int | None]:
+    """The Part number of each idea (Scout & Guide history: Part N is topic N of K's list), or None."""
+    return [part for part, _ in _series_lines(name)]
 
 
 def series_topic(name: str, idea: str) -> str:
@@ -190,6 +225,7 @@ def series_next(done: dict, name: str) -> int | None:
     """Index of the next idea to make (ideas that were made or are being made don't count twice)."""
     slots = done.get("series", {}).get(name, {}).get("slots", {})
     taken = {s.get("n") for s in slots.values() if s.get("state") in ("trying", "ready", "posted")}
+    taken |= set(done.get("series", {}).get(name, {}).get("published", []))  # posted another way (by hand)
     total = len(series_ideas(name))
     return next((i for i in range(total) if i not in taken), None)
 
@@ -205,7 +241,9 @@ def series_due(sched: dict, done: dict, now: float | None = None) -> list[tuple[
         tz = cfg.get("tz", TZ)
         now_dt = datetime.fromtimestamp(now_ts, ZoneInfo(tz))
         state = done.get("series", {}).get(name, {})
-        since = datetime.fromtimestamp(state.get("since", now_ts), ZoneInfo(tz))
+        if "since" not in state:
+            continue  # not started yet: the bot notes the start time on its next run (run_series)
+        since = datetime.fromtimestamp(state["since"], ZoneInfo(tz))
         slots = state.get("slots", {})
         for key, s in sorted(slots.items()):  # a ready video whose day has passed (the bot was off): post it now
             if key < now_dt.date().isoformat() and s.get("state") == "ready" and s.get("post_tries", 0) < MAX_TRIES \
@@ -261,7 +299,8 @@ def series_coming(sched: dict, done: dict, name: str, count: int = 5, now: float
         elif not s and n is not None and key not in done.get("taken", {}).get(name, []) and _at(day - timedelta(days=1), cfg["review_by"], tz) >= since \
                 and now_dt < _at(day, cfg["time"], tz) - timedelta(hours=1):
             out.append((key, ideas[n]))
-            taken = {x.get("n") for x in slots.values()} | {ideas.index(i) for _, i in out if i in ideas}
+            taken = {x.get("n") for x in slots.values()} | {ideas.index(i) for _, i in out if i in ideas} \
+                | set(state.get("published", []))
             n = next((i for i in range(len(ideas)) if i not in taken), None)
         day += timedelta(days=1)
     return out
