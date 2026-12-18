@@ -16,7 +16,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageOps, ImageDraw, ImageFilter
 
 from . import config
 from .styles import NEGATIVE, STYLES, build_prompt
@@ -268,6 +268,22 @@ def _generate(provider: str, prompt: str, style: str, seed: int, index: int, log
     return _generate_one(provider, prompt, style, seed, index, log, visual)
 
 
+_LEFT_SHAKE = re.compile(r"\bleft[- ]?hand(?:ed)?[- ]?(?:hand)?(?:shake|shaking|clasp)|\bleft[- ]handshakes?\b|\bleft handshakes?\b|"
+                         r"\bshak\w*\s+(?:\w+\s+){0,3}left hands?\b|\bleft hands?\s+(?:\w+\s+){0,3}shak\w*", re.I)
+
+
+def left_handshake(visual: str) -> bool:
+    """True if the scene shows the Scout and Guide left handshake."""
+    return bool(_LEFT_SHAKE.search(visual or ""))
+
+
+def to_right(text: str) -> str:
+    """The same scene as an ordinary right-hand shake (it is mirrored afterwards). Only "left" and "right"
+    swap, so a person on the left ends up on the right after the mirror, as it should."""
+    return re.sub(r"\b(left|right)\b", lambda m: {"left": "right", "right": "left"}[m.group(1).lower()], text,
+                  flags=re.I)
+
+
 def _generate_one(provider: str, prompt: str, style: str, seed: int, index: int, log=print,
                   visual: str = "") -> Image.Image:
     if provider == CLAUDE_ART:
@@ -279,6 +295,13 @@ def _generate_one(provider: str, prompt: str, style: str, seed: int, index: int,
             log(f"Scene {index + 1}: Claude's drawing failed ({e}), drawing it again")
             return svg_art.scene(scene_text, character, style)
     if provider == CLOUDFLARE:
+        if left_handshake(visual or prompt):
+            # K, Dec 18 (Part 12): the picture maker always draws an ordinary right-hand shake, even when asked
+            # for a left one. So it draws a right-hand shake and the picture is mirrored, which makes it a
+            # true left-hand shake (pictures with words or emblems are never handshake scenes).
+            log(f"Scene {index + 1}: left handshake, drawn as a right-hand shake and mirrored")
+            img = _checked_cloudflare(to_right(prompt), style, seed, to_right(visual or prompt), log)
+            return ImageOps.mirror(img)
         return _checked_cloudflare(prompt, style, seed, visual or prompt, log)
     if provider == HF:
         return _huggingface(prompt + f". Avoid: {NEGATIVE}", seed)

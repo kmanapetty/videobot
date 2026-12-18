@@ -1718,13 +1718,18 @@ def make_and_send(chat_id: int, req: Request, script, post: bool = False,
 
 def extras_for(script) -> list[dict] | None:
     """What scenes show on top of their pictures: puzzle cards, or Morse code cards and beeps."""
-    from videobot import morse
+    from videobot import morse, signs
     from videobot.puzzles import is_puzzle, scene_extras
     if is_puzzle(script):
         return scene_extras(script)
-    if morse.is_lesson(script):
-        return morse.scene_extras(script)
-    return None
+    out = morse.scene_extras(script) if morse.is_lesson(script) else [{} for _ in script.scenes]
+    # Scout channel videos: the Scout sign and the left handshake are drawn by code wherever the narration
+    # describes them (K, Dec 18: the pictures never matched the words).
+    if channel_for(script.title, script.description, *(s.narration for s in script.scenes[:3])) == "scout":
+        for ex, sign in zip(out, signs.scene_extras(script)):
+            if sign and not ex.get("morse"):
+                ex.update(sign)
+    return out if any(out) else None
 
 
 FRESH_RE = re.compile(r"\b(new|fresh|another|different|brand[- ]new)\s+(video|one|version|short)\b|"
