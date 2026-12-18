@@ -12,6 +12,9 @@ little moment: a camp at night, a torch across a lake, a friend tapping on a wal
 interactive: get the viewer to tap along, say it out loud, or guess before you tell them. Short videos (about
 35 to 45 seconds). End with a question or challenge for the comments and a friendly invite to subscribe so they
 don't miss the next letters.
+- The Scout and Guide side is SHOWN, not said (K, Dec 18): the characters, settings and storyline are Scouts
+  and Guides (camp, hike, patrol, a Guide on a hilltop). Don't keep saying "that's why Scouts and Guides
+  learn/use Morse" or naming them in the narration in every Short.
 
 THE OPENING (K, Dec 16: "no one will stay to watch" a flat opening). The first line decides if people stay:
 - In the first 2 seconds, drop the viewer into a moment with stakes or a surprise, said to "you": "Your phone
