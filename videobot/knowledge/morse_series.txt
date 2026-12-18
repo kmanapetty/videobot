@@ -4,19 +4,22 @@
 # add the next two weeks at the end. Every Short follows the style of the torch-and-SOS Short (a gripping
 # moment, tap-along, a "can you read it?" quiz). Lines starting with # are notes.
 # K, Dec 18: every Short shows Morse code (dots and dashes) on screen in its very first scene.
+# K, Dec 18: E and T kept coming back in every Short. Letters already taught (Dec 16-19): E, T (first
+# Short), S, O (SOS), H, I (Say Hi). Each Short teaches its own NEW letter; old letters only appear briefly
+# in a quiz word, never taught again.
 What is Morse code? A secret language made only of short and long beeps, and anyone can learn it
 Why Scouts and Guides learn Morse code: sending messages with a torch, a whistle or flags when you can't talk
 E: the shortest letter of all, just one dit, and the story of the first long-distance Morse message in 1844
-T: one long dah, and a quick quiz mixing E and T
-Ears-only practice: can you tell E and T apart when they flash by at camp?
-A: dit-dah, like a tiny heartbeat
+A: dit-dah, like a tiny heartbeat, with a quiz word made from letters viewers already know
 N: dah-dit, A's mirror twin
-Practice day: read little words made of E, T, A and N (like ANT, TEN, NET and EAT)
-I: dit-dit, two quick blinks
 M: dah-dah, two long blinks
-Camp challenge: decode a secret word using only E, T, A, N, I and M
-How Scouts and Guides once signalled with flags and lamps across hills and lakes, plus a review of every letter so far
-Timing: why the gaps between dits, dahs and letters matter, with letters you already know
+Camp challenge: decode a secret camp word using only letters taught so far
 D: dah-dit-dit
 U: dit-dit-dah, D's mirror twin
+How Scouts and Guides once signalled with flags and lamps across hills and lakes (a story day, no new letter)
+R: dit-dah-dit
+K: dah-dit-dah, R's mirror twin
+W: dit-dah-dah
+G: dah-dah-dit, W's mirror twin
+Practice day: read a short Scout word or name using letters taught so far
 Year-end challenge: decode a short camp message using every letter you know so far

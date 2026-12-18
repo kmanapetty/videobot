@@ -1346,7 +1346,9 @@ def series_wishes(ideas: list[str], k: int) -> str:
            "\"can you read it?\" quiz with a countdown and the answer."]
     if k:
         out.append("Earlier Shorts already covered: " + "; ".join(ideas[:k]) + ". Don't repeat them: SOS, S and O "
-                   "were already taught, so don't build this Short around SOS again.")
+                   "were already taught, so don't build this Short around SOS again. Letters taught before are never "
+                   "taught or explained again (K, Dec 18: E and T kept coming back in every Short); they only appear "
+                   "briefly inside a quiz word. Spend the Short on this Short's new letter.")
     if k + 1 < len(ideas):
         out.append(f"Don't teach what comes next yet (the next Short is: {ideas[k + 1]}). "
                    "In the Morse scenes, only use letters already taught or taught in this Short.")

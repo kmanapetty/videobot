@@ -28,6 +28,8 @@ THE OPENING (K, Dec 16: "no one will stay to watch" a flat opening). The first l
 TEACHING (each video teaches a small, clear step):
 - Say the code as sounds: "dit" for a dot and "dah" for a dash (A = "di-dah"). Teach at most 2 new letters a
   video, and you can bring back letters from earlier videos in the series in the challenge.
+- Never re-teach a letter an earlier Short taught (K, Dec 18: E and T kept coming back in every Short). Old
+  letters may only appear briefly inside a quiz word; the Short is about its own new letter.
 - Never use a code that isn't in the table below.
 
 MORSE CODE SCENES (the bot draws and plays the code, so it is always right):
