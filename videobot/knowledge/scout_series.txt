@@ -1,0 +1,28 @@
+# The "Scout & Guide History" daily series: one Short a day at 12 PM India time, in this order (K, Dec 18).
+# Each line starts with its Part number: Part N is topic N of K's list (video-topics/scout-guide-history.md).
+# Parts 1 to 11 are already on YouTube. A topic whose Part is already published is skipped by itself.
+# Lines starting with # are notes. Contested stories are told as stories ("the story Baden-Powell told"),
+# never as proven fact.
+12. 1896, the left handshake: the story Baden-Powell told of the Ashanti warriors who offered their left hand in trust
+13. 1899 to 1900, the Siege of Mafeking: the boy messengers who helped defend the town
+14. 1909: the lost American businessman, the Scout who refused a tip, and the road to Boy Scouts of America
+15. 1910: Baden-Powell retires from the army to give his life to Scouting
+16. 1910: Boy Scouts of America is founded
+17. 1914 to 1918: what Scouts did in the First World War, from messages to coast watching
+18. 1914 to 1915: the Rosebuds become the Brownies
+19. 1916: the Wolf Cubs begin, inspired by Kipling's "The Jungle Book"
+20. 1917: the first Girl Scout cookie sale
+21. 1919: Gilwell Park and the first Wood Badge training course
+22. 1920: the first World Scout Jamboree in London, and B-P named Chief Scout of the World
+23. 1923: Kandersteg, the international Scout centre in Switzerland
+24. 1926: World Thinking Day is chosen, now marked on 22 February, the shared birthday of Robert and Olave
+25. 1932: Our Chalet opens in Switzerland as a world centre for Guides
+26. 1941: Baden-Powell's grave in Kenya, and the trail sign for "gone home"
+27. 1944: the Grey Ranks, young Polish Scouts in the Warsaw Uprising
+28. 1950: Bharat Scouts and Guides take shape in independent India
+29. 1958: Jamboree on the Air, Scouts chatting around the world by radio
+30. 1966: Sangam in Pune, a world centre for Guides and Girl Scouts
+31. 1969: Neil Armstrong, once a Scout, walks on the Moon
+32. 1976 and 1991: girls join the Scouts in the UK, first in some sections, then in all
+33. After 1990: Scouting returns to countries where it had been banned
+34. 2007: the Scouting centenary, a return to Brownsea Island and a camp around the world
