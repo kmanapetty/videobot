@@ -44,3 +44,19 @@ def test_left_handshake_is_mirrored(monkeypatch):
     assert out.getpixel((3, 0)) == (255, 0, 0)  # mirrored
     assert "right hands" in seen[0] and "boy on the right" in seen[0]
     assert images.left_handshake("a left-handed handshake") and not images.left_handshake("a handshake")
+
+
+def test_claude_drawings_are_mirrored_too(monkeypatch):
+    from videobot import svg_art
+    seen = []
+
+    def fake(scene_text, character, style):
+        seen.append(scene_text)
+        im = Image.new("RGB", (4, 2), (0, 0, 0))
+        im.putpixel((0, 0), (255, 0, 0))
+        return im
+    monkeypatch.setattr(svg_art, "scene", fake)
+    monkeypatch.setattr(svg_art, "split_character", lambda v: (v, ""))
+    out = images._generate_one(images.CLAUDE_ART, "p", "Storybook", 1, 0, log=lambda *a: None,
+                               visual="Two Scouts shaking hands with their LEFT hands")
+    assert out.getpixel((3, 0)) == (255, 0, 0) and "RIGHT HANDS" in seen[0].upper() and "LEFT" not in seen[0].upper()
