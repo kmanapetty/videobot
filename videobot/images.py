@@ -286,6 +286,10 @@ def to_right(text: str) -> str:
 
 def _generate_one(provider: str, prompt: str, style: str, seed: int, index: int, log=print,
                   visual: str = "") -> Image.Image:
+    if provider == CLAUDE_ART and left_handshake(visual or prompt):
+        # The same mirror trick as for Cloudflare: Claude's drawings showed right-hand shakes too (Part 12 remake).
+        log(f"Scene {index + 1}: left handshake, drawn as a right-hand shake and mirrored")
+        return ImageOps.mirror(_generate_one(provider, to_right(prompt), style, seed, index, log, to_right(visual or prompt)))
     if provider == CLAUDE_ART:
         from . import svg_art
         scene_text, character = svg_art.split_character(visual or prompt)
