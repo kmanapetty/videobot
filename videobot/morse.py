@@ -182,7 +182,22 @@ def tidy(script, morse_topic: bool):
             s.countdown = 4
         elif s.morse and not s.morse_quiz:
             s.countdown = 0  # thinking time only for a quiz
+    if morse_topic:
+        _code_first(script.scenes)
     return script
+
+
+def _code_first(scenes) -> None:
+    """K, Dec 18: the Short that did best showed Morse code on screen in its very first scene, and that is what
+    holds viewers. So the first scene always shows dots and dashes from second 1. If the writer left it out, the
+    first code the video teaches (never a quiz answer) is shown there."""
+    if not scenes or scenes[0].morse:
+        return
+    shown = next((s.morse for s in scenes[1:] if s.morse and not s.morse_quiz), "")
+    first = scenes[0]
+    first.morse = shown or "E"
+    first.morse_quiz = False
+    first.countdown = 0
 
 
 def scene_extras(script) -> list[dict]:

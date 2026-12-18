@@ -62,6 +62,7 @@ def test_workflow_check_script(tmp_path):
     assert out.stdout.strip() == "1", out.stderr
     with zipfile.ZipFile(z, "w") as f:
         f.writestr("owner.txt", "1")
+        f.writestr("schedule.json", json.dumps({"series": {"morse": {"paused": True}}}))  # Morse may be due now
     out = subprocess.run([sys.executable, str(ROOT / "scripts/schedule_due.py"), str(z)],
                          capture_output=True, text=True, cwd=tmp_path)
     assert out.stdout.strip() == "0"

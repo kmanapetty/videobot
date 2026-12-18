@@ -1213,7 +1213,7 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
             state["since"] = time.time()
             sch.save_done(STATE_DIR, done)
             persist()
-    due = sch.series_due(sched, done)
+    due = sch.series_due(sched, done, now=datetime.now(ZoneInfo(sch.TZ)).timestamp())
     if force:
         mk = next((d for d in due if d[0] == "make" and d[1] == force), None)
         slots = sch.series_state(done, force)["slots"]
