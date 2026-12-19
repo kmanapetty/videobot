@@ -1282,6 +1282,11 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
             continue
         if did:
             continue  # one video per run, so a run never takes too long
+        if name in WAIT_FOR_PICTURES and pictures_out():
+            # Storybook pictures only come from Cloudflare (never Claude's drawings, Dec 14 and 19), so wait for
+            # them without writing the script yet (that would use the Claude plan for nothing).
+            print(f"Series {name}: waiting for Cloudflare's free pictures before making the video for {day}")
+            continue
         idea = sch.series_ideas(name)[slot["n"]]
         print(f"Series {name}: making the video for {day}: {idea}")
         backup_pictures()
@@ -1299,6 +1304,11 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
             print(e)
             if e.quota_used_up:
                 mark_pictures_out()
+                # Waiting for the free pictures doesn't use up a try: a later run makes it once they are back
+                # (they come back about 24 hours after running out), as long as it's before its live time.
+                slot["tries"] -= 1
+                slot["state"] = "trying"
+                slot["started"] = 0
             if slot["tries"] >= sch.SERIES_TRIES:
                 slot["state"] = "skipped"
                 send(chat_id, f"⚠️ I couldn't make the pictures for {sch.pretty_day(day)}'s {cfg['name']} Short, so "
@@ -1321,6 +1331,9 @@ def scout_posted_part(channel: str) -> int:
         return int(json.loads(PARTS_FILE.read_text()).get(f"{channel}_posted", 0))
     except Exception:
         return 0
+
+
+WAIT_FOR_PICTURES = {"scout"}  # series whose pictures are Storybook (Cloudflare only)
 
 
 def next_series_day(name: str, done: dict) -> str | None:
