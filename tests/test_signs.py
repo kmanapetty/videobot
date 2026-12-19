@@ -67,5 +67,5 @@ def test_storybook_waits_for_cloudflare(monkeypatch):
     from videobot import config
     monkeypatch.setattr(config, "CLOUDFLARE_ACCOUNT_ID", "a")
     monkeypatch.setattr(config, "CLOUDFLARE_API_TOKEN", "t")
-    monkeypatch.setitem(images.CF_OUT, 0, True)
+    monkeypatch.setattr(images, "CF_OUT", [True])
     assert images.default_provider("Storybook") == images.CLOUDFLARE
