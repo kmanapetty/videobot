@@ -60,3 +60,12 @@ def test_claude_drawings_are_mirrored_too(monkeypatch):
     out = images._generate_one(images.CLAUDE_ART, "p", "Storybook", 1, 0, log=lambda *a: None,
                                visual="Two Scouts shaking hands with their LEFT hands")
     assert out.getpixel((3, 0)) == (255, 0, 0) and "RIGHT HANDS" in seen[0].upper() and "LEFT" not in seen[0].upper()
+
+
+def test_storybook_waits_for_cloudflare(monkeypatch):
+    """Dec 19: Part 12 was drawn by Claude because the free pictures were already out when it started."""
+    from videobot import config
+    monkeypatch.setattr(config, "CLOUDFLARE_ACCOUNT_ID", "a")
+    monkeypatch.setattr(config, "CLOUDFLARE_API_TOKEN", "t")
+    monkeypatch.setitem(images.CF_OUT, 0, True)
+    assert images.default_provider("Storybook") == images.CLOUDFLARE

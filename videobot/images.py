@@ -41,6 +41,10 @@ def default_provider(style: str = "") -> str:
     cf = config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN
     if style in config.IMAGE_MODEL_STYLES and cf and not CF_OUT[0] and cloudflare_has_pictures():
         return CLOUDFLARE
+    if style in config.NO_DRAWN_BACKUP_STYLES and cf:
+        # Storybook is never drawn by Claude (Dec 14: it looks like clip-art). When the free pictures are used
+        # up, the video waits for them (Dec 19: Part 12 was drawn by Claude because they were out at the start).
+        return CLOUDFLARE
     if svg_art.available():
         return CLAUDE_ART
     if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN:
