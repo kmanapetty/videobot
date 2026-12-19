@@ -256,3 +256,15 @@ def test_planner_hears_the_bots_last_answer():
     from videobot.planner import _prompt
     p = _prompt("not just india us uk etc", answer="a list of trending Brain video ideas")
     assert "The bot's last answer to them" in p and "never\n  change_last" in p
+
+
+def test_ideas_already_made_in_other_words_are_skipped():
+    """19 Dec 2026: /trends offered "brain feels foggy" again after "Why Your Brain Feels Foggy" was made."""
+    from videobot.trends import already_made
+    made = ["Why Your Brain Remembers Embarrassing Moments", "Why Your Brain Feels Foggy",
+            "Why Scouts Shake Hands With Their Left Hand | Part 12"]
+    assert already_made("Why your brain feels foggy when you are exhausted", made)
+    assert already_made("Why your brain makes you remember your most embarrassing moments", made)
+    assert not already_made("Why your brain never stops thinking even when you try", made)
+    assert not already_made("Why your brain feels tired after exams", made)
+    assert not already_made("Why your brain feels foggy", [])

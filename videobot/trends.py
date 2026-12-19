@@ -119,6 +119,24 @@ def _matches(search: str, key: set[str]) -> bool:
     return not key or len(_words(search) & key) >= max(1, round(len(key) * 0.6))
 
 
+def _stem(word: str) -> str:
+    for end in ("ing", "ed", "es", "s"):
+        if word.endswith(end) and len(word) - len(end) >= 4:
+            return word[: -len(end)]
+    return word
+
+
+def already_made(idea: str, made: list[str]) -> bool:
+    """True when an idea is a video already made, even in other words: "Why your brain feels foggy when you
+    are exhausted" is the same video as "Why Your Brain Feels Foggy" (K, 19 Dec 2026: no repeats)."""
+    words = {_stem(w) for w in _words(idea)}
+    for title in made:
+        key = {_stem(w) for w in _words(re.sub(r"\|.*", "", title))}
+        if key and len(words & key) >= max(1, round(len(key) * 0.6)) and len(key & words) * 2 >= len(key | words) - 1:
+            return True
+    return False
+
+
 def search_hints(topic: str, limit: int = 8) -> list[str]:
     """Real YouTube searches that match this topic, so the title and hashtags use the words people type."""
     topic = re.sub(r"[^\w\s']", " ", (topic or "").split("\n")[0]).strip()
@@ -184,7 +202,7 @@ Rules:
 - Skip deaths, accidents, disasters, crimes, war, illness outbreaks, politics, elections, religion and
   anything sad or scary about real people. No medical advice. No maths puzzles.
 - No stereotypes about gender, race, religion, caste, region, nationality, age, body or disability.
-- No idea already made: {"; ".join(avoid[:30]) or "(none yet)"}.
+- No idea already made, not even in other words (same subject = same video): {"; ".join(avoid[:30]) or "(none yet)"}.
 - What wins on this channel: an everyday feeling the viewer has had themselves, or a famous myth, about
   THEIR OWN brain, body or mind, worded to "you" (for example "Why your brain goes blank in an exam").
   The idea is never the trend itself: "Geminid meteor shower" or "saving money" is not a brain video.
@@ -237,7 +255,8 @@ def brain_ideas(avoid: list[str] | None = None, limit: int = 3, geos=None) -> li
     known = {t["term"].lower() for t in trends} | {q.lower() for q in searches}
     seen = {a.lower() for a in (avoid or [])}
     good = [i for i in ideas if i.score >= MIN_SCORE and i.trend.lower() in known
-            and i.idea.strip() and i.idea.lower() not in seen and about_you(i.idea)]
+            and i.idea.strip() and i.idea.lower() not in seen and not already_made(i.idea, avoid or [])
+            and about_you(i.idea)]
     good.sort(key=lambda i: -i.score)
     LAST["ideas"] = good
     print("Trend ideas: " + ("; ".join(f"{i.trend} -> {i.idea} ({i.score})" for i in good) or "none today"))
