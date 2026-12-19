@@ -290,6 +290,13 @@ def to_right(text: str) -> str:
 
 def _generate_one(provider: str, prompt: str, style: str, seed: int, index: int, log=print,
                   visual: str = "") -> Image.Image:
+    from . import signs
+    if signs.shows_gesture(visual or prompt) and provider in (CLAUDE_ART, CLOUDFLARE):
+        # Dec 19 (Part 13): no picture maker draws the Scout sign right, so the picture leaves it out and the
+        # exact sign or salute is drawn by code in the corner inset (signs.py).
+        log(f"Scene {index + 1}: the sign is left out of the picture and drawn in the corner instead")
+        visual = signs.without_gesture(visual or prompt)
+        prompt = build_prompt(visual, style)
     if provider == CLAUDE_ART and left_handshake(visual or prompt):
         # The same mirror trick as for Cloudflare: Claude's drawings showed right-hand shakes too (Part 12 remake).
         log(f"Scene {index + 1}: left handshake, drawn as a right-hand shake and mirrored")
