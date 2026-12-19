@@ -16,8 +16,10 @@ def test_which_scenes_get_an_inset():
     assert signs.kind_for("In 1907, twenty boys camped on Brownsea Island.") == ""
     assert signs.kind_for("She held a map in her left hand.") == ""
     s = Script(title="t", hook="h", scenes=[Scene(narration=n, visual="v") for n in (
-        "Three fingers up.", "Camp at night.", "Thumb over the little finger.", "Three fingers again.")])
-    assert signs.scene_extras(s) == [{"sign": "scout_sign"}, {}, {"sign": "scout_sign"}, {}]  # at most 2
+        "Three fingers up.", "Camp at night.", "Thumb over the little finger.", "Three fingers again.",
+        "And again: three fingers.", "Once more, three fingers.")])
+    assert signs.scene_extras(s) == [{"sign": "scout_sign"}, {}] + [{"sign": "scout_sign"}] * 3 + [{}]  # at most 4
+    assert signs.kind_for("Two Guides saluting, three fingers raised to the brim of their hats") == "scout_salute"
 
 
 def test_inset_is_small_and_in_the_corner():
@@ -69,3 +71,19 @@ def test_storybook_waits_for_cloudflare(monkeypatch):
     monkeypatch.setattr(config, "CLOUDFLARE_API_TOKEN", "t")
     monkeypatch.setattr(images, "CF_OUT", [True])
     assert images.default_provider("Storybook") == images.CLOUDFLARE
+
+
+def test_pictures_never_try_to_draw_the_sign(monkeypatch):
+    """Dec 19, Part 13: every try drew a V sign, one finger or four. The sign is taken out of the picture."""
+    v = "A White British boy of about 12 raising the three-finger Scout sign with his right hand, at a 1910s Scout camp"
+    out = signs.without_gesture(v)
+    assert "Scout sign" not in out and "three-finger" not in out and "at a 1910s Scout camp" in out
+    assert "no hand signs" in out
+    assert "hand" not in signs.without_gesture("Close-up of a hand making the Scout sign at a camp field with tents"
+                                               ).split(";")[0]
+    assert not signs.shows_gesture("Scouts cooking at a campfire")
+    seen = []
+    monkeypatch.setattr(images, "_checked_cloudflare", lambda prompt, style, seed, visual, log=print:
+                        seen.append(visual) or Image.new("RGB", (2, 2)))
+    images._generate_one(images.CLOUDFLARE, v, "Storybook", 1, 0, log=lambda *a: None, visual=v)
+    assert "Scout sign" not in seen[0] and "arms relaxed" in seen[0]
