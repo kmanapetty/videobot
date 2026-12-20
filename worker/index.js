@@ -164,6 +164,13 @@ export async function checkMinutes(env, now = new Date()) {
   return "public";
 }
 
+// Same words the video maker treats as a trends request (TRENDS_RE in telegram_bot.py).
+const TRENDS = new RegExp(
+  "^\\s*/trends?\\b|\\btrending\\b.*\\b(videos?|topics?|ideas?|brain)\\b|" +
+  "\\b(google )?trends?\\b.*\\b(ideas?|topics?|today)\\b|" +
+  "^\\s*(show( me)?\\s+|check\\s+|any\\s+)?(google\\s+)?tre[nm]d\\w{0,2}" +
+  "(\\s+(for\\s+)?(today|now|please|pls))?\\s*[.!?]*\\s*$", "i");
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method !== "POST") return page(new URL(request.url).pathname);
@@ -226,6 +233,9 @@ export default {
       reply = "🛑 Stopping…";
     } else if (videoIdOf(msg.reply_to_message) && !text.startsWith("/")) {
       reply = "✏️ Got it! Changing your video. It'll be here in about 3 to 5 minutes.";
+    } else if (TRENDS.test(text)) {
+      // Say what it's doing, not a plain "Got it" (K, Dec 20).
+      reply = "📈 Checking today's Google trends for Brain video ideas… about 2 minutes.";
     } else if (text.startsWith("/youtube")) {
       reply = "🔑 One moment…";
     } else if (text.startsWith("/")) {
