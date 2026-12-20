@@ -121,6 +121,9 @@ def test_trends_command_when_nothing_fits(bot):
 def test_messages_about_trends(bot):
     assert bot.TRENDS_RE.search("show me google trends ideas")
     assert not bot.TRENDS_RE.search("Why fashion trends repeat")  # a normal topic stays a topic
+    for short in ("trends", "Trends", "trend", "trends today", "trenda today", "show trends", "trends?"):
+        assert bot.TRENDS_RE.search(short), short  # K's own words on Dec 20 got "should I make a video?" instead
+    assert not bot.TRENDS_RE.search("trendy hairstyles and the brain")
     bot.handle(1, "stop using trends")
     assert sch.load(bot.STATE_DIR)["trends"] is False
     bot.handle(1, "use trends again for daily videos")
