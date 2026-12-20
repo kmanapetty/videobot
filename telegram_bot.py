@@ -762,7 +762,10 @@ def handle(chat_id: int, text: str, confirmed: bool = False) -> None:
 # ---- Google Trends: Brain video ideas linked to what people are searching for today ----
 
 TRENDS_RE = re.compile(r"^\s*/trends?\b|\btrending\b.*\b(videos?|topics?|ideas?|brain)\b|"
-                       r"\b(google )?trends?\b.*\b(ideas?|topics?|today)\b", re.I)
+                       r"\b(google )?trends?\b.*\b(ideas?|topics?|today)\b|"
+                       # just "trends", "trends today", "show trends", or a typo like "trenda today" (K, Dec 20)
+                       r"^\s*(show( me)?\s+|check\s+|any\s+)?(google\s+)?tre[nm]d\w{0,2}"
+                       r"(\s+(for\s+)?(today|now|please|pls))?\s*[.!?]*\s*$", re.I)
 
 
 TRENDS_OFF_RE = re.compile(r"\b(stop|no|turn off|switch off|don'?t use|without|disable)\b.{0,30}\b(google )?trend(s|ing)?\b", re.I)
