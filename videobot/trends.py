@@ -40,7 +40,8 @@ RSS = "https://trends.google.com/trending/rss?geo={geo}"
 SUGGEST = "https://suggestqueries.google.com/complete/search"
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 # What people type when they want brain and mind videos: their suggestions show what's popular right now.
-BRAIN_SEEDS = ["why does my brain", "brain facts", "psychology facts", "why do we", "why do i feel"]
+BRAIN_SEEDS = ["why does my brain", "brain facts", "psychology facts", "why do we", "why do i feel",
+               "why do i always", "why can't i stop", "why do people", "how to train your brain"]
 MIN_SCORE = 8  # raised from 7 on 15 Dec 2026 (off-topic trend videos got 2 to 14 views); out of 10: how strong and honest the link between a trend and a brain video must be
 
 LAST: dict = {}  # what the last lookups found, for the logs and the tests
@@ -142,14 +143,16 @@ def already_made(idea: str, made: list[str]) -> bool:
 # Words in a search that don't say what it is about ("psychology facts about dreams" is about dreams).
 VAGUE = {"psychology", "psychological", "fact", "facts", "about", "feel", "feels", "feeling", "science", "video",
          "videos", "shorts", "always", "really", "after", "before", "when", "from", "have", "has", "get", "make",
-         "makes", "just", "not", "its", "me", "myself", "hindi", "english"}
+         "makes", "just", "not", "its", "me", "myself", "hindi", "english",
+         "telugu", "tamil", "malayalam", "kannada", "marathi", "bengali", "urdu", "channel", "book"}
+TOO_WIDE = {"love"}  # one word that fits very different videos ("Why Your Eyes Love Things That Match")
 
 
 def covered(search: str, made: list[str]) -> bool:
     """True when a video already made is about everything this search asks, so it can't lead to a repeat:
     "psychology facts about dreams" is covered by "Why You Forget Your Dreams So Fast"."""
     subject = {_stem(w) for w in _words(search) - VAGUE}
-    return bool(subject) and any(subject <= {_stem(w) for w in _words(title)} for title in made)
+    return bool(subject - TOO_WIDE) and any(subject <= {_stem(w) for w in _words(title)} for title in made)
 
 
 def search_hints(topic: str, limit: int = 8) -> list[str]:
@@ -248,7 +251,7 @@ Rules:
 - Skip deaths, accidents, disasters, crimes, war, illness outbreaks, politics, elections, religion and
   anything sad or scary about real people. No medical advice. No maths puzzles.
 - No stereotypes about gender, race, religion, caste, region, nationality, age, body or disability.
-- No idea already made, not even in other words (same subject = same video): {"; ".join(avoid) or "(none yet)"}.
+- No idea already made, not even in other words (a different question in the same broad area is fine): {"; ".join(avoid) or "(none yet)"}.
 - What wins on this channel: an everyday feeling the viewer has had themselves, or a famous myth, about
   THEIR OWN brain, body or mind, worded to "you" (for example "Why your brain goes blank in an exam").
   The idea is never the trend itself: "Geminid meteor shower" or "saving money" is not a brain video.
@@ -299,11 +302,15 @@ def brain_ideas(avoid: list[str] | None = None, limit: int = 3, geos=None) -> li
     if old:
         print("Searches skipped, already made: " + "; ".join(old))
     trends = [t for t in trends if t["term"] not in old]
-    searches = [q for q in searches if q not in old]
+    # "psychology facts in telugu" names no subject, so it can't give an idea: leave the room for ones that do.
+    searches = [q for q in searches if q not in old and _words(q) - VAGUE]
     if not trends and not searches:
         return []
     try:
-        ideas = _ask(_ideas_prompt(trends[:150], searches[:30], made)).ideas
+        ideas = _ask(_ideas_prompt(trends[:150], searches[:60], made)).ideas
+        if not ideas and searches:  # a long list of made videos can make the AI too careful: ask once more
+            ideas = _ask(_ideas_prompt([], searches[:60], made) + "\nThese searches were already checked against the "
+                         "videos made, so at least 3 of them can become a new idea. Give those.\n").ideas
     except Exception as e:
         print(f"Trend ideas: {e}")
         return []
