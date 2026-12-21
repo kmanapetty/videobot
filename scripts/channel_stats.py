@@ -52,9 +52,9 @@ def report(name, file):
         page = d.get("nextPageToken")
         if not page:
             break
-    rows = []
+    rows, health = [], []
     for i in range(0, len(ids), 50):
-        d = get("videos", tok, part="snippet,statistics,contentDetails,status", id=",".join(ids[i:i + 50]))
+        d = get("videos", tok, part="snippet,statistics,contentDetails,status,processingDetails", id=",".join(ids[i:i + 50]))
         for v in d.get("items", []):
             s = v["statistics"]
             rows.append({"id": v["id"], "published": v["snippet"]["publishedAt"], "title": v["snippet"]["title"],
@@ -62,9 +62,18 @@ def report(name, file):
                          "views": int(s.get("viewCount", 0)), "likes": int(s.get("likeCount", 0)),
                          "comments": int(s.get("commentCount", 0)), "tags": v["snippet"].get("tags", [])[:8],
                          "description": v["snippet"].get("description", "")[:160]})
+            # Anything here that differs between a video that gets views and one that doesn't is worth a look.
+            health.append({"id": v["id"], "published": v["snippet"]["publishedAt"], "status": v["status"],
+                           "processing": v.get("processingDetails", {}).get("processingStatus"),
+                           "blocked": v["contentDetails"].get("regionRestriction"),
+                           "rating": v["contentDetails"].get("contentRating"),
+                           "language": v["snippet"].get("defaultAudioLanguage"),
+                           "category": v["snippet"].get("categoryId")})
     rows.sort(key=lambda r: r["published"])
     for r in rows:
         print("VIDEO " + json.dumps(r, ensure_ascii=False))
+    for h in sorted(health, key=lambda h: h["published"])[-12:]:
+        print("HEALTH " + json.dumps(h, ensure_ascii=False))
     # YouTube Analytics (watch time, retention, traffic). Needs the API turned on; skipped if refused.
     end = dt.date.today().isoformat()
     start = (dt.date.today() - dt.timedelta(days=60)).isoformat()
