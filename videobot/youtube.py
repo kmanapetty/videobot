@@ -265,6 +265,54 @@ def all_uploads(refresh_token: str) -> list[dict]:
             for i in _pages(f"{API}/playlistItems", {"part": "snippet", "playlistId": uploads}, token)]
 
 
+def scheduled(refresh_token: str, limit: int = 50) -> list[dict]:
+    """The channel's videos waiting to go live, oldest upload first: [{"id", "title", "publish_at"}]
+    (publish_at is the UTC time as YouTube writes it, like 2026-12-22T14:00:00Z)."""
+    token = _access_token(refresh_token)
+    headers = {"Authorization": f"Bearer {token}"}
+    r = requests.get(f"{API}/channels", params={"part": "contentDetails", "mine": "true"}, headers=headers, timeout=30)
+    if r.status_code != 200:
+        raise YouTubeError(_explain(r))
+    items = r.json().get("items") or []
+    if not items:
+        return []
+    uploads = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    r = requests.get(f"{API}/playlistItems", headers=headers, timeout=30,
+                     params={"part": "contentDetails", "playlistId": uploads, "maxResults": min(50, limit)})
+    if r.status_code != 200:
+        raise YouTubeError(_explain(r))
+    ids = [i["contentDetails"]["videoId"] for i in r.json().get("items", [])]
+    if not ids:
+        return []
+    r = requests.get(f"{API}/videos", headers=headers, timeout=30,
+                     params={"part": "status,snippet", "id": ",".join(ids)})
+    if r.status_code != 200:
+        raise YouTubeError(_explain(r))
+    out = [{"id": v["id"], "title": v["snippet"].get("title", ""), "publish_at": v["status"]["publishAt"],
+            "uploaded": v["snippet"].get("publishedAt", "")}
+           for v in r.json().get("items", [])
+           if v["status"].get("privacyStatus") == "private" and v["status"].get("publishAt")]
+    return sorted(out, key=lambda v: v["uploaded"])
+
+
+def reschedule(refresh_token: str, video_id: str, publish_at: str) -> None:
+    """Moves a scheduled video to another go-live time (UTC, like 2026-12-23T14:00:00Z), keeping its other
+    settings (made for kids, licence and so on) as they are."""
+    token = _access_token(refresh_token)
+    headers = {"Authorization": f"Bearer {token}"}
+    r = requests.get(f"{API}/videos", headers=headers, timeout=30, params={"part": "status", "id": video_id})
+    if r.status_code != 200 or not r.json().get("items"):
+        raise YouTubeError(_explain(r) if r.status_code != 200 else "That video isn't on the channel.")
+    old = r.json()["items"][0]["status"]
+    keep = ("embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")
+    status = {k: old[k] for k in keep if k in old}
+    status.update(privacyStatus="private", publishAt=publish_at)
+    r = requests.put(f"{API}/videos", params={"part": "status"}, headers=headers, timeout=30,
+                     json={"id": video_id, "status": status})
+    if r.status_code != 200:
+        raise YouTubeError(_explain(r))
+
+
 def playlist_id(refresh_token: str, title: str, description: str = "") -> str:
     """The id of the channel's playlist with this title. Makes a public playlist if there isn't one yet."""
     token = _access_token(refresh_token)

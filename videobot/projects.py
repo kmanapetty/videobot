@@ -218,6 +218,49 @@ def save_state(folder: Path) -> None:
         print(f"Could not save the bot's memory to GitHub: {e}")
 
 
+def claim_day(lineup: str, day: str) -> bool:
+    """Reserves a go-live day for one line-up ("brain", "morse", ...) so two runs never schedule two videos for
+    the same day (K, Dec 21: two Publish taps 9 seconds apart both got Tue 22 Dec). GitHub refuses a second
+    release file with the same name, so only one run can claim a day. Returns False if it was already taken."""
+    gh = _github()
+    if not gh:
+        return True
+    repo, headers = gh
+    try:
+        rel = _release(repo, headers)
+        name = f"bot-claim-{lineup}-{day}.txt"
+        if any(a["name"] == name for a in rel.get("assets", [])):
+            return False
+        upload = rel["upload_url"].split("{")[0]
+        r = requests.post(f"{upload}?name={name}", data=day.encode(), timeout=60,
+                          headers=dict(headers, **{"Content-Type": "text/plain"}))
+        if r.status_code == 422 and "already_exists" in r.text:
+            return False
+        if r.status_code >= 300:
+            print(f"Could not reserve {day} for {lineup}: GitHub answered {r.status_code}")
+        return True
+    except Exception as e:  # GitHub trouble shouldn't stop the upload; the saved memory still has the day
+        print(f"Could not reserve {day} for {lineup}: {e}")
+        return True
+
+
+def unclaim_day(lineup: str, day: str) -> None:
+    """Frees a day reserved by claim_day (the upload failed), and clears claims for days that have passed."""
+    gh = _github()
+    if not gh:
+        return
+    repo, headers = gh
+    try:
+        rel = _release(repo, headers)
+        today = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 86400))
+        for a in rel.get("assets", []):
+            n = a["name"]
+            if n.startswith("bot-claim-") and (n == f"bot-claim-{lineup}-{day}.txt" or n[-14:-4] < today):
+                requests.delete(f"{API}/repos/{repo}/releases/assets/{a['id']}", headers=headers, timeout=60)
+    except Exception as e:
+        print(f"Could not free {day} for {lineup}: {e}")
+
+
 def recent(limit: int = 5) -> list[str]:
     """Names (ids) of the most recent saved videos, newest first."""
     gh = _github()
