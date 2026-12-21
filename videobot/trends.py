@@ -120,6 +120,8 @@ def _matches(search: str, key: set[str]) -> bool:
 
 
 def _stem(word: str) -> str:
+    if word.endswith("ies") and len(word) > 5:
+        return word[:-3] + "y"
     for end in ("ing", "ed", "es", "s"):
         if word.endswith(end) and len(word) - len(end) >= 4:
             return word[: -len(end)]
@@ -135,6 +137,19 @@ def already_made(idea: str, made: list[str]) -> bool:
         if key and len(words & key) >= max(1, round(len(key) * 0.6)) and len(key & words) * 2 >= len(key | words) - 1:
             return True
     return False
+
+
+# Words in a search that don't say what it is about ("psychology facts about dreams" is about dreams).
+VAGUE = {"psychology", "psychological", "fact", "facts", "about", "feel", "feels", "feeling", "science", "video",
+         "videos", "shorts", "always", "really", "after", "before", "when", "from", "have", "has", "get", "make",
+         "makes", "just", "not", "its", "me", "myself", "hindi", "english"}
+
+
+def covered(search: str, made: list[str]) -> bool:
+    """True when a video already made is about everything this search asks, so it can't lead to a repeat:
+    "psychology facts about dreams" is covered by "Why You Forget Your Dreams So Fast"."""
+    subject = {_stem(w) for w in _words(search) - VAGUE}
+    return bool(subject) and any(subject <= {_stem(w) for w in _words(title)} for title in made)
 
 
 def search_hints(topic: str, limit: int = 8) -> list[str]:
@@ -175,7 +190,38 @@ class TrendIdea(BaseModel):
 
 
 class TrendIdeas(BaseModel):
-    ideas: list[TrendIdea] = Field(description="Up to 3 ideas, best first. Empty only if nothing in either list fits.")
+    ideas: list[TrendIdea] = Field(description="Up to 6 ideas, best first. Empty only if nothing in either list fits.")
+
+
+class Repeats(BaseModel):
+    repeats: list[int] = Field(description="The numbers of the new ideas that repeat a video already made. Empty if none do.")
+
+
+def drop_repeats(ideas: list[TrendIdea], made: list[str]) -> list[TrendIdea]:
+    """A second look by the free AI, for repeats that share no words with the video already made ("why your
+    brain hallucinates worlds while you sleep" and a video about dreams). If no AI answers, nothing is dropped."""
+    if not ideas or not made:
+        return ideas
+    prompt = f"""A YouTube channel must never offer a video idea on a subject it already made a video about.
+
+Videos already made:
+{chr(10).join("- " + m for m in made)}
+
+New ideas:
+{chr(10).join(f"{n}. {i.idea} (from the search: {i.trend})" for n, i in enumerate(ideas, 1))}
+
+Give the numbers of the new ideas that repeat a video already made: the same subject, even in other words or
+from another angle (dreams and "worlds you see while asleep" are the same subject). Two videos that only share
+a broad area (both about memory, both about sleep) are not repeats if they answer clearly different questions.
+"""
+    try:
+        bad = set(_ask(prompt, Repeats).repeats)
+    except Exception as e:
+        print(f"Repeat check: {e}")
+        return ideas
+    for n in sorted(bad & set(range(1, len(ideas) + 1))):
+        print(f"Already made, so not offered: {ideas[n - 1].idea}")
+    return [i for n, i in enumerate(ideas, 1) if n not in bad]
 
 
 def _ideas_prompt(trends: list[dict], searches: list[str], avoid: list[str]) -> str:
@@ -190,7 +236,7 @@ These searches are trending on Google today:
 People are also typing these into YouTube search right now:
 {chr(10).join("- " + s for s in searches) or "(none)"}
 
-Pick up to 3 searches from EITHER list above that link NATURALLY to brain or mind science, and turn each into
+Pick up to 6 searches from EITHER list above that link NATURALLY to brain or mind science, and turn each into
 one video idea (put the search, exactly as listed, in "trend"): an evergreen science question people would click while the trend is hot. Examples:
 - "daylight saving time" -> "What losing one hour of sleep does to your brain"
 - a big football final -> "Why your brain feels other people's wins and losses"
@@ -202,7 +248,7 @@ Rules:
 - Skip deaths, accidents, disasters, crimes, war, illness outbreaks, politics, elections, religion and
   anything sad or scary about real people. No medical advice. No maths puzzles.
 - No stereotypes about gender, race, religion, caste, region, nationality, age, body or disability.
-- No idea already made, not even in other words (same subject = same video): {"; ".join(avoid[:30]) or "(none yet)"}.
+- No idea already made, not even in other words (same subject = same video): {"; ".join(avoid) or "(none yet)"}.
 - What wins on this channel: an everyday feeling the viewer has had themselves, or a famous myth, about
   THEIR OWN brain, body or mind, worded to "you" (for example "Why your brain goes blank in an exam").
   The idea is never the trend itself: "Geminid meteor shower" or "saving money" is not a brain video.
@@ -212,7 +258,7 @@ Rules:
 """
 
 
-def _ask(prompt: str) -> TrendIdeas:
+def _ask(prompt: str, schema: type[BaseModel] = TrendIdeas):
     """A free AI only: Gemini first (Cloudflare's free allowance is kept for pictures), then Cloudflare."""
     from . import config
     from .script_writer import cloudflare_ask, gemini_ask
@@ -222,7 +268,7 @@ def _ask(prompt: str) -> TrendIdeas:
         if not ok:
             continue
         try:
-            return fn(prompt, TrendIdeas, temperature=0.4)
+            return fn(prompt, schema, temperature=0.4)
         except Exception as e:
             errors.append(f"{name}: {str(e)[:150]}")
     raise RuntimeError("No free AI could answer (" + "; ".join(errors or ["none set up"]) + ")")
@@ -238,7 +284,9 @@ def about_you(idea: str) -> bool:
 
 def brain_ideas(avoid: list[str] | None = None, limit: int = 3, geos=None) -> list[TrendIdea]:
     """Brain video ideas linked to today's Google trends or to what people search on YouTube right now,
-    best first (empty if there is no good link)."""
+    best first (empty if there is no good link). `avoid` lists the videos already made: their subjects are never
+    offered again (K, 21 Dec 2026)."""
+    made = [a for a in avoid or [] if a.strip()]
     trends = trending_now(tuple(geos) if geos else tuple(GEOS))
     searches: list[str] = []
     for seed in BRAIN_SEEDS:
@@ -246,18 +294,25 @@ def brain_ideas(avoid: list[str] | None = None, limit: int = 3, geos=None) -> li
     LAST.update(trends=trends, searches=searches)
     if not trends and not searches:
         return []
+    # Searches about a video already made are taken out first, so the AI spends its ideas on new subjects.
+    old = [q for q in searches + [t["term"] for t in trends] if covered(q, made)]
+    if old:
+        print("Searches skipped, already made: " + "; ".join(old))
+    trends = [t for t in trends if t["term"] not in old]
+    searches = [q for q in searches if q not in old]
+    if not trends and not searches:
+        return []
     try:
-        ideas = _ask(_ideas_prompt(trends[:150], searches[:30], avoid or [])).ideas
+        ideas = _ask(_ideas_prompt(trends[:150], searches[:30], made)).ideas
     except Exception as e:
         print(f"Trend ideas: {e}")
         return []
     print("Trend ideas from the AI: " + ("; ".join(f"{i.trend} -> {i.idea} ({i.score})" for i in ideas) or "none"))
     known = {t["term"].lower() for t in trends} | {q.lower() for q in searches}
-    seen = {a.lower() for a in (avoid or [])}
     good = [i for i in ideas if i.score >= MIN_SCORE and i.trend.lower() in known
-            and i.idea.strip() and i.idea.lower() not in seen and not already_made(i.idea, avoid or [])
-            and about_you(i.idea)]
+            and i.idea.strip() and not already_made(i.idea, made) and about_you(i.idea)]
     good.sort(key=lambda i: -i.score)
+    good = drop_repeats(good, made)
     LAST["ideas"] = good
     print("Trend ideas: " + ("; ".join(f"{i.trend} -> {i.idea} ({i.score})" for i in good) or "none today"))
     return good[:limit]

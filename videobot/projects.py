@@ -177,6 +177,15 @@ def _download_state() -> dict[str, bytes] | None:
         return {n: z.read(n) for n in z.namelist() if "/" not in n and not n.startswith(".")}
 
 
+def saved_state_file(name: str) -> bytes | None:
+    """The newest saved copy of one memory file (another run may have saved it since this run started)."""
+    try:
+        return (_download_state() or {}).get(name)
+    except Exception as e:
+        print(f"Could not read {name} from the bot's memory: {e}")
+        return None
+
+
 def load_state(folder: Path) -> bool:
     """Gets the bot's memory (owner, encrypted YouTube sign-in) from GitHub. Returns False if there is none."""
     try:
