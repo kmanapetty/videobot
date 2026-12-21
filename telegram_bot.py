@@ -1451,13 +1451,76 @@ def taken_days(lineup: str) -> set[str]:
     return days
 
 
-def next_free(lineup: str, at: datetime) -> datetime:
+def youtube_days_safe(channel: str) -> set[str]:
+    try:
+        return set(youtube_days(channel))
+    except Exception as e:
+        print(f"Could not read the {channel} channel's go-live days: {e}")
+        return set()
+
+
+def next_free(lineup: str, at: datetime, extra: set[str] | None = None) -> datetime:
     """`at`, or the same time on the next day with nothing going live in this line-up (K, Dec 17: one video a
     day; another one moves to the next free day, and the Morse plan moves along after it)."""
-    taken = taken_days(lineup)
+    taken = taken_days(lineup) | (extra or set())
     while at.date().isoformat() in taken:
         at += timedelta(days=1)
     return at
+
+
+def claim_free(lineup: str, at: datetime) -> datetime:
+    """`at`, or the next day after it that no other run has reserved for this line-up."""
+    from videobot import projects
+    for _ in range(60):
+        if at.date().isoformat() not in taken_days(lineup) and \
+                projects.claim_day(lineup, at.astimezone(ZoneInfo("Asia/Kolkata")).date().isoformat()):
+            return at
+        at += timedelta(days=1)
+    return at
+
+
+def youtube_days(channel: str) -> dict[str, list[dict]]:
+    """Day (India time) -> the channel's videos waiting to go live that day, read from YouTube itself, so a day
+    counts as taken even when the bot's memory missed an upload (two runs saved it at once, Dec 21)."""
+    from videobot import youtube
+    refresh = youtube.load_refresh_token(yt_token_file(channel), TOKEN) if youtube.configured() else None
+    if not refresh:
+        return {}
+    days: dict[str, list[dict]] = {}
+    for v in youtube.scheduled(refresh):
+        at = datetime.strptime(v["publish_at"][:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+        days.setdefault(at.astimezone(ZoneInfo("Asia/Kolkata")).date().isoformat(), []).append(v)
+    return days
+
+
+def fix_clashes(chat_id: int | None = None) -> None:
+    """If two Brain videos are set to go live on the same day, moves the later upload to the next free day
+    (K, Dec 17: one video a day; Dec 21: two went to Tue 22 Dec) and says so."""
+    from videobot import projects, youtube
+    from videobot import schedule as sch
+    chat_id = chat_id or owner_chat()
+    for channel, hhmm in GO_LIVE.items():
+        try:
+            days = youtube_days(channel)
+            refresh = youtube.load_refresh_token(yt_token_file(channel), TOKEN)
+            for day, vids in sorted(days.items()):
+                for v in vids[1:]:
+                    at = sch._at(datetime.strptime(day, "%Y-%m-%d").date(), hhmm)
+                    while True:
+                        at += timedelta(days=1)
+                        key = at.date().isoformat()
+                        if key not in days and key not in taken_days(channel) and projects.claim_day(channel, key):
+                            break
+                    youtube.reschedule(refresh, v["id"], at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+                    days.setdefault(at.date().isoformat(), []).append(v)
+                    take_day(channel, at)
+                    print(f"Moved {v['title']} from {day} to {at.date()}")
+                    if chat_id:
+                        send(chat_id, f"📅 Two {CHANNELS.get(channel, channel)} videos were set to go live on "
+                                      f"{sch.pretty_day(day)}, so I moved \"{v['title']}\" to "
+                                      f"{at.strftime('%-I:%M %p on %a %-d %b')} India time (one video a day).")
+        except Exception as e:
+            print(f"Could not check the {channel} channel's go-live days: {e}")
 
 
 def take_day(lineup: str, at: datetime) -> None:
@@ -1888,6 +1951,7 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
         return None
     if publish_at and publish_at.timestamp() < time.time() + 15 * 60:
         publish_at = None  # too close (or already past): just post it now
+    claimed, lineup = "", channel
     video = VIDEOS.get(message.get("message_id"))
     try:
         if not video or not video.exists():
@@ -1901,12 +1965,16 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
             if publish_at.timestamp() < time.time() + 15 * 60:
                 publish_at = None
         elif publish_at is None and channel in GO_LIVE:  # Brain videos: 7:30 PM, whenever K taps Publish
-            publish_at = next_free(lineup, next_at(GO_LIVE[channel]))
+            publish_at = next_free(lineup, next_at(GO_LIVE[channel]), extra=youtube_days_safe(channel))
         earlier = already_posted(channel, title, refresh)
         if earlier:
             send(chat_id, f"✅ This video is already on your {name} channel, so I didn't upload it again "
                           f"(YouTube hides repeats): {earlier}")
             return earlier
+        if publish_at and channel in GO_LIVE and lineup not in sch.SERIES:
+            # Another run may be scheduling a video right now: reserve the day first (one video a day, K Dec 17).
+            publish_at = claim_free(lineup, publish_at)
+            claimed = publish_at.astimezone(ZoneInfo(sch.TZ)).date().isoformat()
         when = publish_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if publish_at else None
         meta = youtube.build_metadata(title, description, hashtags, publish_at=when)
         send(chat_id, f"📤 Posting to your {name} channel...")
@@ -1944,6 +2012,9 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
     except Exception as e:
         traceback.print_exc()
         send(chat_id, f"⚠️ Couldn't post to YouTube: {e}")
+    if claimed:  # nothing was scheduled, so the day is free again
+        from videobot import projects
+        projects.unclaim_day(lineup, claimed)
     return None
 
 
@@ -2058,6 +2129,7 @@ def main() -> None:
         print("Bot running. Press Ctrl+C to stop.")
         while True:
             run_once(time.time(), wait=50)
+    fix_clashes()  # two Brain videos set for the same day: move one to the next free day
     run_schedule()  # daily videos from the idea list, when one is due
     run_series()  # the Morse code Shorts: made the evening before, uploaded on the day
     run_queue()  # videos saved for after the free pictures reset (only ones you said yes to)
