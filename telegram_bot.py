@@ -1322,6 +1322,10 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
                 slot["state"] = "skipped"
                 send(chat_id, f"⚠️ I couldn't make {sch.pretty_day(day)}'s {cfg['name']} Short: {str(e)[:300]}\n"
                               "The same Short will be made for the next day.")
+            elif force:  # K asked for it and was told "about 20 minutes": never leave that unanswered
+                send(chat_id, f"⚠️ I couldn't make {sch.pretty_day(day)}'s {cfg['name']} Short just now: "
+                              f"{str(e)[:300]}\nI'll try again by myself later. "
+                              f"Or send /{name} now to try again yourself.")
         sch.save_done(STATE_DIR, done)
         persist()
         did = 1
