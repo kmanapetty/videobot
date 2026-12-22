@@ -245,6 +245,17 @@ def test_series_wishes_keep_each_short_to_its_idea():
     assert ideas[3] in b.series_wishes(ideas, 5)
 
 
+def test_morse_shorts_in_a_row_get_different_places_and_people():
+    import telegram_bot as b
+    from videobot import schedule as sch
+    ideas = sch.series_ideas("morse")
+    looks = [(p, h) for k in range(len(ideas)) for p in b.MORSE_PLACES if p in b.series_wishes(ideas, k)
+             for h in b.MORSE_HEROES if h in b.series_wishes(ideas, k)]
+    assert len(looks) == len(ideas) and len(set(looks)) == len(ideas)
+    assert all(a[0] != c[0] and a[1] != c[1] for a, c in zip(looks, looks[1:]))
+    assert "dark lake" in b.series_wishes(ideas, 8)  # told to stay away from it
+
+
 def test_morse_videos_never_get_a_part_number():
     import telegram_bot as b
     s = Script(title="Can You Talk With Just Two Sounds?", hook="h", scenes=[Scene(narration="Hi", visual="v")])
