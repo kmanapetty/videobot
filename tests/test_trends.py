@@ -57,7 +57,8 @@ def test_hints_reach_the_script_prompt():
 
 def fake_ideas(monkeypatch, ideas):
     monkeypatch.setattr(trends, "trending_now", lambda geos=None: trends.parse_rss(RSS, "US"))
-    monkeypatch.setattr(trends, "_ask", lambda prompt: trends.TrendIdeas(ideas=ideas))
+    monkeypatch.setattr(trends, "_ask", lambda prompt, schema=trends.TrendIdeas:
+                        trends.TrendIdeas(ideas=ideas) if schema is trends.TrendIdeas else schema(repeats=[]))
 
 
 def test_brain_ideas_keep_only_strong_real_links(monkeypatch):
@@ -77,7 +78,7 @@ def test_brain_ideas_keep_only_strong_real_links(monkeypatch):
 
 
 def test_no_trends_means_no_ideas(monkeypatch):
-    monkeypatch.setattr(trends, "_ask", lambda prompt: pytest.fail("the AI shouldn't be asked"))
+    monkeypatch.setattr(trends, "_ask", lambda prompt, *a: pytest.fail("the AI shouldn't be asked"))
     assert trends.brain_ideas() == []
 
 
@@ -271,3 +272,68 @@ def test_ideas_already_made_in_other_words_are_skipped():
     assert not already_made("Why your brain never stops thinking even when you try", made)
     assert not already_made("Why your brain feels tired after exams", made)
     assert not already_made("Why your brain feels foggy", [])
+
+
+# K, 21 Dec 2026: these three were offered although "Why Your Brain Feels Foggy" and two dream videos were made.
+DEC_21 = [
+    trends.TrendIdea(trend="why does my brain never stop thinking", idea="Why your brain never stops talking to itself",
+                     why="x", score=10),
+    trends.TrendIdea(trend="why does my brain feel foggy", idea="Why your brain feels foggy when you are exhausted",
+                     why="x", score=10),
+    trends.TrendIdea(trend="psychology facts about dreams",
+                     idea="Why your brain hallucinates entire worlds while you sleep", why="x", score=9)]
+
+
+def test_searches_about_a_video_already_made_are_skipped():
+    made = ["Why You Forget Your Dreams So Fast", "Why Your Brain Feels Foggy"]
+    assert trends.covered("psychology facts about dreams", made)
+    assert trends.covered("why does my brain feel foggy", made)
+    assert not trends.covered("why does my brain never stop thinking", made)
+    assert not trends.covered("psychology facts", made)  # says nothing about the subject
+    assert not trends.covered("psychology facts about dreams", [])
+
+
+def test_old_videos_are_never_offered_again(bot, monkeypatch):
+    fake_ideas(monkeypatch, DEC_21)
+    monkeypatch.setattr(trends, "suggestions", lambda q, country="IN": [i.trend for i in DEC_21])
+    bot.remember_video("a", bot.Request(topic="What happens in your brain when it feels foggy"), "Why Your Brain Feels Foggy")
+    # The title doesn't name the subject the same way, but the topic asked for does.
+    bot.remember_video("b", bot.Request(topic="Why your brain forgets dreams after waking"), "Gone by Breakfast")
+    for n in range(20):  # the recent list only keeps 15 videos: older ones must still count
+        bot.remember_video(f"m{n}", bot.Request(topic=f"Morse code: lesson {n}"), f"Morse code lesson {n}")
+    assert len(bot.history()) == 15 and not any("Foggy" in h["title"] for h in bot.history())
+    assert not any("Morse" in t for t in bot.made_titles())
+    bot.handle(1, "trends today")
+    offered = [m["text"] for m in bot.TG if "Should I make" in m.get("text", "")]
+    assert len(offered) == 1 and "never stops talking" in offered[0]
+
+
+def test_videos_on_the_brain_channel_count_as_made(bot, monkeypatch):
+    from videobot import youtube
+    monkeypatch.setattr(youtube, "configured", lambda: True)
+    monkeypatch.setattr(youtube, "load_refresh_token", lambda *a: "r")
+    monkeypatch.setattr(youtube, "all_uploads", lambda r: [{"title": "Why Hunger Turns You Into a Grump #facts"}])
+    assert bot.made_titles() == ["Why Hunger Turns You Into a Grump"]
+
+    def down(r):
+        raise youtube.YouTubeError("down")
+    monkeypatch.setattr(youtube, "all_uploads", down)
+    assert bot.made_titles() == []  # YouTube being down never stops the trends
+
+
+def test_two_videos_made_at_once_are_both_remembered(bot, monkeypatch):
+    from videobot import projects
+    other = json.dumps([{"title": "Why Some Songs Give You Chills", "topic": "music chills"}]).encode()
+    monkeypatch.setattr(projects, "saved_state_file", lambda name: other)
+    bot.remember_video("a", bot.Request(topic="Why we yawn"), "Why You Yawn")
+    assert [m["title"] for m in bot.made_list()] == ["Why Some Songs Give You Chills", "Why You Yawn"]
+
+
+def test_second_look_drops_repeats_in_other_words(monkeypatch):
+    monkeypatch.setattr(trends, "_ask", lambda prompt, schema: schema(repeats=[3, 9]))
+    assert trends.drop_repeats(DEC_21, ["Why You Forget Your Dreams So Fast"]) == DEC_21[:2]
+
+    def down(prompt, schema):
+        raise RuntimeError("no AI")
+    monkeypatch.setattr(trends, "_ask", down)
+    assert trends.drop_repeats(DEC_21, ["x"]) == DEC_21
