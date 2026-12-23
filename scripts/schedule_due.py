@@ -15,12 +15,17 @@ def main() -> None:
             names = z.namelist()
             sched = json.loads(z.read(sch.SCHEDULE)) if sch.SCHEDULE in names else {}
             done = json.loads(z.read(sch.DONE)) if sch.DONE in names else {}
+            signins = json.loads(z.read(sch.SIGNINS)) if sch.SIGNINS in names else {}
+            tokens = {c: z.getinfo(f).file_size > 0 for c, f in sch.TOKEN_FILES.items() if f in names}
     except Exception:
         print(0)
         return
     due = sch.due_slot(sched, done)
     series = sch.series_due(sched, done)  # series videos (Morse code): made the evening before, posted on the day
-    print(1 if due or series else 0)
+    ask = [c for c, has in tokens.items() if sch.signin_due(c, signins, has)]  # a YouTube sign-in to renew
+    print(1 if due or series or ask else 0)
+    if ask:
+        print(f"YouTube sign-in to check: {', '.join(ask)}", file=sys.stderr)
     if due:
         print(f"Daily video due: {due[0]} {due[1]}", file=sys.stderr)
     for what, name, day, _ in series:

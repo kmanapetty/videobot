@@ -9,6 +9,7 @@ Standard library only, so the quick check in the GitHub workflow can use it with
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 import time
@@ -37,8 +38,40 @@ def load(folder: Path) -> dict:
     return _read(folder / SCHEDULE, {})
 
 
+def merge(base, mine, theirs):
+    """Two runs changed the same notes: keeps both runs' changes since `base`. If both changed the very same
+    thing, mine wins. (Dec 21: /morse now wiped the note that Part 15 was made, so it was made twice.)"""
+    if mine == base:
+        return theirs
+    if theirs == base or mine == theirs:
+        return mine
+    if isinstance(mine, dict) and isinstance(theirs, dict):
+        base = base if isinstance(base, dict) else {}
+        gone, out = object(), {}
+        for k in [*theirs, *(k for k in mine if k not in theirs)]:
+            v = merge(base.get(k, gone), mine.get(k, gone), theirs.get(k, gone))
+            if v is not gone:
+                out[k] = v
+        return out
+    if isinstance(mine, list) and isinstance(theirs, list):
+        base = base if isinstance(base, list) else []
+        out = [x for x in theirs if x in mine or x not in base] + [x for x in mine if x not in base and x not in theirs]
+        try:
+            return sorted(out)
+        except TypeError:
+            return out
+    return mine
+
+
+class Notes(dict):
+    """What the bot has made, and how it looked when this copy was read (so saving only adds our changes)."""
+    base: dict = {}
+
+
 def load_done(folder: Path) -> dict:
-    return _read(folder / DONE, {})
+    done = Notes(_read(folder / DONE, {}))
+    done.base = copy.deepcopy(dict(done))
+    return done
 
 
 def save(folder: Path, sched: dict) -> None:
@@ -48,7 +81,31 @@ def save(folder: Path, sched: dict) -> None:
 
 def save_done(folder: Path, done: dict) -> None:
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / DONE).write_text(json.dumps(done, ensure_ascii=False, indent=1))
+    out = dict(done)
+    if isinstance(done, Notes):  # the file may have changed since this copy was read
+        out = merge(done.base, out, _read(folder / DONE, {}))
+        done.base = copy.deepcopy(dict(done))
+    (folder / DONE).write_text(json.dumps(out, ensure_ascii=False, indent=1))
+
+
+# ---- YouTube sign-ins: Google ends them after 7 days while K's Google app is in "Testing" (K, Dec 23) ----
+SIGNINS = "signins.json"  # {"scout": {"at": when K signed in, "told": when the bot last asked}}
+TOKEN_FILES = {"scout": "youtube.token", "brain": "youtube-brain.token"}
+SIGNIN_LASTS = 7 * 86400
+WARN_BEFORE = 86400
+ASK_AGAIN = 20 * 3600
+
+
+def signin_due(channel: str, signins: dict, has_token: bool, now: float | None = None) -> bool:
+    """Should the bot ask K to connect this channel again now? From a day before the sign-in runs out, once a
+    day, between 8 AM and 10 PM India time. A sign-in with no saved time is checked once."""
+    now = now if now is not None else time.time()
+    s = signins.get(channel, {})
+    if not 8 <= datetime.fromtimestamp(now, ZoneInfo(TZ)).hour < 22:
+        return False
+    if now - s.get("told", 0) < ASK_AGAIN:
+        return False
+    return not has_token or "at" not in s or now >= s["at"] + SIGNIN_LASTS - WARN_BEFORE
 
 
 def clean_times(times: list[str]) -> list[str]:

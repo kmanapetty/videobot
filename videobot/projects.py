@@ -172,6 +172,20 @@ def _find_asset(name: str):
     return rel, asset, gh
 
 
+SHARED_NOTES = {"schedule_done.json", "posted.json", "parts.json", "playlists.json", "signins.json"}
+_SYNCED: dict[str, bytes] = {}  # each file as it was when this run last loaded or saved the memory
+
+
+def _merge_notes(name: str, mine: bytes, theirs: bytes) -> bytes:
+    """Both this run and another one changed these notes: keep both changes."""
+    from .schedule import merge
+    try:
+        base = json.loads(_SYNCED.get(name) or b"{}")
+        return json.dumps(merge(base, json.loads(mine), json.loads(theirs)), ensure_ascii=False, indent=1).encode()
+    except ValueError:
+        return mine
+
+
 _LOADED_AT = [0.0]  # when this run loaded the memory; files changed after that are this run's changes
 
 
@@ -197,6 +211,8 @@ def load_state(folder: Path) -> bool:
         folder.mkdir(parents=True, exist_ok=True)
         for name, data in files.items():
             (folder / name).write_bytes(data)
+        _SYNCED.clear()
+        _SYNCED.update(files)
         _LOADED_AT[0] = time.time() + 0.01
         return True
     except Exception as e:
@@ -215,9 +231,14 @@ def save_state(folder: Path) -> None:
         merged = (_download_state() or {}) if asset else {}
         for f in folder.glob("*"):
             if f.is_file() and (f.stat().st_mtime > _LOADED_AT[0] or f.name not in merged):
-                merged[f.name] = f.read_bytes()
+                mine = f.read_bytes()
+                if f.name in SHARED_NOTES and f.name in merged:
+                    mine = _merge_notes(f.name, mine, merged[f.name])
+                merged[f.name] = mine
         for name, data in merged.items():  # keep the local copy up to date too
             (folder / name).write_bytes(data)
+        _SYNCED.clear()
+        _SYNCED.update(merged)
         _LOADED_AT[0] = time.time() + 0.01
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:

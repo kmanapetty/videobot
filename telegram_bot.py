@@ -1233,7 +1233,11 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
         if any(parts):  # topics whose Part K already published (by hand, or before the series) are skipped
             posted = scout_posted_part(cfg["channel"])
             done_n = sorted(i for i, p in enumerate(parts) if p is not None and p <= posted)
-            if done_n != state.get("published", []):
+            old = [d for d, s in state["slots"].items() if s.get("state") == "trying" and s.get("n") in done_n
+                   and not s.get("replaces") and time.time() - s.get("started", 0) > 45 * 60]
+            for d in old:  # this topic is on YouTube already (Dec 22: Part 15 was made twice); make the next one
+                del state["slots"][d]
+            if old or done_n != state.get("published", []):
                 state["published"] = done_n
                 sch.save_done(STATE_DIR, done)
                 persist()
@@ -1284,13 +1288,8 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
         live = sch._at(datetime.strptime(day, "%Y-%m-%d").date(), cfg["time"])
         if what == "post":
             if not signed_in(cfg["channel"]):  # doesn't use up a try: it uploads by itself once K has signed in
-                if not slot.get("asked_sign_in"):
-                    slot["asked_sign_in"] = True
-                    send(chat_id, f"🔑 {sch.pretty_day(day)}'s {cfg['name']} Short can't be uploaded until you sign in "
-                                  f"to YouTube again: send /youtube {cfg['channel']}")
-                    sch.save_done(STATE_DIR, done)
-                    persist()
-                continue
+                print(f"Series {name}: {day}'s upload waits for a YouTube sign-in ({cfg['channel']})")
+                continue  # check_signins asks for it
             slot["post_tries"] = slot.get("post_tries", 0) + 1
             link = post_to_youtube(chat_id, slot["msg"], cfg["channel"], publish_at=live)
             if link:
@@ -1601,6 +1600,49 @@ def series_time_for(message: dict, name: str = "morse") -> tuple[datetime, str |
     if day:
         return sch._at(datetime.strptime(day, "%Y-%m-%d").date(), cfg["time"]), day
     return next_free(name, next_at(cfg["time"])), None
+
+
+def note_signin(channel: str, **what) -> None:
+    from videobot import schedule as sch
+    f = STATE_DIR / sch.SIGNINS
+    signins = sch._read(f, {})
+    signins.setdefault(channel, {}).update(what)
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(signins))
+    persist()
+
+
+def check_signins() -> None:
+    """Google ends each YouTube sign-in after 7 days. Asks K to connect again a day before, or as soon as it has
+    stopped working, with a Connect button (K, Dec 23: the bot only noticed when an upload failed)."""
+    from videobot import schedule as sch, youtube
+    chat_id = owner_chat()
+    if not chat_id or not youtube.configured():
+        return
+    for channel, name in CHANNELS.items():
+        token = yt_token_file(channel)
+        signins = sch._read(STATE_DIR / sch.SIGNINS, {})
+        if not token.exists() or not sch.signin_due(channel, signins, signed_in(channel)):
+            continue  # never connected, or nothing to ask yet
+        works = False
+        if signed_in(channel):
+            try:
+                youtube._access_token(youtube.load_refresh_token(token, TOKEN))
+                works = True
+            except youtube.SignInExpired:
+                token.write_bytes(b"")
+            except Exception as e:
+                print(f"Could not check the {channel} sign-in: {e}")
+                continue
+        if works and "at" not in signins.get(channel, {}):  # signed in before the bot noted the time
+            note_signin(channel, at=time.time() - sch.SIGNIN_LASTS + 2 * sch.WARN_BEFORE)  # ask again tomorrow
+            continue
+        send(chat_id, (f"🔑 Your {name} channel's YouTube sign-in runs out within a day. " if works else
+                       f"🔑 Your {name} channel's YouTube sign-in has stopped, so nothing can be uploaded there. ")
+             + "Google does this every 7 days. Tap the button when you have 2 minutes.",
+             reply_markup=json.dumps({"inline_keyboard": [[{"text": f"🔑 Connect {name}",
+                                                            "callback_data": f"yc:{channel}"}]]}))
+        note_signin(channel, told=time.time())
 
 
 def signed_in(channel: str) -> bool:
@@ -1995,7 +2037,7 @@ def connect_youtube(chat_id: int, channel: str = "scout") -> bool:
             print(f"Could not read the channel name: {e}")
             title = ""
         youtube.save_refresh_token(yt_token_file(channel), refresh, TOKEN)
-        persist()
+        note_signin(channel, at=time.time(), told=0)
         send(chat_id, f"✅ {name} button connected" + (f" to the YouTube channel \"{title}\"" if title else "")
                       + f". Tap \"Publish to {name}\" under any video."
                       + ("\nIf that's the wrong channel, send /youtube again and pick the other one in Google's list."
@@ -2211,6 +2253,7 @@ def main() -> None:
         print("Bot running. Press Ctrl+C to stop.")
         while True:
             run_once(time.time(), wait=50)
+    check_signins()  # ask K to connect YouTube again before (or as soon as) a sign-in runs out
     fix_clashes()  # two Brain videos set for the same day: move one to the next free day
     run_schedule()  # daily videos from the idea list, when one is due
     run_series()  # the Morse code Shorts: made the evening before, uploaded on the day

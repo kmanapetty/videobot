@@ -455,14 +455,11 @@ def test_waiting_for_a_sign_in_does_not_use_up_upload_tries(bot, monkeypatch):
     monkeypatch.setattr(bot, "signed_in", lambda channel: False)
     monkeypatch.setattr(bot, "post_to_youtube", lambda *a, **k: 1 / 0)
     monkeypatch.setattr(sch, "series_due", lambda *a, **k: [("post", "scout", "2026-12-23", None)])
-    said = []
-    monkeypatch.setattr(bot, "send", lambda chat_id, text, *a, **k: said.append(text))
     sch.save_done(bot.STATE_DIR, {"series": {"scout": {"since": 1, "slots": {
         "2026-12-23": {"n": 3, "state": "ready", "post_tries": 2, "msg": {"message_id": 1}}}}}})
     for _ in range(2):
         bot.run_series(chat_id=111)
     assert sch.load_done(bot.STATE_DIR)["series"]["scout"]["slots"]["2026-12-23"]["post_tries"] == 2
-    assert len([t for t in said if "/youtube scout" in t]) == 1  # asked once, not every hour
 
 
 def test_unschedule_keeps_the_video_private_without_a_go_live_time(monkeypatch):
