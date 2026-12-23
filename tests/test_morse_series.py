@@ -4,7 +4,7 @@ import importlib
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -404,3 +404,74 @@ def test_extra_morse_video_skips_plan_days_and_plan_moves_on(bot, monkeypatch):
     # The plan doesn't make a Short for the day the extra video took.
     eve = datetime.combine(at.date() - timedelta(days=1), datetime.min.time()).replace(hour=17, minute=5, tzinfo=IST)
     assert not [d for d in sch.series_due({}, done, eve.timestamp()) if d[0] == "make" and d[2] == at.date().isoformat()]
+
+
+def redo_after_upload(bot, monkeypatch, make):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(ts("2026-12-23 10:20"), tz)
+    monkeypatch.setattr(bot, "datetime", Clock)
+    sch.save_done(bot.STATE_DIR, {"series": {"morse": {"since": ts("2026-12-15 09:00"), "slots": {
+        "2026-12-22": {"n": 6, "state": "posted", "vid": "m", "link": "https://youtube.com/shorts/live"},
+        "2026-12-23": {"n": 7, "state": "posted", "vid": "old", "link": "https://youtube.com/shorts/OLD"}}}}})
+    monkeypatch.setattr(bot, "make_series_video", make)
+    bot.handle(111, "/morse redo")
+    return sch.load_done(bot.STATE_DIR)["series"]["morse"]["slots"]["2026-12-23"]
+
+
+def test_morse_redo_after_the_upload_swaps_the_scheduled_short(bot, monkeypatch):
+    from videobot import youtube
+    made = []
+    sent = {"message_id": 3, "caption": "🎬 New camp word\n\nMorse", "video": {"file_id": "N"},
+            "reply_markup": {"x": "edit:new"}}
+    slot = redo_after_upload(bot, monkeypatch, lambda c, name, idea, day, live: made.append((idea, day)) or sent)
+    assert made == [(sch.series_ideas("morse")[7], "2026-12-23")]
+    assert slot["state"] == "ready" and slot["replaces"].endswith("OLD")
+    assert bot.series_replaces(sent).endswith("OLD")
+
+    stopped = []
+    monkeypatch.setattr(youtube, "configured", lambda: True)
+    monkeypatch.setattr(youtube, "load_refresh_token", lambda *a: "r")
+    monkeypatch.setattr(youtube, "recent_uploads", lambda r: {"New camp word": "https://youtube.com/shorts/OLD"})
+    monkeypatch.setattr(youtube, "upload", lambda *a: "https://youtube.com/shorts/NEW")
+    monkeypatch.setattr(youtube, "unschedule", lambda r, vid: stopped.append(vid))
+    monkeypatch.setattr(bot, "download_video", lambda m: "v.mp4")
+    monkeypatch.setattr(bot, "add_to_its_playlist", lambda *a: "")
+    # Even with the same title, the new version is uploaded and only the old one is held back.
+    assert bot.post_to_youtube(111, sent, "scout", publish_at=sch._at(date(2026, 12, 23), "19:00")).endswith("NEW")
+    assert stopped == ["OLD"]
+    assert sch.load_done(bot.STATE_DIR)["series"]["morse"]["slots"]["2026-12-23"]["state"] == "posted"
+
+
+def test_failed_redo_leaves_the_uploaded_short_alone(bot, monkeypatch):
+    def fail(*a):
+        raise RuntimeError("no pictures")
+    slot = redo_after_upload(bot, monkeypatch, fail)
+    assert slot == {"n": 7, "state": "posted", "vid": "old", "link": "https://youtube.com/shorts/OLD"}
+
+
+def test_waiting_for_a_sign_in_does_not_use_up_upload_tries(bot, monkeypatch):
+    monkeypatch.setattr(bot, "signed_in", lambda channel: False)
+    monkeypatch.setattr(bot, "post_to_youtube", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr(sch, "series_due", lambda *a, **k: [("post", "scout", "2026-12-23", None)])
+    sch.save_done(bot.STATE_DIR, {"series": {"scout": {"since": 1, "slots": {
+        "2026-12-23": {"n": 3, "state": "ready", "post_tries": 2, "msg": {"message_id": 1}}}}}})
+    for _ in range(2):
+        bot.run_series(chat_id=111)
+    assert sch.load_done(bot.STATE_DIR)["series"]["scout"]["slots"]["2026-12-23"]["post_tries"] == 2
+
+
+def test_unschedule_keeps_the_video_private_without_a_go_live_time(monkeypatch):
+    from videobot import youtube
+
+    class R:
+        status_code = 200
+        def json(self):
+            return {"items": [{"status": {"privacyStatus": "private", "publishAt": "x", "license": "youtube"}}]}
+    put = []
+    monkeypatch.setattr(youtube, "_access_token", lambda r: "t")
+    monkeypatch.setattr(youtube.requests, "get", lambda *a, **k: R())
+    monkeypatch.setattr(youtube.requests, "put", lambda *a, **k: put.append(k["json"]["status"]) or R())
+    youtube.unschedule("r", "OLD")
+    assert put == [{"license": "youtube", "privacyStatus": "private"}]
