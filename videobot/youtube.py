@@ -295,9 +295,9 @@ def scheduled(refresh_token: str, limit: int = 50) -> list[dict]:
     return sorted(out, key=lambda v: v["uploaded"])
 
 
-def reschedule(refresh_token: str, video_id: str, publish_at: str) -> None:
+def reschedule(refresh_token: str, video_id: str, publish_at: str | None) -> None:
     """Moves a scheduled video to another go-live time (UTC, like 2026-12-23T14:00:00Z), keeping its other
-    settings (made for kids, licence and so on) as they are."""
+    settings (made for kids, licence and so on) as they are. None: it stays private and never goes live by itself."""
     token = _access_token(refresh_token)
     headers = {"Authorization": f"Bearer {token}"}
     r = requests.get(f"{API}/videos", headers=headers, timeout=30, params={"part": "status", "id": video_id})
@@ -306,11 +306,18 @@ def reschedule(refresh_token: str, video_id: str, publish_at: str) -> None:
     old = r.json()["items"][0]["status"]
     keep = ("embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")
     status = {k: old[k] for k in keep if k in old}
-    status.update(privacyStatus="private", publishAt=publish_at)
+    status["privacyStatus"] = "private"
+    if publish_at:
+        status["publishAt"] = publish_at
     r = requests.put(f"{API}/videos", params={"part": "status"}, headers=headers, timeout=30,
                      json={"id": video_id, "status": status})
     if r.status_code != 200:
         raise YouTubeError(_explain(r))
+
+
+def unschedule(refresh_token: str, video_id: str) -> None:
+    """Keeps a scheduled video private, so it doesn't go live by itself. Nothing is deleted."""
+    reschedule(refresh_token, video_id, None)
 
 
 def playlist_id(refresh_token: str, title: str, description: str = "") -> str:

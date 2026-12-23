@@ -1225,7 +1225,7 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
         for slot in state["slots"].values():  # K published it by hand (maybe before this code knew to note it)
             if slot.get("state") == "ready" and slot.get("msg"):
                 link = already_posted(cfg["channel"], parse_caption(slot["msg"].get("caption", ""))[0])
-                if link:
+                if link and link != slot.get("replaces"):  # not the old version this one takes over from
                     slot.update(state="posted", link=link)
                     sch.save_done(STATE_DIR, done)
                     persist()
@@ -1242,11 +1242,22 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
             sch.save_done(STATE_DIR, done)
             persist()
     due = sch.series_due(sched, done, now=datetime.now(ZoneInfo(sch.TZ)).timestamp())
+    before_redo = None
     if force:
         mk = next((d for d in due if d[0] == "make" and d[1] == force), None)
         slots = sch.series_state(done, force)["slots"]
         ready = sorted(k for k, v in slots.items() if v.get("state") == "ready")
-        if redo and ready:  # the coming Short, made again; the new one replaces it
+        now = datetime.now(ZoneInfo(sch.TZ))
+        uploaded = sorted(k for k, v in slots.items() if v.get("state") == "posted" and v.get("link") and now < sch._at(
+            datetime.strptime(k, "%Y-%m-%d").date(), sch.SERIES[force]["time"]) - timedelta(hours=1))
+        if redo and uploaded and (not ready or uploaded[0] < ready[0]):
+            # Already on YouTube, waiting for its time (K, Dec 23): the old one stays set to go live until the
+            # new one is uploaded, so the day is never left empty.
+            old = slots[uploaded[0]]
+            before_redo = dict(old)
+            old.update(state="trying", tries=0, replaces=old["link"])
+            mk = ("make", force, uploaded[0], old["n"])
+        elif redo and ready:  # the coming Short, made again; the new one replaces it
             old = slots[ready[0]]
             live = sch._at(datetime.strptime(ready[0], "%Y-%m-%d").date(), sch.SERIES[force]["time"])
             if datetime.now(ZoneInfo(sch.TZ)) < live - timedelta(hours=1):
@@ -1272,6 +1283,14 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
         slot = sch.series_state(done, name)["slots"].setdefault(day, {"n": n, "state": "trying", "tries": 0})
         live = sch._at(datetime.strptime(day, "%Y-%m-%d").date(), cfg["time"])
         if what == "post":
+            if not signed_in(cfg["channel"]):  # doesn't use up a try: it uploads by itself once K has signed in
+                if not slot.get("asked_sign_in"):
+                    slot["asked_sign_in"] = True
+                    send(chat_id, f"🔑 {sch.pretty_day(day)}'s {cfg['name']} Short can't be uploaded until you sign in "
+                                  f"to YouTube again: send /youtube {cfg['channel']}")
+                    sch.save_done(STATE_DIR, done)
+                    persist()
+                continue
             slot["post_tries"] = slot.get("post_tries", 0) + 1
             link = post_to_youtube(chat_id, slot["msg"], cfg["channel"], publish_at=live)
             if link:
@@ -1326,6 +1345,10 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
                 send(chat_id, f"⚠️ I couldn't make {sch.pretty_day(day)}'s {cfg['name']} Short just now: "
                               f"{str(e)[:300]}\nI'll try again by myself later. "
                               f"Or send /{name} now to try again yourself.")
+        if before_redo and slot["state"] != "ready":  # the remake failed: the version on YouTube still goes live
+            slot.clear()
+            slot.update(before_redo)
+            send(chat_id, f"The {cfg['name']} Short that's already uploaded for {sch.pretty_day(day)} stays as it is.")
         sch.save_done(STATE_DIR, done)
         persist()
         did = 1
@@ -1578,6 +1601,22 @@ def series_time_for(message: dict, name: str = "morse") -> tuple[datetime, str |
     if day:
         return sch._at(datetime.strptime(day, "%Y-%m-%d").date(), cfg["time"]), day
     return next_free(name, next_at(cfg["time"])), None
+
+
+def signed_in(channel: str) -> bool:
+    from videobot import youtube
+    return not youtube.configured() or bool(youtube.load_refresh_token(yt_token_file(channel), TOKEN))
+
+
+def series_replaces(message: dict) -> str:
+    """The link of the older upload this series video takes over from ("/morse redo" after the upload)."""
+    from videobot import schedule as sch
+    vid = video_id_of(message)
+    for state in sch.load_done(STATE_DIR).get("series", {}).values():
+        for slot in state.get("slots", {}).values():
+            if vid and slot.get("vid") == vid and slot.get("state") == "ready":
+                return slot.get("replaces") or ""
+    return ""
 
 
 def series_posted(message: dict, link: str) -> None:
@@ -2000,8 +2039,9 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
                 publish_at = None
         elif publish_at is None and channel in GO_LIVE:  # Brain videos: 7:30 PM, whenever K taps Publish
             publish_at = next_free(lineup, next_at(GO_LIVE[channel]), extra=youtube_days_safe(channel))
+        old_link = series_replaces(message)
         earlier = already_posted(channel, title, refresh)
-        if earlier:
+        if earlier and earlier != old_link:
             send(chat_id, f"✅ This video is already on your {name} channel, so I didn't upload it again "
                           f"(YouTube hides repeats): {earlier}")
             return earlier
@@ -2023,6 +2063,14 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
                 return None
             refresh = youtube.load_refresh_token(token_file, TOKEN)
             link = youtube.upload(video, meta, refresh)
+        if old_link:  # the version it replaces must not go live as well
+            try:
+                youtube.unschedule(refresh, youtube.video_id(old_link))
+                send(chat_id, "The older version stays private on YouTube and won't go live.")
+            except Exception as e:
+                print(f"Could not unschedule {old_link}: {e}")
+                send(chat_id, f"⚠️ I couldn't stop the older version from going live too. Please set it to Private in "
+                              f"YouTube Studio: {old_link}")
         posted_part(channel, title)
         remember_posted(channel, title, link)
         series_posted(message, link)
