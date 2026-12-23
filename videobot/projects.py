@@ -51,21 +51,31 @@ def _zip(data: dict, images: dict[str, Path]) -> bytes:
     return buf.getvalue()
 
 
-def _release(repo: str, headers: dict) -> dict:
-    r = requests.get(f"{API}/repos/{repo}/releases/tags/{RELEASE_TAG}", headers=headers, timeout=60)
-    if r.status_code == 200:
-        return r.json()
-    r = requests.post(f"{API}/repos/{repo}/releases", headers=headers, timeout=60, json={
-        "tag_name": RELEASE_TAG, "name": "Saved videos (used by the bot to make changes)",
-        "body": "The Telegram bot keeps each video's script and pictures here so you can ask for changes. "
-                "Safe to ignore.", "prerelease": True,
-    })
-    if r.status_code >= 300:
-        raise ProjectError(f"GitHub answered {r.status_code}: {r.text[:200]}")
-    return r.json()
-
-
 RETRY_WAITS = (0, 2, 5, 10, 20)
+
+
+def _release(repo: str, headers: dict) -> dict:
+    """The release that holds the saved videos (made if there isn't one yet). GitHub sometimes fails to find it
+    for a moment and then refuses to make it again ("already_exists"), so it is looked up again."""
+    last = ""
+    for wait in RETRY_WAITS:
+        if wait:
+            time.sleep(wait)
+        r = requests.get(f"{API}/repos/{repo}/releases/tags/{RELEASE_TAG}", headers=headers, timeout=60)
+        if r.status_code == 200:
+            return r.json()
+        if r.status_code == 404:
+            r = requests.post(f"{API}/repos/{repo}/releases", headers=headers, timeout=60, json={
+                "tag_name": RELEASE_TAG, "name": "Saved videos (used by the bot to make changes)",
+                "body": "The Telegram bot keeps each video's script and pictures here so you can ask for changes. "
+                        "Safe to ignore.", "prerelease": True,
+            })
+            if r.status_code < 300:
+                return r.json()
+        last = f"GitHub answered {r.status_code}: {r.text[:200]}"
+        if r.status_code not in (422, 429) and r.status_code < 500:
+            break
+    raise ProjectError(last)
 
 
 def _replace_asset(repo: str, headers: dict, rel: dict, name: str, blob: bytes, timeout: int) -> None:

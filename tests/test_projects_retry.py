@@ -20,3 +20,15 @@ def test_upload_retries_after_a_failed_delete(monkeypatch):
     monkeypatch.setattr(projects.requests, "post", lambda url, **k: calls.append(("post", url)) or next(uploads))
     projects._replace_asset("o/r", {}, rel, "x.zip", b"z", timeout=5)
     assert [c[0] for c in calls] == ["delete", "post", "get", "delete", "post"]
+
+
+def test_release_is_looked_up_again_when_github_wrongly_says_it_is_missing(monkeypatch):
+    """Dec 22: GitHub couldn't find the release for a moment, then said "already_exists" and the save failed."""
+    rel = {"id": 1, "assets": []}
+    monkeypatch.setattr(projects, "RETRY_WAITS", (0, 0, 0))
+    monkeypatch.setattr(projects.requests, "post",
+                        lambda url, **k: R(422, {"errors": [{"code": "already_exists"}]}))
+    for first in (404, 502):
+        answers = iter([R(first), R(200, rel)])
+        monkeypatch.setattr(projects.requests, "get", lambda url, **k: next(answers))
+        assert projects._release("o/r", {}) == rel

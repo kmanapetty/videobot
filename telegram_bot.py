@@ -1412,6 +1412,29 @@ def history_wishes(name: str, k: int) -> str:
     return " ".join(out)
 
 
+# A different place, time of day and way of signalling for each Morse Short, in turn. On 22 Dec the A, N and M
+# Shorts were still at 0 views after YouTube's own problem was fixed: nearly every Short since the SOS one
+# opened on the same night camp, torch and curly-haired girl, so they looked like copies of each other.
+MORSE_PLACES = [
+    "a rocky mountain ridge in bright morning sun, one patrol signalling to another with a small mirror",
+    "a rainy city street in the daytime, a friend blinking a bicycle lamp from a window across the road",
+    "thick white fog on a green hiking trail in the daytime, with whistle blasts",
+    "a snowy forest in pale winter daylight, knocking on a hollow tree trunk with a stick",
+    "a lighthouse on a stormy coast at orange sunset, its lamp blinking to a small boat",
+    "a wide golden desert at midday, a hike team blinking a car's headlights from far away",
+    "a busy train ride through green hills in the afternoon, tapping on the seat to a friend",
+    "a sunny beach in the morning, two teams signalling with one flag held left or right",
+    "a cosy radio room with a brass Morse key and headphones on a rainy afternoon",
+    "a steep cave entrance in daylight, tapping on the rock to a friend further inside",
+]
+MORSE_HEROES = [
+    "a South Asian boy with glasses and short straight hair", "a blonde White girl with two plaits",
+    "a Black African boy with very short hair", "an East Asian girl with a short black bob",
+    "a Latino boy with wavy brown hair", "a Middle Eastern girl in a plain headscarf",
+    "a red-haired White boy with freckles",
+]
+
+
 def series_wishes(ideas: list[str], k: int) -> str:
     """Where this Short sits in the series, so it covers only its own idea (the first test Short, Dec 16,
     taught E and T although it was the "What is Morse code?" intro)."""
@@ -1419,7 +1442,14 @@ def series_wishes(ideas: list[str], k: int) -> str:
         return ""
     out = ["This Short is one of a daily series. Cover ONLY this Short's idea, in the style K liked best (the "
            "torch-and-SOS Short): a gripping you-are-there moment, the new letters taught with a tap-along, then a "
-           "\"can you read it?\" quiz with a countdown and the answer."]
+           "\"can you read it?\" quiz with a countdown and the answer.",
+           f"SETTING: unless this idea names its own place, the whole Short happens in {MORSE_PLACES[k % len(MORSE_PLACES)]}. "
+           f"The main character is {MORSE_HEROES[k % len(MORSE_HEROES)]}, about 13. Earlier Shorts looked alike, so do NOT "
+           "use a night camp, a dark lake, a torch beam across water or a campfire, and don't open with a light "
+           "blinking across something.",
+           "TITLE: promise something the viewer can do or find out (\"Read Your First Word in Seconds\", \"How to "
+           "Say Hi Without a Sound\"). Never \"X in Morse Code: ...\" or \"Learn X\".",
+           "ENDING: ask a question that only fits this story. Not \"What word would you flash back?\"."]
     if k:
         out.append("Earlier Shorts already covered: " + "; ".join(ideas[:k]) + ". Don't repeat them: SOS, S and O "
                    "were already taught, so don't build this Short around SOS again. Letters taught before are never "

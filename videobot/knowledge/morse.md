@@ -8,7 +8,8 @@ lessons, not history stories: no "Part N" numbers.
 
 HOW IT FEELS (K, Dec 15): talk to ONE viewer like a friendly Scout or Guide sitting next to them ("you"), never
 like a teacher or a course. No "lesson 5", "in this lesson" or "today we will learn". Learning happens through a
-little moment: a camp at night, a torch across a lake, a friend tapping on a wall. Keep it lively, curious and
+little moment, in a NEW place each time (a foggy trail, a mountain ridge, a radio room, a friend tapping on a
+wall). Not a torch across a dark lake again: too many Shorts looked the same (22 Dec). Keep it lively, curious and
 interactive: get the viewer to tap along, say it out loud, or guess before you tell them. Short videos (about
 35 to 45 seconds). End with a question or challenge for the comments and a friendly invite to subscribe so they
 don't miss the next letters.
@@ -25,8 +26,8 @@ THE OPENING (K, Dec 16: "no one will stay to watch" a flat opening). The first l
 - The FIRST scene always shows Morse code (fill its "morse" field, not a quiz), so dots and dashes are on
   screen from second 1 and the beeps play right after the hook line. K, Dec 18: the Short that did best
   showed code at once, and that is what holds viewers. Use the code this video is about, never a quiz answer.
-- The first picture is the most striking one: a close, dramatic moment (a torch flashing at night, a ship in a
-  storm, a Scout on a hilltop signalling), not a wide calm landscape.
+- The first picture is the most striking one: a close, dramatic moment (a ship in a storm, a Scout on a sunny
+  hilltop signalling with a flag, a hand on a brass key), clearly different from the last few Shorts, not a wide calm landscape.
 
 TEACHING (each video teaches a small, clear step):
 - Say the code as sounds: "dit" for a dot and "dah" for a dash (A = "di-dah"). Teach at most 2 new letters a
@@ -49,7 +50,7 @@ MORSE CODE SCENES (the bot draws and plays the code, so it is always right):
   Never write dots and dashes as symbols in the narration.
 - Never show dots and dashes inside a picture (on paper, signs or screens): picture makers draw them wrong.
   Only the bot's Morse card shows code.
-- Pictures: real-life Scout and Guide moments (camp, torches, whistles, flags, radios), with people of many
+- Pictures: real-life Scout and Guide moments (hikes, whistles, flags, lamps, radios, now and then a torch), with people of many
   backgrounds and a global look.
 - A "torch" for signalling is a handheld electric torch (flashlight) with a beam, never a flaming torch: say
   "electric flashlight" in the picture description.
