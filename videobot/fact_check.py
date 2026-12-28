@@ -176,14 +176,26 @@ def fact_check(script: Script, topic: str, instructions: str = "", language: str
         raise ScriptError("The script has no scenes.")
     if not (config.GEMINI_API_KEY or (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN)):
         raise ScriptError("I couldn't fact-check the script (no free checker is set up), so I didn't make the video.")
+    enough = min(3, max(1, len(script.scenes) // 2))
+    short_lists = []
+
+    def too_few(out: Lookups) -> str:
+        """A short list is asked for again once. A simple Morse script can really hold only 1 or 2 facts (Dec 27:
+        the R Short was never made because of this), so a second short list is believed; an empty one never is.
+        Every claim in the script is still judged against Wikipedia below."""
+        if len(out.claims) >= enough or (out.claims and short_lists):
+            return ""
+        if out.claims:
+            short_lists.append(out)
+        return f"it listed only {len(out.claims)} claims; list every one"
+
     try:
         found = _ask(f"""List every factual claim this YouTube Shorts script makes OR IMPLIES: names, dates,
 places, numbers, who did what, how a story ended, and words like "crashed", "secretly", "first", "only",
 "hundreds", "everyone". Skip pure feelings and the subscribe line. For each, give 1 or 2 Wikipedia searches.
 Topic: {topic}
 
-{_script_json(script)}""", Lookups, lambda out: "" if len(out.claims) >= min(3, max(1, len(script.scenes) // 2)) else
-                     f"it listed only {len(out.claims)} claims; list every one")
+{_script_json(script)}""", Lookups, too_few)
         searches = []
         for c in found.claims:  # a claim with no searches is looked up by its own words
             searches += [q.strip() for q in c.searches[:2] if q.strip()] or [_short(c.claim)]

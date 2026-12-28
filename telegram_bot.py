@@ -2072,6 +2072,7 @@ def connect_youtube(chat_id: int, channel: str = "scout") -> bool:
         send(chat_id, YT_SETUP_NEEDED)
         return False
     name = CHANNELS[channel]
+    asked = time.time()
     try:
         device = youtube.start_sign_in()
         send(chat_id, f"🔑 Connect your {name} channel:\n1. Open {device['verification_url']}\n"
@@ -2094,8 +2095,27 @@ def connect_youtube(chat_id: int, channel: str = "scout") -> bool:
                          if title else ""))
         return True
     except youtube.YouTubeError as e:
+        if signed_in_since(channel, asked):
+            print(f"The {channel} channel was connected with another code meanwhile, so this one isn't needed.")
+            return True
         send(chat_id, f"⚠️ {e}")
     return False
+
+
+def signed_in_since(channel: str, since: float) -> bool:
+    """Whether another run connected this channel after `since`. If K taps Connect twice, two codes wait and only
+    one gets used; on Dec 28 the other said "Sign-in timed out" 9 minutes after the channel was connected."""
+    from videobot import projects, schedule as sch
+    try:
+        at = json.loads(projects.saved_state_file(sch.SIGNINS) or b"{}").get(channel, {}).get("at", 0)
+    except ValueError:
+        return False
+    token_file = yt_token_file(channel)
+    token = projects.saved_state_file(token_file.name) if at >= since else None
+    if not token:
+        return False
+    token_file.write_bytes(token)  # use the working sign-in for the rest of this run
+    return True
 
 
 def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
@@ -2274,7 +2294,13 @@ def tg_quiet(method: str, **kwargs) -> None:
 
 def run_once(started: float, wait: int = 0) -> int:
     """Handle all waiting messages. Returns how many were handled."""
-    updates = tg("getUpdates", timeout=wait, allowed_updates='["message","callback_query"]')
+    try:
+        updates = tg("getUpdates", timeout=wait, allowed_updates='["message","callback_query"]')
+    except RuntimeError as e:
+        if "webhook is active" not in str(e):
+            raise
+        print("Instant replies are on, so messages go to the helper. Nothing to check here.")
+        return 0
     handled = 0
     for upd in updates:
         # Confirm this message straight away so it is never handled twice, even if a video fails.
