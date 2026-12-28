@@ -32,10 +32,30 @@ def test_the_bot_makes_only_that_days_series():
     assert made["scout"] == [d for d in DAYS if d not in MORSE] + after
 
 
-def test_a_short_already_made_for_an_off_day_still_goes_up():
+def test_a_short_already_made_for_an_off_day_moves(bot, monkeypatch):  # noqa: F811
+    """The K Short was made for Tue 29 Dec just before the two weeks were switched on."""
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 29, 10, 35, tzinfo=IST)
+    monkeypatch.setattr(bot, "datetime", Clock)
     done = started()
-    done["series"]["morse"]["slots"]["2026-12-29"] = {"n": 12, "state": "ready"}
-    assert ("post", "morse", "2026-12-29", None) in sch.series_due({}, done, ts("2026-12-29 10:35"))
+    short = {"n": 12, "state": "ready", "vid": "k", "msg": {"message_id": 1, "caption": "Find Your Way"}}
+    done["series"]["morse"]["slots"]["2026-12-29"] = dict(short)
+    done["series"]["scout"]["slots"]["2026-12-29"] = {"n": 8, "state": "posted"}
+    sch.save_done(bot.STATE_DIR, done)
+    posted = []
+    monkeypatch.setattr(bot, "post_to_youtube", lambda *a, **k: posted.append(k["publish_at"]) or "link")
+    bot.run_series()
+    slots = sch.load_done(bot.STATE_DIR)["series"]["morse"]["slots"]
+    assert slots == {"2026-12-30": short} and not posted
+    assert "Wed 30 Dec at 7:00 PM" in bot.SENT[-1]
+    said = len(bot.SENT)
+    bot.run_series()  # moved once, said once, and not made again
+    assert len(bot.SENT) == said and not posted
+    Clock.now = classmethod(lambda cls, tz=None: datetime(2026, 12, 30, 10, 35, tzinfo=IST))
+    bot.run_series()
+    assert [f"{at:%Y-%m-%d %H:%M}" for at in posted] == ["2026-12-30 19:00"]
 
 
 def test_the_plan_shown_to_k():
