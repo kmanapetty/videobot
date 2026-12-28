@@ -228,6 +228,7 @@ SERIES = {
         "channel": "scout",
         "playlist": "Scout & Guide History",
         "command": "scout",
+        "warn_left": 5,  # K, Dec 28: tell K once when only this many topics are left to make
     },
 }
 SERIES_TRIES = 4
@@ -309,6 +310,19 @@ def series_next(done: dict, name: str) -> int | None:
     taken |= set(done.get("series", {}).get(name, {}).get("published", []))  # posted another way (by hand)
     total = len(series_ideas(name))
     return next((i for i in range(total) if i not in taken), None)
+
+
+def series_running_low(sched: dict, done: dict, name: str) -> list[str]:
+    """The topics still to make, if K should hear now that the list is nearly finished, else []. The bot notes
+    the list's length in "low_told" once K was told, so K hears it once, and again only after topics are added."""
+    state = done.get("series", {}).get(name, {})
+    ideas = series_ideas(name)
+    if series_paused(sched, name) or state.get("low_told") == len(ideas):
+        return []
+    made = {s.get("n") for s in state.get("slots", {}).values() if s.get("state") in ("ready", "posted")}
+    made |= set(state.get("published", []))
+    left = [i for n, i in enumerate(ideas) if n not in made]
+    return left if len(left) <= SERIES[name].get("warn_left", 0) else []
 
 
 def series_due(sched: dict, done: dict, now: float | None = None) -> list[tuple[str, str, str, int | None]]:

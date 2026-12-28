@@ -1413,7 +1413,25 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
         sch.save_done(STATE_DIR, done)
         persist()
         did = 1
+    warn_running_low(chat_id, sched, done)
     return did
+
+
+def warn_running_low(chat_id: int, sched: dict, done: dict) -> None:
+    """Tells K once when a series is down to its last few topics (K, Dec 28), in time to plan more."""
+    from videobot import schedule as sch
+    for name, cfg in sch.SERIES.items():
+        left = sch.series_running_low(sched, done, name)
+        if not left:
+            continue
+        ideas, parts = sch.series_ideas(name), sch.series_parts(name)
+        lines = [f"• Part {parts[ideas.index(i)]}: {i}" if parts[ideas.index(i)] else f"• {i}" for i in left]
+        count = f"Only {len(left)} {cfg['name']} topics are" if len(left) > 1 else f"Only 1 {cfg['name']} topic is"
+        send(chat_id, f"{ICON[name]} {count} left on the list:\n" + "\n".join(lines) +
+             "\n\nTo keep the Shorts going, ask Claude in your Video Bot project to plan the next ones.")
+        sch.series_state(done, name)["low_told"] = len(ideas)
+        sch.save_done(STATE_DIR, done)
+        persist()
 
 
 def scout_posted_part(channel: str) -> int:

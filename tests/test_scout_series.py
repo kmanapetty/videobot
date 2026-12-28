@@ -90,3 +90,35 @@ def test_scout_messages(bot, monkeypatch):
     bot.handle(111, "/morse now")
     assert calls == ["scout", "morse"]
     assert not bot.SCOUT_RE.search("Why Scouts salute with three fingers")  # a one-off video
+
+
+def test_k_is_told_once_when_five_topics_are_left(bot, monkeypatch):
+    """K, Dec 28: say so when the Scout history list is down to its last 5 topics."""
+    total, last = len(sch.series_ideas("scout")), sch.series_parts("scout")[-1]
+    since = ts("2026-12-18 21:00")
+    sch.save_done(bot.STATE_DIR, {"series": {n: {"since": since, "slots": {}} for n in sch.SERIES}})
+    due = []
+    monkeypatch.setattr(sch, "series_due", lambda *a, **k: due)
+    monkeypatch.setattr(bot, "pictures_out", lambda: False)
+    monkeypatch.setattr(bot, "make_series_video", lambda *a: {"message_id": 1, "video": {"file_id": "F"}})
+
+    def told():
+        return [t for t in bot.SENT if "left on the list" in t]
+    bot.PARTS_FILE.write_text(json.dumps({"scout_posted": last - 6}))
+    bot.run_series()
+    assert not told()  # 6 left
+    due[:] = [("make", "scout", "2027-01-12", total - 6)]
+    bot.run_series()  # the 6th from last is made: 5 left
+    assert len(told()) == 1 and "Only 5 Scout & Guide history topics are left" in told()[0]
+    assert told()[0].count("• Part ") == 5 and f"• Part {last}: " in told()[0]
+    due[:] = [("make", "scout", "2027-01-13", total - 5)]
+    bot.run_series()
+    assert len(told()) == 1  # told once, not every day
+
+    ideas = sch.series_ideas("scout")  # K adds 10 topics: told again only when those run low
+    monkeypatch.setattr(sch, "series_ideas", lambda n: ideas + [f"new {k}" for k in range(10)])
+    done = sch.load_done(bot.STATE_DIR)
+    assert sch.series_running_low({}, done, "scout") == []
+    done["series"]["scout"]["published"] = list(range(total + 5))
+    assert len(sch.series_running_low({}, done, "scout")) == 5
+    assert sch.series_running_low({"series": {"scout": {"paused": True}}}, done, "scout") == []
