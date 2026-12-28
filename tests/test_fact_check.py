@@ -245,3 +245,32 @@ def test_all_true_with_no_page_named_is_asked_again(free, monkeypatch):
     out = fc.fact_check(_script(), "1909 rally")
     assert [s.narration for s in out.scenes] == [s.narration for s in _script().scenes]
     assert "exact page title" in prompts[0]
+
+
+@pytest.mark.parametrize("sizes, asks, passes", [([1, 0, 2], 3, True), ([0] * 10, 10, False)])
+def test_a_simple_script_with_few_facts_is_still_checked(monkeypatch, sizes, asks, passes):
+    """Dec 27: the R Morse Short holds only 1 or 2 facts, so every answer was refused and it was never made."""
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "key")
+    monkeypatch.setattr(fc.time, "sleep", lambda s: None)
+    script = _script().model_copy(update={"scenes": _script().scenes * 4})
+    asked, judged = [], []
+
+    def ask(prompt, schema, temperature=0.9):
+        if schema is fc.Lookups:
+            asked.append(prompt)
+            return fc.Lookups(claims=[fc.Lookup(claim="R is dot dash dot", searches=["Morse code"])]
+                              * sizes[len(asked) - 1])
+        judged.append(prompt)
+        return _checked(narrations=("A group of girls joined a rally!", "Subscribe for more!") * 4)
+
+    monkeypatch.setattr(fc, "gemini_ask", ask)
+    monkeypatch.setattr(fc, "cloudflare_ask", ask)
+    monkeypatch.setattr(fc, "wikipedia", lambda qs: {"Morse code": "text"})
+    if passes:
+        fc.fact_check(script, "R in Morse")
+        assert judged  # still judged against Wikipedia
+    else:
+        with pytest.raises(sw.ScriptError, match="listed only 0 claims"):
+            fc.fact_check(script, "R in Morse")
+        assert not judged
+    assert len(asked) == asks

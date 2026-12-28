@@ -91,3 +91,42 @@ def test_a_topic_already_on_youtube_is_not_made_again(bot, monkeypatch):  # noqa
     monkeypatch.setattr(sch, "series_due", lambda *a, **k: [])
     bot.run_series(chat_id=111)
     assert now not in sch.load_done(bot.STATE_DIR)["series"]["scout"]["slots"]
+
+
+def test_connect_tapped_twice_gives_no_false_timed_out(bot, monkeypatch):  # noqa: F811
+    """Dec 28: K tapped Connect twice and used one code; the other said "Sign-in timed out" after it had worked."""
+    import time
+    monkeypatch.setattr(youtube, "configured", lambda: True)
+    monkeypatch.setattr(youtube, "start_sign_in", lambda: {"verification_url": "u", "user_code": "c"})
+
+    def timed_out(device, max_wait):
+        raise youtube.YouTubeError("Sign-in timed out.")
+    monkeypatch.setattr(youtube, "wait_for_sign_in", timed_out)
+    said, saved = [], {}
+    monkeypatch.setattr(bot, "send", lambda chat, text, **k: said.append(text))
+    monkeypatch.setattr(projects, "saved_state_file", lambda name: saved.get(name))
+    other = bot.STATE_DIR.parent / "other.token"
+    youtube.save_refresh_token(other, "new", bot.TOKEN)
+    saved[bot.yt_token_file("scout").name] = other.read_bytes()
+
+    saved["signins.json"] = json.dumps({"scout": {"at": time.time() - 7 * 86400}}).encode()  # last week's sign-in
+    assert not bot.connect_youtube(111, "scout")
+    assert "timed out" in said[-1]
+
+    said.clear()
+    saved["signins.json"] = json.dumps({"scout": {"at": time.time() + 60}}).encode()  # the other code was used
+    assert bot.connect_youtube(111, "scout")
+    assert not any("timed out" in t for t in said)
+    assert youtube.load_refresh_token(bot.yt_token_file("scout"), bot.TOKEN) == "new"
+
+
+def test_instant_replies_do_not_end_the_run_in_an_error(bot, monkeypatch):  # noqa: F811
+    import pytest
+
+    def tg(method, **k):
+        raise RuntimeError("Telegram getUpdates failed: Conflict: can't use getUpdates method while webhook is active")
+    monkeypatch.setattr(bot, "tg", tg)
+    assert bot.run_once(0) == 0
+    monkeypatch.setattr(bot, "tg", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("Unauthorized")))
+    with pytest.raises(RuntimeError):
+        bot.run_once(0)
