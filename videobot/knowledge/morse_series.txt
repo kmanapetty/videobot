@@ -19,7 +19,9 @@ D: dah-dit-dit
 U: dit-dit-dah, D's mirror twin
 How Scouts and Guides once signalled with flags and lamps across hills and lakes (a story day, no new letter)
 R: dit-dah-dit
-K: dah-dit-dah, R's mirror twin
-W: dit-dah-dah
-G: dah-dah-dit, W's mirror twin
-Year-end challenge: decode a short camp message using every letter you know so far
+# K, Dec 28: two weeks with only two Morse Shorts a week (Wed and Sat), all of the "do something" kind, because
+# those got the most views (Read Your First Word, Say Hi). Each still brings in at most one new letter.
+Answer a friend's signal with "OK": tap out the word OK yourself, using the new letter K (dah-dit-dah)
+Find the hidden water: read the one-word clue WATER on a hot hike, using the new letter W (dit-dah-dah)
+Read the treasure clue that says where to look: the word DIG, using the new letter G (dah-dah-dit)
+Read your first whole secret message: two short words, using only letters you already know (no new letter)

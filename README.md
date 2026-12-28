@@ -70,6 +70,10 @@ This puts a tiny free helper on your Cloudflare account. It answers you instantl
 Videos are posted as public Shorts and marked as AI-made. YouTube allows about 100 uploads a day this way.
 To post them as unlisted or private, add a secret `YOUTUBE_PRIVACY` set to `unlisted` or `private`.
 
+**One Scout Short a day (29 December to 11 January)**
+
+For these two weeks the Scout channel gets one Short a day instead of two, to see if that brings the views back: Morse code on Wednesdays and Saturdays, Scout & Guide history on the other days. From 12 January both are daily again by themselves. The dates are at `TRIAL` in `videobot/schedule.py`.
+
 **Daily videos from an idea list**
 Send the bot a list of ideas and a time, for example:
 

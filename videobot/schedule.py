@@ -13,7 +13,7 @@ import copy
 import json
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -232,6 +232,30 @@ SERIES = {
 }
 SERIES_TRIES = 4
 
+# K, Dec 28: new Scout channel Shorts were getting almost no views, so for two weeks the channel gets one Short a
+# day instead of two: Morse on these two weekdays, history on the other five. After the last day both series are
+# daily again by themselves.
+TRIAL = (date(2026, 12, 29), date(2027, 1, 11))  # first and last day
+TRIAL_MORSE_DAYS = {2, 5}  # Wednesday and Saturday (Monday is 0)
+
+
+def off_days(name: str) -> set[str]:
+    """Days on which this series has no Short, because the other one has the channel that day."""
+    if name not in SERIES:
+        return set()
+    first, last = TRIAL
+    days = (first + timedelta(days=k) for k in range((last - first).days + 1))
+    return {d.isoformat() for d in days if (d.weekday() in TRIAL_MORSE_DAYS) != (name == "morse")}
+
+
+def how_often(name: str, today: date | None = None) -> str:
+    """How often this series goes live now, in words for K."""
+    today = today or datetime.now(ZoneInfo(TZ)).date()
+    if today > TRIAL[1]:
+        return "one every day"
+    return ("one every Wednesday and Saturday" if name == "morse" else "one every day except Wednesday and Saturday") \
+        + f" until {TRIAL[1].strftime('%-d %B')}, then one every day"
+
 
 def _series_lines(name: str) -> list[tuple[int | None, str]]:
     """Each idea in the list as (its Part number, or None, and its text)."""
@@ -322,8 +346,8 @@ def series_due(sched: dict, done: dict, now: float | None = None) -> list[tuple[
                 continue
             if s.get("state") in ("ready", "posted", "skipped"):
                 continue
-            if not s and key in done.get("taken", {}).get(name, []):
-                continue  # another Morse video already goes live that day; the plan moves on a day (K, Dec 17)
+            if not s and (key in done.get("taken", {}).get(name, []) or key in off_days(name)):
+                continue  # another video already goes live that day; the plan moves on a day (K, Dec 17)
             if s.get("state") == "trying":
                 busy = now_ts - s.get("started", 0) < 45 * 60  # another run is still making it
                 if s.get("tries", 0) < SERIES_TRIES and not busy:
@@ -353,7 +377,8 @@ def series_coming(sched: dict, done: dict, name: str, count: int = 5, now: float
         s = slots.get(key)
         if s and s.get("state") in ("trying", "ready", "posted") and _at(day, cfg["time"], tz) > now_dt:
             out.append((key, ideas[s["n"]] if s.get("n") is not None and s["n"] < len(ideas) else ""))
-        elif not s and n is not None and key not in done.get("taken", {}).get(name, []) and _at(day - timedelta(days=1), cfg["review_by"], tz) >= since \
+        elif not s and n is not None and key not in done.get("taken", {}).get(name, []) \
+                and key not in off_days(name) and _at(day - timedelta(days=1), cfg["review_by"], tz) >= since \
                 and now_dt < _at(day, cfg["time"], tz) - timedelta(hours=1):
             out.append((key, ideas[n]))
             taken = {x.get("n") for x in slots.values()} | {ideas.index(i) for _, i in out if i in ideas} \
