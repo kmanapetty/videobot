@@ -339,10 +339,11 @@ I make one each day, send it here first, and YouTube posts it at that time. /sch
 History", or "Learn Morse Code" for Morse code lessons (ask for one, like "Morse code lesson: A, E and T").
 /playlists sorts the videos already there.
 
-📡 Morse code Shorts: one a day at 7 PM in "Learn Morse Code", sent here by 8 PM the day before so you can
+📡 Morse code Shorts: at 7 PM in "Learn Morse Code" (Wednesdays and Saturdays until 11 January), sent here by 8 PM the day before so you can
 change it first. /morse shows what's coming; "pause Morse" and "resume Morse" stop and restart them.
 
-⚜️ Scout & Guide history Shorts: one a day at 12 PM in "Scout & Guide History", the next Part from the list,
+⚜️ Scout & Guide history Shorts: at 12 PM in "Scout & Guide History" (every day except Wednesdays and
+Saturdays until 11 January), the next Part from the list,
 sent here by 8 PM the day before so you can change it first. /scout shows what's coming; "pause Scout" and
 "resume Scout" stop and restart them.
 
@@ -1193,7 +1194,7 @@ def series_text(name: str = "morse") -> str:
     if sch.series_paused(sched, name):
         return (f"⏸ The {cfg['name']} Shorts are paused ({made} of {len(ideas)} posted). "
                 f"Say \"resume {SAY[name]}\" to carry on.")
-    lines = [f"{ICON.get(name, '📡')} {cfg['name']} Shorts: one every day at {sch.pretty_time(cfg['time'])} (India time) in the "
+    lines = [f"{ICON.get(name, '📡')} {cfg['name']} Shorts: {sch.how_often(name)}, at {sch.pretty_time(cfg['time'])} (India time) in the "
              f"\"{cfg['playlist']}\" playlist. {made} of {len(ideas)} posted so far.",
              f"Each one comes here by {sch.pretty_time(cfg['review_by'])} the day before. To change it, tap "
              "\"Make changes\" under it, and the changed video is the one that goes live."]
@@ -1383,13 +1384,13 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
             if slot["tries"] >= sch.SERIES_TRIES:
                 slot["state"] = "skipped"
                 send(chat_id, f"⚠️ I couldn't make the pictures for {sch.pretty_day(day)}'s {cfg['name']} Short, so "
-                              "there's none that day. The same Short will be made for the next day.")
+                              "there's none that day. The same Short will be made for its next day.")
         except Exception as e:
             traceback.print_exc()
             if slot["tries"] >= sch.SERIES_TRIES:
                 slot["state"] = "skipped"
                 send(chat_id, f"⚠️ I couldn't make {sch.pretty_day(day)}'s {cfg['name']} Short: {str(e)[:300]}\n"
-                              "The same Short will be made for the next day.")
+                              "The same Short will be made for its next day.")
             elif force:  # K asked for it and was told "about 20 minutes": never leave that unanswered
                 send(chat_id, f"⚠️ I couldn't make {sch.pretty_day(day)}'s {cfg['name']} Short just now: "
                               f"{str(e)[:300]}\nI'll try again by myself later. "
@@ -1425,7 +1426,7 @@ def next_series_day(name: str, done: dict) -> str | None:
         day = now.date() + timedelta(days=k)
         if day.isoformat() in slots and slots[day.isoformat()].get("state") != "skipped":
             continue
-        if day.isoformat() in done.get("taken", {}).get(name, []):
+        if day.isoformat() in done.get("taken", {}).get(name, []) or day.isoformat() in sch.off_days(name):
             continue
         if now < sch._at(day, cfg["time"]) - timedelta(hours=1):  # asked for now (K, Dec 16): the very next day
             return day.isoformat()
@@ -1550,7 +1551,7 @@ def taken_days(lineup: str) -> set[str]:
     scheduled earlier, plus the days the Morse plan has already made or posted a Short for."""
     from videobot import schedule as sch
     done = sch.load_done(STATE_DIR)
-    days = set(done.get("taken", {}).get(lineup, []))
+    days = set(done.get("taken", {}).get(lineup, [])) | sch.off_days(lineup)
     if lineup in sch.SERIES:
         slots = done.get("series", {}).get(lineup, {}).get("slots", {})
         days |= {k for k, v in slots.items() if v.get("state") in ("trying", "ready", "posted")}
