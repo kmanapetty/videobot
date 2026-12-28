@@ -129,10 +129,11 @@ def test_workflow_check_sees_series(tmp_path):
     import zipfile
     z = tmp_path / "state.zip"
     with zipfile.ZipFile(z, "w") as f:
-        f.writestr(sch.DONE, json.dumps({"series": {"morse": {"since": time.time() - 3 * 86400, "slots": {}}}}))
+        f.writestr(sch.DONE, json.dumps({"series": {"morse": {"since": time.time() - 3 * 86400, "slots": {
+            "2026-12-20": {"n": 4, "state": "ready"}}}}}))
     out = subprocess.run([sys.executable, str(ROOT / "scripts" / "schedule_due.py"), str(z)],
                          capture_output=True, text=True, check=True)
-    assert out.stdout.strip() == "1"  # a 7 PM Short can be made from 5 PM the day before until 6 PM on its day
+    assert out.stdout.strip() == "1"  # a ready Short whose day has passed is due at any hour, any day
 
 
 @pytest.fixture

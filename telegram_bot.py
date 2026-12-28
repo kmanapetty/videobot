@@ -1292,6 +1292,17 @@ def run_series(force: str = "", chat_id: int | None = None, redo: bool = False) 
                 state["published"] = done_n
                 sch.save_done(STATE_DIR, done)
                 persist()
+        for day in sorted(state["slots"]):  # made before this day went to the other series (K, Dec 28)
+            if state["slots"][day].get("state") != "ready" or day not in sch.off_days(name) \
+                    or day < datetime.now(ZoneInfo(sch.TZ)).date().isoformat():
+                continue
+            to = next_series_day(name, done)
+            if to:
+                state["slots"][to] = state["slots"].pop(day)
+                sch.save_done(STATE_DIR, done)
+                persist()
+                send(chat_id, f"{ICON[name]} The {cfg['name']} Short I made for {sch.pretty_day(day)} now goes live on "
+                              f"{sch.pretty_day(to)} at {sch.pretty_time(cfg['time'])}, so there's one Scout Short a day.")
         if "since" not in state:  # the series starts now: the first video is for a day K can review before
             state["since"] = time.time()
             sch.save_done(STATE_DIR, done)
