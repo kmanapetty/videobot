@@ -229,6 +229,22 @@ SERIES = {
         "playlist": "Scout & Guide History",
         "command": "scout",
     },
+    # K, Dec 28: Brain fact Shorts from K's topic list, one a day on the Brain channel's usual 7:30 PM slot. Each
+    # is made at 5 PM the SAME day and sent to K, then uploaded at 6:30 PM (with any changes K asked for), set to
+    # go live at 7:30 PM. "/brain" makes the next one straight away, for the next free day.
+    "brain": {
+        "name": "Brain fact",
+        "file": "knowledge/brain_series.txt",
+        "time": "19:30",
+        "days_before": 0,  # made on the day itself
+        "make_from": "17:00",
+        "review_by": "18:30",
+        "post_from": "18:30",
+        "channel": "brain",
+        "playlist": "",
+        "command": "brain",
+        "topic_label": False,  # the list's topics are used as they are (the Brain channel's winning formula)
+    },
 }
 SERIES_TRIES = 4
 
@@ -241,7 +257,7 @@ TRIAL_MORSE_DAYS = {2, 5}  # Wednesday and Saturday (Monday is 0)
 
 def off_days(name: str) -> set[str]:
     """Days on which this series has no Short, because the other one has the channel that day."""
-    if name not in SERIES:
+    if name not in ("morse", "scout"):  # the Scout channel's one-a-day weeks; Brain is every day
         return set()
     first, last = TRIAL
     days = (first + timedelta(days=k) for k in range((last - first).days + 1))
@@ -251,7 +267,7 @@ def off_days(name: str) -> set[str]:
 def how_often(name: str, today: date | None = None) -> str:
     """How often this series goes live now, in words for K."""
     today = today or datetime.now(ZoneInfo(TZ)).date()
-    if today > TRIAL[1]:
+    if today > TRIAL[1] or name not in ("morse", "scout"):
         return "one every day"
     return ("one every Wednesday and Saturday" if name == "morse" else "one every day except Wednesday and Saturday") \
         + f" until {TRIAL[1].strftime('%-d %B')}, then one every day"
@@ -285,8 +301,15 @@ def series_parts(name: str) -> list[int | None]:
 
 def series_topic(name: str, idea: str) -> str:
     """The idea as a video topic that clearly names the series (so the right notes, channel and playlist apply)."""
+    if not SERIES[name].get("topic_label", True):
+        return idea
     label = SERIES[name]["name"]
     return idea if label.lower() in idea.lower() else f"{label}: {idea}"
+
+
+def made_on(name: str, day):
+    """The day a series video is made and reviewed: the day before it goes live, or the day itself (Brain)."""
+    return day - timedelta(days=SERIES[name].get("days_before", 1))
 
 
 def _at(day, hhmm: str, tz: str = TZ) -> datetime:
@@ -338,7 +361,7 @@ def series_due(sched: dict, done: dict, now: float | None = None) -> list[tuple[
                     and s.get("post_tries", 0) < MAX_TRIES and not s.get("hold"):
                 out.append(("post", name, key, None))
                 continue
-            before = day - timedelta(days=1)
+            before = made_on(name, day)
             # Only days whose review time came after the series started (K reviews each one the evening before).
             if _at(before, cfg["review_by"], tz) < since - timedelta(minutes=1):
                 continue
@@ -378,7 +401,7 @@ def series_coming(sched: dict, done: dict, name: str, count: int = 5, now: float
         if s and s.get("state") in ("trying", "ready", "posted") and _at(day, cfg["time"], tz) > now_dt:
             out.append((key, ideas[s["n"]] if s.get("n") is not None and s["n"] < len(ideas) else ""))
         elif not s and n is not None and key not in done.get("taken", {}).get(name, []) \
-                and key not in off_days(name) and _at(day - timedelta(days=1), cfg["review_by"], tz) >= since \
+                and key not in off_days(name) and _at(made_on(name, day), cfg["review_by"], tz) >= since \
                 and now_dt < _at(day, cfg["time"], tz) - timedelta(hours=1):
             out.append((key, ideas[n]))
             taken = {x.get("n") for x in slots.values()} | {ideas.index(i) for _, i in out if i in ideas} \
