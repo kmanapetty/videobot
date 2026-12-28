@@ -23,10 +23,40 @@ jobs:
           pip install -q requests pydantic google-genai python-dotenv
           python - <<'PY'
           from videobot import trends
-          ideas = trends.brain_ideas()
+          made = [  # the Brain channel on 21 Dec 2026
+              "Tape Can Make X-Rays? The Secret Behind Sticky Tape",
+              "Your Brain Is Deleting This Video Right Now",
+              "🎬 Your Brain Is a Tiny Energy Thief!",
+              "The 10% Brain Myth Is a Total Lie!",
+              "Why surgeons keep you awake during brain",
+              "What hypnosis really does to your brain",
+              "Why Walking Through a Door Can Make You Forget",
+              "Your Brain Takes Out the Trash While You Sleep!",
+              "What Really Causes Brain Freeze? It's Not Your Brain!",
+              "Why Hunger Turns You Into a Grump",
+              "Your Brain Has 40 Open Tabs: Tabby Explains",
+              "Why Your Baby Memories Vanished",
+              "5-Second Memory Test: Can You Spot What Vanished?",
+              "Can You Crack This Keys Riddle in 5 Seconds?",
+              "Why Words Get Stuck on the Tip of Your Tongue",
+              "The Shooting Stars That Come From a Baking Asteroid",
+              "Why Your Brain Treats Future You Like a Stranger",
+              "Why This Plug Looks Shocked to See You",
+              "Why Your Eyes Love Things That Match",
+              "Why You Can't Stop Playing Video Games",
+              "How coffee fools your tired brain",
+              "Why Your Brain Feels Foggy",
+              "Brain Test: Can You Decode This Secret Morse Code?",
+              "Why Your Brain Remembers Embarrassing Moments",
+              "Why Some Songs Give You Chills",
+              "How to Catch a Dream Before It Vanishes",
+              "Why You Forget Your Dreams So Fast",
+          ]
+          ideas = trends.brain_ideas(avoid=made)
           print(f"{len(trends.LAST.get('trends', []))} trending searches, {len(trends.LAST.get('searches', []))} YouTube searches")
           print("YouTube searches:", trends.LAST.get("searches", [])[:30])
           for i in ideas:
               print(f"  {i.trend} ({trends.where(i.trend) or 'YouTube search'}) -> {i.idea} [{i.score}/10] {i.why}")
+              assert not trends.covered(i.trend, made) and not trends.already_made(i.idea, made), "repeats a video already made"
           assert ideas, "no ideas"
           PY

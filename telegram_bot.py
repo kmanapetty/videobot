@@ -303,6 +303,7 @@ def sort_playlists(chat_id: int) -> None:
         send(chat_id, f"✅ {name} channel sorted.\n" + "\n".join(lines)
              + "\nFrom now on, every video I post there goes into its playlist by itself.")
 HISTORY_FILE = STATE_DIR / "history.json"
+MADE_FILE = STATE_DIR / "made_topics.json"  # every Brain video ever made here (never trimmed), so trends don't repeat one
 LAST_FILE = STATE_DIR / "last_request.json"  # the last video request, so "try again" knows what to redo
 QUEUE_FILE = STATE_DIR / "queue.json"  # requests waiting for tomorrow's free pictures
 PICTURES_OUT_FILE = STATE_DIR / "pictures_out.txt"  # when (seconds since 1970) the free pictures ran out  # recent videos, so the bot can answer questions about them
@@ -560,7 +561,37 @@ def remember_video(vid: str | None, req: "Request", title: str) -> None:
     items = [item] + history()
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     HISTORY_FILE.write_text(json.dumps(items[:15], ensure_ascii=False))
+    remember_made(items)
     persist()
+
+
+def _topic_line(text: str) -> str:
+    return (text or "").strip().split("\n")[0][:120]
+
+
+def made_list() -> list[dict]:
+    try:
+        return json.loads(MADE_FILE.read_text())
+    except Exception:
+        return []
+
+
+def remember_made(items: list[dict]) -> None:
+    """Adds Brain videos to the permanent list. Starts from the newest saved list, because another video may
+    have finished while this one was being made."""
+    from videobot import projects
+    saved = projects.saved_state_file(MADE_FILE.name)
+    try:
+        made = json.loads(saved) if saved else made_list()
+    except ValueError:
+        made = made_list()
+    known = {(m["title"], m["topic"]) for m in made}
+    for h in reversed(items):
+        entry = (h.get("title", ""), _topic_line(h.get("topic", "")))
+        if entry not in known and channel_for(*entry) == "brain":
+            known.add(entry)
+            made.append({"title": entry[0], "topic": entry[1]})
+    MADE_FILE.write_text(json.dumps(made, ensure_ascii=False))
 
 
 def history_text() -> str:
@@ -785,7 +816,26 @@ def set_daily_trends(chat_id: int, on: bool) -> None:
 
 
 def made_titles() -> list[str]:
-    return [h.get("title", "") for h in history()[:40] if h.get("title")]
+    """Every Brain video made so far, by title and by the topic asked for: made in this chat (published or
+    not), plus everything on the Brain channel, including videos waiting for their day (K, Dec 21)."""
+    from videobot import youtube
+    found = [t for h in history() + made_list()[::-1] for t in (h.get("title", ""), _topic_line(h.get("topic", "")))]
+    try:
+        found += json.loads(POSTED_FILE.read_text()).get("brain", {})
+    except Exception:
+        pass
+    try:
+        refresh = youtube.load_refresh_token(yt_token_file("brain"), TOKEN) if youtube.configured() else None
+        if refresh:
+            found += [v["title"] for v in youtube.all_uploads(refresh)]
+    except Exception as e:
+        print(f"Could not read the Brain channel's videos: {e}")
+    out: dict[str, str] = {}
+    for t in found:
+        t = re.sub(r"#\w+|\|.*", "", t).strip()
+        if t and channel_for(t) == "brain":
+            out.setdefault(_title_key(t), t)
+    return list(out.values())
 
 
 LAST_ANSWER_FILE = STATE_DIR / "last_answer.json"  # what the bot last answered (not a video), for follow-ups
