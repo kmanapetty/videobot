@@ -90,6 +90,10 @@ Brain videos you publish go live at 7:30 PM India time, whenever you tap "Publis
 
 The bot posts one Morse code Short every day at 7 PM India time (also when you tap "Publish to Scout" early) into the "Learn Morse Code" playlist, in the order of the list in `videobot/knowledge/morse_series.txt` (add lines at the end for more). Each one is made the evening before and sent to you on Telegram by 8 PM. To change it, tap "Make changes": the changed video is the one that goes live. The dots and dashes on screen and the beeps are made by the bot's own code from the official Morse table, so they are always right. `/morse` shows what's coming; "pause Morse" and "resume Morse" stop and restart the Shorts; `/morse now` makes the next one straight away.
 
+**Brain fact Shorts (Brain channel)**
+
+The bot makes one Brain fact Short every day at 5 PM India time from the list in `videobot/knowledge/brain_series.txt` (add lines at the end for more) and sends it to you on Telegram. At 6:30 PM it uploads it, with any changes you asked for, and it goes live at 7:30 PM. If that day already has a Brain video, the list moves on to the next day. Send `/brain` to make the next one straight away (it takes the next free day), `/brain list` to see what's coming, and "pause Brain" or "resume Brain" to stop and restart them.
+
 **Scout & Guide history Shorts (Scout channel)**
 
 The bot posts one Scout & Guide history Short every day at 12 PM India time (also when you tap "Publish to Scout" early) into the "Scout & Guide History" playlist, in the order of `videobot/knowledge/scout_series.txt`. Each line starts with its Part number, and a Part that's already on YouTube is skipped. Each one is made the evening before and sent to you on Telegram by 8 PM; tap "Make changes" to change it, and the changed video is the one that goes live. Only one goes live a day: another Scout history video moves to the next free day. `/scout` shows what's coming; "pause Scout" and "resume Scout" stop and restart them; `/scout now` makes the next one straight away.

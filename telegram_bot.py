@@ -347,6 +347,9 @@ Saturdays until 11 January), the next Part from the list,
 sent here by 8 PM the day before so you can change it first. /scout shows what's coming; "pause Scout" and
 "resume Scout" stop and restart them.
 
+🧠 Brain fact Shorts: one a day from your topic list, made at 5 PM and sent here, then live at 7:30 PM on the
+Brain channel. Send /brain to make the next one straight away; /brain list shows what's coming.
+
 📈 Google Trends: /trends shows today's trending searches turned into Brain video ideas, with a button to
 make one. Daily Brain videos use a trending idea when one fits well, and every Brain video's title and
 hashtags use the words people actually search for on YouTube.
@@ -1176,11 +1179,13 @@ MORSE_RE = re.compile(r"^\s*/morse\b|\b(pause|resume|restart|continue|stop)\s+(t
 # The Scout & Guide history Shorts (K, Dec 18): /scout, "pause Scout history", "resume Scout".
 SCOUT_RE = re.compile(r"^\s*/(scout|history)\b|\b(pause|resume|restart|continue|stop)\s+(the\s+|my\s+|daily\s+)*"
                       r"(scout|history)\b", re.I)
-SERIES_RES = {"morse": MORSE_RE, "scout": SCOUT_RE}
-SAY = {"morse": "Morse", "scout": "Scout"}  # the word K uses to pause or resume each series
+# The daily Brain fact Shorts (K, Dec 28): "/brain" makes the next one now, "/brain list" shows the plan.
+BRAIN_RE = re.compile(r"^\s*/brain\b|\b(pause|resume|restart|continue|stop)\s+(the\s+|my\s+|daily\s+)*brain\b", re.I)
+SERIES_RES = {"morse": MORSE_RE, "scout": SCOUT_RE, "brain": BRAIN_RE}
+SAY = {"morse": "Morse", "scout": "Scout", "brain": "Brain"}  # the word K uses to pause or resume each series
 
 
-ICON = {"morse": "📡", "scout": "⚜️"}
+ICON = {"morse": "📡", "scout": "⚜️", "brain": "🧠"}
 
 
 def series_text(name: str = "morse") -> str:
@@ -1194,16 +1199,24 @@ def series_text(name: str = "morse") -> str:
     if sch.series_paused(sched, name):
         return (f"⏸ The {cfg['name']} Shorts are paused ({made} of {len(ideas)} posted). "
                 f"Say \"resume {SAY[name]}\" to carry on.")
-    lines = [f"{ICON.get(name, '📡')} {cfg['name']} Shorts: {sch.how_often(name)}, at {sch.pretty_time(cfg['time'])} (India time) in the "
-             f"\"{cfg['playlist']}\" playlist. {made} of {len(ideas)} posted so far.",
-             f"Each one comes here by {sch.pretty_time(cfg['review_by'])} the day before. To change it, tap "
-             "\"Make changes\" under it, and the changed video is the one that goes live."]
+    where = f"in the \"{cfg['playlist']}\" playlist" if cfg.get("playlist") else \
+        f"on the {CHANNELS.get(cfg['channel'], cfg['channel'])} channel"
+    lines = [f"{ICON.get(name, '📡')} {cfg['name']} Shorts: {sch.how_often(name)}, at {sch.pretty_time(cfg['time'])} (India time) "
+             f"{where}. {made} of {len(ideas)} posted so far."]
+    if cfg.get("days_before", 1):
+        lines.append(f"Each one comes here by {sch.pretty_time(cfg['review_by'])} the day before. To change it, tap "
+                     "\"Make changes\" under it, and the changed video is the one that goes live.")
+    else:
+        lines.append(f"Each one is made at {sch.pretty_time(cfg['make_from'])} and comes here first. To change it, tap "
+                     f"\"Make changes\" under it before {sch.pretty_time(cfg['post_from'])}, and the changed video is "
+                     "the one that goes live.")
     nxt = sch.series_coming(sched, done, name)
     if nxt:
         lines.append("Coming up:\n" + "\n".join(f"• {sch.pretty_day(k)}: {i}" for k, i in nxt))
     elif sch.series_next(done, name) is None:
         lines.append("All the Shorts on the list are done.")
-    lines.append(f"Say \"pause {SAY[name]}\" to stop for a while, or \"/{cfg['command']} now\" to make the next one "
+    now_cmd = f"/{cfg['command']}" if name == "brain" else f"/{cfg['command']} now"
+    lines.append(f"Say \"pause {SAY[name]}\" to stop for a while, or \"{now_cmd}\" to make the next one "
                  "straight away.")
     return "\n\n".join(lines)
 
@@ -1239,13 +1252,14 @@ def handle_series(chat_id: int, text: str, name: str = "morse") -> None:
         sch.save_done(STATE_DIR, done)
         persist()
         send(chat_id, f"⏸ OK, {sch.pretty_day(coming[0])}'s {what} won't be uploaded by itself. When you're happy "
-                      "with it, tap \"Publish to Scout\" under it.")
+                      f"with it, tap \"Publish to {CHANNELS.get(cfg['channel'], cfg['channel'])}\" under it.")
         return
     if re.search(r"^\s*/\w+\s+(redo|again|remake)\b", low):  # make the coming Short again from scratch
         send(chat_id, f"{ICON[name]} Making the coming {what} again from scratch. It'll be here in about 20 minutes.")
         run_series(force=name, chat_id=chat_id, redo=True)
         return
-    if re.search(r"^\s*/\w+\s+(now|next|make)\b", low):
+    # A bare "/brain" makes the next Brain Short now (K, Dec 28); "/brain list" shows the plan.
+    if re.search(r"^\s*/\w+\s+(now|next|make)\b", low) or (name == "brain" and re.fullmatch(r"\s*/brain\s*", low)):
         send(chat_id, f"{ICON[name]} Making the next {what} now. It'll be here in about 20 minutes.")
         run_series(force=name, chat_id=chat_id)
         return
@@ -1479,18 +1493,30 @@ def make_series_video(chat_id: int, name: str, idea: str, day: str, live: dateti
     req = parse_request(idea)  # no planner needed: the topic's own notes pick the voice and style
     if cfg.get("seconds"):
         req.seconds = cfg["seconds"]
-    req.instructions = series_wishes(ideas, k) if name == "morse" else history_wishes(name, k)
+    req.instructions = series_wishes(ideas, k) if name == "morse" else \
+        brain_wishes(ideas, k) if name == "brain" else history_wishes(name, k)
     script = write_for(req)
     script = add_part(script, cfg["channel"], req.instructions, req.topic)
     if name == "morse" and "morse" not in f"{script.title} {script.description}".lower():  # filed in the Morse playlist
         script.description += " Learn Morse code with us, one Short a day."
     intro = (f"{ICON.get(name, '📡')} Your {cfg['name']} Short for {sch.pretty_day(day)}. It goes live by itself at "
-             f"{sch.pretty_time(cfg['time'])} that day. Want anything changed? Tap \"Make changes\" under it, "
-             "and the changed video is the one that goes live.")
+             f"{sch.pretty_time(cfg['time'])} that day. Want anything changed? Tap \"Make changes\" under it"
+             + (f" before {sch.pretty_time(cfg['post_from'])}" if not cfg.get("days_before", 1) else "")
+             + ", and the changed video is the one that goes live.")
     sent = make_and_send(chat_id, req, script, intro=intro)
     if not sent:
         raise RuntimeError("the video was too big to send")
     return sent
+
+
+def brain_wishes(ideas: list[str], k: int) -> str:
+    """Brain fact Shorts from K's list: only this Short's fact (the usual Brain notes and winning formula apply)."""
+    if k < 0:
+        return ""
+    out = ["This Short is one of a daily Brain fact series. Cover ONLY this Short's fact."]
+    if k + 1 < len(ideas):
+        out.append(f"The next Short is: {ideas[k + 1]}. Don't cover it.")
+    return " ".join(out)
 
 
 def history_wishes(name: str, k: int) -> str:
@@ -2173,7 +2199,10 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
             video = download_video(message)
         title, description, hashtags = parse_caption(message.get("caption", ""))
         lineup = "morse" if playlist_for(channel, title, description) == "morse" else channel
-        if publish_at is None and lineup in sch.SERIES:
+        # A Brain Short from the daily list is a series video; any other Brain video keeps the 7:30 PM rule below.
+        series_video = lineup in sch.SERIES and (lineup not in GO_LIVE
+                                                 or series_time_for(message, lineup)[1] is not None)
+        if publish_at is None and series_video:
             # Series Shorts always go live at the series time (Morse 7 PM, K Dec 17; Scout & Guide history
             # 12 PM, K Dec 18), even when published early, on the next day that has no video yet.
             publish_at, _ = series_time_for(message, lineup)
@@ -2187,7 +2216,7 @@ def post_to_youtube(chat_id: int, message: dict, channel: str = "scout",
             send(chat_id, f"✅ This video is already on your {name} channel, so I didn't upload it again "
                           f"(YouTube hides repeats): {earlier}")
             return earlier
-        if publish_at and channel in GO_LIVE and lineup not in sch.SERIES:
+        if publish_at and channel in GO_LIVE and not series_video:
             # Another run may be scheduling a video right now: reserve the day first (one video a day, K Dec 17).
             publish_at = claim_free(lineup, publish_at)
             claimed = publish_at.astimezone(ZoneInfo(sch.TZ)).date().isoformat()
